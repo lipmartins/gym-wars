@@ -12,7 +12,11 @@ export default function CalendarScreen() {
   const primeiroDia = new Date(ano, mes, 1).getDay();
   const diasNoMes = new Date(ano, mes + 1, 0).getDate();
   const historico = profile.historico_dias || {};
-  const hojeStr = hoje.toISOString().split('T')[0];
+
+  // Formata YYYY-MM-DD usando o fuso horário local e não UTC
+  const diaLocal = String(hoje.getDate()).padStart(2, '0');
+  const mesLocal = String(mes + 1).padStart(2, '0');
+  const hojeStr = `${ano}-${mesLocal}-${diaLocal}`;
 
   const cells: React.ReactNode[] = [];
   for (let i = 0; i < primeiroDia; i++) cells.push(<div key={`empty-${i}`} />);
