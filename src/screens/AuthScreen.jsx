@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { useToast } from '../context/ToastContext'
 
 function traduzirErroAuth(e) {
   const code = e?.code || ''
@@ -23,9 +22,9 @@ function traduzirErroAuth(e) {
 
 export default function AuthScreen() {
   const { loginGoogle, loginEmail, cadastrarEmail } = useAuth()
-  const toast = useToast()
   const [aba, setAba] = useState('login')
   const [loading, setLoading] = useState(false)
+  const [erroMsg, setErroMsg] = useState('')
 
   const [logEmail, setLogEmail] = useState('')
   const [logSenha, setLogSenha] = useState('')
@@ -36,34 +35,46 @@ export default function AuthScreen() {
 
   const handleGoogle = async () => {
     setLoading(true)
+    setErroMsg('')
     try {
       await loginGoogle()
     } catch (e) {
-      toast(traduzirErroAuth(e), 'error')
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
     } finally {
       setLoading(false)
     }
   }
 
   const handleLogin = async () => {
-    if (!logEmail || !logSenha) return toast('Preencha todos os campos!', 'error')
+    if (!logEmail || !logSenha) {
+      setErroMsg('Preencha todos os campos!')
+      return
+    }
     setLoading(true)
+    setErroMsg('')
     try {
       await loginEmail(logEmail, logSenha)
     } catch (e) {
-      toast(traduzirErroAuth(e), 'error')
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
     } finally {
       setLoading(false)
     }
   }
 
   const handleCadastro = async () => {
-    if (!regNome || !regEmail || !regSenha) return toast('Preencha todos os campos!', 'error')
+    if (!regNome || !regEmail || !regSenha) {
+      setErroMsg('Preencha todos os campos!')
+      return
+    }
     setLoading(true)
+    setErroMsg('')
     try {
       await cadastrarEmail(regNome, regEmail, regSenha, regObjetivo)
     } catch (e) {
-      toast(traduzirErroAuth(e), 'error')
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
     } finally {
       setLoading(false)
     }
@@ -79,15 +90,21 @@ export default function AuthScreen() {
         <p className="text-xs text-gray-400 mt-1">Transforme seus treinos em uma aventura RPG</p>
       </div>
 
+      {erroMsg && (
+        <div className="bg-red-500/10 border border-red-500/40 text-red-400 p-3 rounded-xl text-xs text-center">
+          {erroMsg}
+        </div>
+      )}
+
       <div className="flex border-b border-gray-800 mb-4">
         <button
-          onClick={() => setAba('login')}
+          onClick={() => { setAba('login'); setErroMsg(''); }}
           className={`flex-1 pb-2 font-bold text-sm ${aba === 'login' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
           Entrar
         </button>
         <button
-          onClick={() => setAba('cadastro')}
+          onClick={() => { setAba('cadastro'); setErroMsg(''); }}
           className={`flex-1 pb-2 font-medium text-sm ${aba === 'cadastro' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
           Criar Conta
@@ -121,7 +138,7 @@ export default function AuthScreen() {
             disabled={loading}
             className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
           >
-            Entrar
+            {loading ? 'Carregando...' : 'Entrar'}
           </button>
         </div>
       ) : (
@@ -175,7 +192,7 @@ export default function AuthScreen() {
             disabled={loading}
             className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
           >
-            Criar Personagem RPG
+            {loading ? 'Criando...' : 'Criar Personagem RPG'}
           </button>
         </div>
       )}
