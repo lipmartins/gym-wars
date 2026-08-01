@@ -30,23 +30,33 @@ export default function GruposScreen({ onNavigate }) {
 
   const amigosUids = usuarioDados?.amigos || []
 
-  // Carregar dados dos meus amigos para o seletor fácil
+  // Carregar dados detalhados da lista de amigos
   useEffect(() => {
     let mounted = true
-    async function loadAmigos() {
-      const arr = []
-      for (const uid of amigosUids) {
-        const snap = await getDoc(doc(docRef(db, 'usuarios', uid)))
-        if (snap.exists()) arr.push({ id: snap.id, ...snap.data() })
-      }
-      if (mounted) setMeusAmigosDetalhe(arr)
-    }
-    if (amigosUids.length > 0) loadAmigos()
-    return () => { mounted = false }
-  }, [amigosUids.join(',')])
 
-  // Helper para referência do doc
-  const docRef = (dbInstance, col, id) => doc(dbInstance, col, id)
+    async function loadAmigos() {
+      if (!amigosUids.length) {
+        if (mounted) setMeusAmigosDetalhe([])
+        return
+      }
+
+      try {
+        const promises = amigosUids.map((uid) => getDoc(doc(db, 'usuarios', uid)))
+        const snapshots = await Promise.all(promises)
+        
+        const lista = snapshots
+          .filter((snap) => snap.exists())
+          .map((snap) => ({ id: snap.id, ...snap.data() }))
+
+        if (mounted) setMeusAmigosDetalhe(lista)
+      } catch (err) {
+        console.error("Erro ao carregar lista de amigos:", err)
+      }
+    }
+
+    loadAmigos()
+    return () => { mounted = false }
+  }, [JSON.stringify(amigosUids)])
 
   // Carregar os grupos do usuário em tempo real
   useEffect(() => {
@@ -96,8 +106,11 @@ export default function GruposScreen({ onNavigate }) {
 
   // Apagar Clã
   const handleApagarGrupo = async (grupo) => {
-    if (grupo.criadorUid !== firebaseUser.uid) return
-    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"? Esta ação não pode ser desfeita.`)) return
+    if (grupo.criadorUid !== firebaseUser.uid) {
+      return toast('Apenas o líder pode apagar o clã.', 'error')
+    }
+
+    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"?`)) return
 
     try {
       await deleteDoc(doc(db, 'grupos', grupo.id))
@@ -108,7 +121,7 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
-  // Adicionar Membro pelo UID (Clique direto da Lista de Amigos)
+  // Adicionar Membro pelo UID (Clique direto da Lista)
   const handleAdicionarMembroPorUid = async (amigoUid) => {
     if (!grupoSelecionado) return
 
@@ -193,7 +206,7 @@ export default function GruposScreen({ onNavigate }) {
         ) : (
           <div className="space-y-3">
             {grupos.map((grupo) => {
-              const souCriador = grupo.criadorUid === firebaseUser.uid
+              const souCriador = grupo.criadorUid === firebaseUser?.uid
               const isSelected = grupoSelecionado?.id === grupo.id
 
               return (
@@ -233,11 +246,11 @@ export default function GruposScreen({ onNavigate }) {
                         Chat
                       </button>
 
-                      {/* Botão de Apagar Grupo (Somente para o Líder) */}
+                      {/* Botão de Apagar Grupo */}
                       {souCriador && (
                         <button
                           onClick={() => handleApagarGrupo(grupo)}
-                          className="bg-red-500/10 text-red-400 border border-red-500/30 p-1.5 rounded-lg hover:bg-red-500/20 text-xs"
+                          className="bg-red-500/10 text-red-400 border border-red-500/30 p-2 rounded-lg hover:bg-red-500/20 text-xs"
                           title="Apagar Clã"
                         >
                           <i className="fa-solid fa-trash"></i>
@@ -267,7 +280,7 @@ export default function GruposScreen({ onNavigate }) {
                                   className="flex items-center justify-between bg-gray-900 p-2 rounded border border-gray-800"
                                 >
                                   <div>
-                                    <p className="text-xs font-semibold text-white">{amigo.nome}</p>
+                                    <p className="text-xs font-semibold text-white">{amigo.nome || amigo.nickname}</p>
                                     <p className="text-[10px] text-gray-400">@{amigo.nickname}</p>
                                   </div>
                                   {jáEhMembro ? (
@@ -275,7 +288,7 @@ export default function GruposScreen({ onNavigate }) {
                                   ) : (
                                     <button
                                       onClick={() => handleAdicionarMembroPorUid(amigo.id)}
-                                      className="bg-brand/20 text-brand border border-brand/40 px-2.5 py-1 rounded text-[11px] font-bold hover:bg-brand/30"
+                                      className="bg-brand text-black font-bold px-2.5 py-1 rounded text-[11px] hover:opacity-90"
                                     >
                                       + Adicionar
                                     </button>
@@ -313,9 +326,9 @@ export default function GruposScreen({ onNavigate }) {
                             className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
                           >
                             <span className="text-gray-300">
-                              {membroUid === firebaseUser.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
+                              {membroUid === firebaseUser?.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
                             </span>
-                            {souCriador && membroUid !== firebaseUser.uid && (
+                            {souCriador && membroUid !== firebaseUser?.uid && (
                               <button
                                 onClick={() => handleRemoverMembro(membroUid)}
                                 className="text-red-400 hover:text-red-300 text-[11px]"
