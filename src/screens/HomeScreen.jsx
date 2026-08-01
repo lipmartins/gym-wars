@@ -16,9 +16,10 @@ export default function HomeScreen({ onNavigate }) {
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
+  // Atualiza o ranking observando o xpTemporada
   useEffect(() => {
     carregarRanking().then(setRanking).catch(() => {})
-  }, [usuarioDados?.xp])
+  }, [usuarioDados?.xpTemporada])
 
   const treinoHoje = () => {
     const hojeChave = DIAS_SEMANA_CURTO[new Date().getDay()]
@@ -32,9 +33,17 @@ export default function HomeScreen({ onNavigate }) {
     try {
       const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
       const hojeStr = dataLocalKey()
+      const mesAtualStr = hojeStr.substring(0, 7)
       const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'treinou' }
+      
+      const xpGanho = 50
+      const novoXpTotal = (usuarioDados.xp || 0) + xpGanho
+      const novoXpTemporada = (usuarioDados.xpTemporada || 0) + xpGanho
+
       await atualizarUsuario({
-        xp: (usuarioDados.xp || 0) + 50,
+        xp: novoXpTotal,
+        xpTemporada: novoXpTemporada,
+        mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
         forca: (usuarioDados.forca || 0) + 10,
         resistencia: (usuarioDados.resistencia || 0) + 5,
         disciplina: (usuarioDados.disciplina || 0) + 3,
@@ -185,7 +194,8 @@ export default function HomeScreen({ onNavigate }) {
                     #{i + 1} {d.nome} <span className="text-[10px] text-gray-500">(@{d.nickname})</span>
                     {isMe && <span className="text-brand ml-1">(Você)</span>}
                   </span>
-                  <span className="text-brand font-bold">{d.xp || 0} XP</span>
+                  {/* Exibe corretamente o XP acumulado da temporada mensal */}
+                  <span className="text-brand font-bold">{d.xpTemporada || 0} XP</span>
                 </div>
               )
             })
