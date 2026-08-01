@@ -1,25 +1,19 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 
-type Toast = { id: number; message: string; type: 'success' | 'error' | 'info' };
+const ToastContext = createContext(null);
 
-type ToastContextValue = {
-  show: (message: string, type?: Toast['type']) => void;
-};
-
-const ToastContext = createContext<ToastContextValue | undefined>(undefined);
-
-let toastId = 0;
+let idCounter = 0;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState([]);
 
-  const show = useCallback((message: string, type: Toast['type'] = 'info') => {
-    const id = ++toastId;
+  const show = (message, type = 'info') => {
+    const id = ++idCounter;
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
-      setToasts((prev) => prev.filter((x) => x.id !== id));
+      setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3500);
-  }, []);
+  };
 
   return (
     <ToastContext.Provider value={{ show }}>
@@ -28,7 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((item) => (
           <div
             key={item.id}
-            className={`px-4 py-3 rounded-xl text-sm font-medium shadow-lg border animate-[slideDown_0.2s_ease-out] ${
+            className={`px-4 py-3 rounded-xl text-sm font-medium shadow-lg border ${
               item.type === 'success'
                 ? 'bg-brand text-black border-brand'
                 : item.type === 'error'
@@ -44,9 +38,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useToast() {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used within ToastProvider');
-  return ctx;
+  const context = useContext(ToastContext);
+  if (!context) {
+    throw new Error('useToast must be used within ToastProvider');
+  }
+  return context;
 }
