@@ -90,7 +90,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com quebra de cache na URL
+  // Botão Confirmar e Salvar o Recorte com recarregamento forçado para vencer o cache do Google/Storage
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -116,28 +116,26 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e obtém a URL base do storage
-        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
-        
-        // Adiciona parâmetro de tempo para forçar o navegador a ignorar o cache antigo
-        const urlComCacheBuster = `${urlBase}&t=${Date.now()}`
+        // Faz o upload e obtém a URL do Storage
+        const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         
         // 1. Atualiza no Firestore
         const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: urlComCacheBuster })
+        await updateDoc(userRef, { photoURL: url })
 
         // 2. Atualiza o perfil no Firebase Auth
         if (firebaseUser) {
-          await updateProfile(firebaseUser, { photoURL: urlComCacheBuster })
-        }
-
-        // 3. Atualiza o estado global da aplicação
-        if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: urlComCacheBuster })
+          await updateProfile(firebaseUser, { photoURL: url })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
+
+        // Força o navegador a recarregar a página limpando qualquer cache persistente do Google/Storage
+        setTimeout(() => {
+          window.location.reload()
+        }, 1000)
+
       }, 'image/jpeg', 0.9)
 
     } catch (err) {
