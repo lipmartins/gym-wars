@@ -18,7 +18,7 @@ export default function PerfilScreen() {
   const [novoApelido, setNovoApelido] = useState('')
   const [salvandoApelido, setSalvandoApelido] = useState(false)
 
-  // Estados para o recorte da foto
+  // Estados para o recorte e modal da foto
   const [modalFotoAberto, setModalFotoAberto] = useState(false)
   const [imagemTempSrc, setImagemTempSrc] = useState(null)
   const [zoom, setZoom] = useState(1)
@@ -39,7 +39,7 @@ export default function PerfilScreen() {
   const rpg = calcularProgressoRPG(usuarioDados.xp || 0)
   const conquistasIds = gerarIdConquistas(usuarioDados)
 
-  // 1. Quando seleciona o arquivo da galeria
+  // 1. Selecionar arquivo
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -57,7 +57,7 @@ export default function PerfilScreen() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  // Controles de arraste para centralizar o recorte
+  // Controles de arraste do recorte
   const handleMouseDown = (e) => {
     setIsDragging(true)
     setDragStart({ x: e.clientX - offsetX, y: e.clientY - offsetY })
@@ -69,11 +69,8 @@ export default function PerfilScreen() {
     setOffsetY(e.clientY - dragStart.y)
   }
 
-  const handleMouseUp = () => {
-    setIsDragging(false)
-  }
+  const handleMouseUp = () => setIsDragging(false)
 
-  // Touch para celular
   const handleTouchStart = (e) => {
     if (e.touches.length === 1) {
       setIsDragging(true)
@@ -83,15 +80,13 @@ export default function PerfilScreen() {
 
   const handleTouchMove = (e) => {
     if (!isDragging || e.touches.length !== 1) return
-    setOffsetX(e.touches[0].clientX - dragStart.x)
-    setOffsetY(e.touches[0].clientY - dragStart.y)
+    setOffsetX(e.touches[0].clientX - offsetX) // ajuste proporcional ao toque
+    setOffsetY(e.touches[0].clientY - offsetY)
   }
 
-  const handleTouchEnd = () => {
-    setIsDragging(false)
-  }
+  const handleTouchEnd = () => setIsDragging(false)
 
-  // 2. Processa o recorte via Canvas e envia para o Storage/Firestore
+  // 2. Botão de Confirmar e Salvar o Recorte
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -99,11 +94,10 @@ export default function PerfilScreen() {
 
     try {
       const canvas = document.createElement('canvas')
-      const size = 400 // Tamanho final da imagem otimizada
+      const size = 400
       canvas.width = size
       canvas.height = size
       const ctx = canvas.getContext('2d')
-
       const img = imageRef.current
 
       ctx.clearRect(0, 0, size, size)
@@ -114,17 +108,17 @@ export default function PerfilScreen() {
       ctx.restore()
 
       canvas.toBlob(async (blob) => {
-        if (!blob) {
-          throw new Error('Falha ao gerar imagem recortada.')
-        }
+        if (!blob) throw new Error('Falha ao gerar imagem.')
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Envia para o storage e atualiza o Auth / Firestore
+        // Envia para o storage e atualiza o banco e o contexto
         const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         
         await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { photoURL: url })
-        await atualizarUsuario({ photoURL: url })
+        if (atualizarUsuario) {
+          await atualizarUsuario({ photoURL: url })
+        }
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
@@ -132,7 +126,7 @@ export default function PerfilScreen() {
 
     } catch (err) {
       console.error(err)
-      toast('Erro ao recortar/enviar foto: ' + (err.message || ''), 'error')
+      toast('Erro ao salvar foto: ' + (err.message || ''), 'error')
       setUploading(false)
     }
   }
@@ -179,7 +173,7 @@ export default function PerfilScreen() {
     <section className="space-y-5 pb-8 relative">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
 
-      {/* Card Principal do Perfil */}
+      {/* Card Principal */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
           <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} xp={usuarioDados.xp} size="lg" />
@@ -256,17 +250,17 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* MODAL DE RECORTE DA FOTO */}
+      {/* MODAL DE RECORTE E CONFIRMAÇÃO DA FOTO */}
       {modalFotoAberto && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4">
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-5">
           <div className="w-full max-w-sm flex justify-between items-center text-white py-2">
-            <h3 className="font-bold text-sm">Ajustar Foto de Perfil</h3>
+            <h3 className="font-bold text-sm text-brand">Ajustar e Recortar Foto</h3>
             <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-lg">✕</button>
           </div>
 
-          {/* Área circular de visualização do recorte */}
+          {/* Área circular de recorte */}
           <div 
-            className="relative w-64 h-64 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none"
+            className="relative w-64 h-64 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-auto"
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
@@ -286,13 +280,13 @@ export default function PerfilScreen() {
                 }}
               />
             )}
-            <div className="absolute inset-0 border border-white/20 rounded-full pointer-events-none"></div>
+            <div className="absolute inset-0 border-2 border-white/20 rounded-full pointer-events-none"></div>
           </div>
 
-          <p className="text-[11px] text-gray-400 text-center">Arraste para mover e use o controle abaixo para zoom</p>
+          <p className="text-[11px] text-gray-400 text-center mb-2">Arraste a imagem para enquadrar</p>
 
-          {/* Controle de Zoom */}
-          <div className="w-full max-w-xs space-y-2 bg-gray-900/80 p-3 rounded-xl border border-gray-800">
+          {/* Slider de Zoom */}
+          <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-3 rounded-xl border border-gray-800 mb-3">
             <div className="flex justify-between text-xs text-gray-400">
               <span>Zoom</span>
               <span>{zoom.toFixed(1)}x</span>
@@ -308,27 +302,27 @@ export default function PerfilScreen() {
             />
           </div>
 
-          {/* Botões de Ação */}
-          <div className="w-full max-w-xs flex gap-2 pt-2">
+          {/* Botões de Confirmação */}
+          <div className="w-full max-w-xs flex gap-3">
             <button
               type="button"
               onClick={() => setModalFotoAberto(false)}
-              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-2.5 rounded-xl text-xs hover:bg-gray-700"
+              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-3 rounded-xl text-xs hover:bg-gray-700 transition-colors"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmarRecorteESalvar}
-              className="w-1/2 bg-brand text-black font-bold py-2.5 rounded-xl text-xs hover:opacity-90 shadow-lg"
+              className="w-1/2 bg-brand text-black font-bold py-3 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
             >
-              Salvar Foto
+              Confirmar e Salvar
             </button>
           </div>
         </div>
       )}
 
-      {/* MODAL POPUP: Editar Apelido */}
+      {/* MODAL: Editar Apelido */}
       {modalAberto && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-cardBg border border-gray-800 p-5 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
@@ -336,8 +330,6 @@ export default function PerfilScreen() {
               <h3 className="font-bold text-white text-base">Alterar Apelido</h3>
               <button type="button" onClick={() => setModalAberto(false)} className="text-gray-400 hover:text-white text-sm">✕</button>
             </div>
-
-            <p className="text-xs text-gray-400">Escolha um apelido exclusivo para te encontrarem.</p>
 
             <form onSubmit={handleSalvarApelido} className="space-y-3">
               <div className="relative">
