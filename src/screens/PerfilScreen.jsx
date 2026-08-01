@@ -18,6 +18,7 @@ export default function PerfilScreen() {
   const [modalAberto, setModalAberto] = useState(false)
   const [novoApelido, setNovoApelido] = useState('')
   const [salvandoApelido, setSalvandoApelido] = useState(false)
+  const [copiado, setCopiado] = useState(false)
 
   // Estados para o recorte e modal da foto
   const [modalFotoAberto, setModalFotoAberto] = useState(false)
@@ -189,6 +190,31 @@ export default function PerfilScreen() {
     }
   }
 
+  // Função de Compartilhamento de Perfil
+  const handleCompartilharPerfil = async () => {
+    if (!usuarioDados?.nickname) return
+
+    const urlConvite = `${window.location.origin}/?convite=${usuarioDados.nickname}`
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Treine comigo!',
+          text: `Vem treinar comigo no app! Me adicione por este link:`,
+          url: urlConvite,
+        })
+        return
+      } catch (err) {
+        if (err.name !== 'AbortError') console.error(err)
+      }
+    }
+
+    navigator.clipboard.writeText(urlConvite)
+    setCopiado(true)
+    toast('Link de convite copiado para a área de transferência!', 'success')
+    setTimeout(() => setCopiado(false), 3000)
+  }
+
   return (
     <section className="space-y-5 pb-8 relative">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
@@ -246,6 +272,15 @@ export default function PerfilScreen() {
           </div>
         </div>
       </div>
+
+      {/* Botão de Compartilhar Perfil */}
+      <button
+        onClick={handleCompartilharPerfil}
+        className="w-full bg-cardBg border border-gray-800 hover:border-brand/40 p-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-md active:scale-98"
+      >
+        <i className={`fa-solid ${copiado ? 'fa-check text-brand' : 'fa-share-nodes text-brand'}`}></i>
+        {copiado ? 'Link Copiado!' : 'Convidar Amigo / Compartilhar Perfil'}
+      </button>
 
       {/* Galeria de Conquistas */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
