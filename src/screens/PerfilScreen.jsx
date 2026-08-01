@@ -18,18 +18,17 @@ export default function PerfilScreen() {
   const [novoApelido, setNovoApelido] = useState('')
   const [salvandoApelido, setSalvandoApelido] = useState(false)
 
-  // Preenche o input quando abre o modal
-  const abrirModalEditar = () => {
-    setNovoApelido(usuarioDados?.nickname || '')
-    setModalAberto(true)
-  }
+  useEffect(() => {
+    if (usuarioDados?.nickname) {
+      setNovoApelido(usuarioDados.nickname)
+    }
+  }, [usuarioDados?.nickname])
 
   if (!usuarioDados) return null
 
   const rpg = calcularProgressoRPG(usuarioDados.xp || 0)
   const conquistasIds = gerarIdConquistas(usuarioDados)
 
-  // Upload da foto de perfil
   const handleAvatar = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -46,7 +45,6 @@ export default function PerfilScreen() {
     }
   }
 
-  // Alterar apelido com validação
   const handleSalvarApelido = async (e) => {
     e.preventDefault()
 
@@ -72,7 +70,6 @@ export default function PerfilScreen() {
     setSalvandoApelido(true)
 
     try {
-      // 1. Verifica se já existe o nickname
       const q = query(
         collection(db, 'usuarios'),
         where('nickname', '==', apelidoFormatado)
@@ -84,7 +81,6 @@ export default function PerfilScreen() {
         return toast('Ops! Este apelido já está em uso por outro usuário.', 'error')
       }
 
-      // 2. Atualiza no Firestore e no App
       await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
         nickname: apelidoFormatado
       })
@@ -112,7 +108,7 @@ export default function PerfilScreen() {
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
           <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} xp={usuarioDados.xp} size="lg" />
           <div className="absolute bottom-0 right-0 bg-brand text-black p-1.5 rounded-full text-xs shadow-lg hover:scale-110 transition-transform">
-            {uploading ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-camera"></i>}
+            {uploading ? '⏳' : '📷'}
           </div>
           <span className="absolute top-0 right-0 bg-brand text-black font-black text-[10px] px-2 py-0.5 rounded-full">
             Lvl {rpg.nivel}
@@ -123,15 +119,19 @@ export default function PerfilScreen() {
         <div>
           <h3 className="text-xl font-bold text-white">{usuarioDados.nome}</h3>
           
-          {/* Apelido com o ícone do lápis para editar */}
-          <div className="flex items-center justify-center gap-2 mt-0.5">
-            <p className="text-xs text-gray-400">@{usuarioDados.nickname}</p>
+          {/* Apelido com Botão Lápis de Editar */}
+          <div className="flex items-center justify-center gap-1.5 mt-1">
+            <p className="text-xs text-gray-400">@{usuarioDados.nickname || 'sem_apelido'}</p>
             <button
-              onClick={abrirModalEditar}
-              className="text-gray-400 hover:text-brand transition-colors p-1"
+              type="button"
+              onClick={() => {
+                setNovoApelido(usuarioDados?.nickname || '')
+                setModalAberto(true)
+              }}
+              className="text-gray-400 hover:text-brand transition-colors text-xs px-1 py-0.5 rounded"
               title="Editar apelido"
             >
-              <i className="fa-solid fa-pen text-xs"></i>
+              ✏️
             </button>
           </div>
 
@@ -140,7 +140,7 @@ export default function PerfilScreen() {
           </span>
         </div>
 
-        {/* Estatísticas do Personagem */}
+        {/* Estatísticas */}
         <div className="grid grid-cols-2 gap-2 text-left pt-3 border-t border-gray-800 text-xs">
           <div>
             <span className="text-gray-400">🔥 Sequência:</span> <b className="text-white">{usuarioDados.streak || 0} dias</b>
@@ -159,8 +159,8 @@ export default function PerfilScreen() {
 
       {/* Galeria de Conquistas */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
-        <h3 className="font-bold text-gray-300 text-sm">
-          <i className="fa-solid fa-award text-brand"></i> Galeria de Conquistas
+        <h3 className="font-bold text-gray-300 text-sm flex items-center gap-2">
+          🏆 Galeria de Conquistas
         </h3>
         <div className="grid grid-cols-4 gap-2 text-center text-[10px]">
           {CONQUISTAS.map((c) => {
@@ -181,17 +181,18 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* MODAL / POPUP: Editar Apelido */}
+      {/* MODAL POPUP: Editar Apelido */}
       {modalAberto && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-cardBg border border-gray-800 p-5 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-cardBg border border-gray-800 p-5 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-800 pb-2">
               <h3 className="font-bold text-white text-base">Alterar Apelido</h3>
               <button
+                type="button"
                 onClick={() => setModalAberto(false)}
                 className="text-gray-400 hover:text-white text-sm"
               >
-                <i className="fa-solid fa-xmark"></i>
+                ✕
               </button>
             </div>
 
