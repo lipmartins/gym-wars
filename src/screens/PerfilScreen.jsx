@@ -89,7 +89,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache
+  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache e atualização forçada
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -115,7 +115,7 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e adiciona um parâmetro de tempo para forçar o navegador a ignorar o cache da foto antiga
+        // Faz o upload e adiciona parâmetro de tempo para evitar cache do navegador
         const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         const urlComTimestamp = `${urlBase}?t=${new Date().getTime()}`
         
@@ -128,6 +128,12 @@ export default function PerfilScreen() {
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
+
+        // Pequeno atraso para garantir que o toast apareça antes de recarregar a tela se necessário
+        setTimeout(() => {
+          window.location.reload()
+        }, 800)
+
       }, 'image/jpeg', 0.9)
 
     } catch (err) {
@@ -182,7 +188,9 @@ export default function PerfilScreen() {
       {/* Card Principal */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
-          <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} xp={usuarioDados.xp} size="lg" />
+          {/* AQUI ESTÁ A CHAMADA CORRETA DO AVATAR USANDO OS DADOS DO USUÁRIO */}
+          <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} size="lg" />
+          
           <div className="absolute bottom-0 right-0 bg-brand text-black p-1.5 rounded-full text-xs shadow-lg hover:scale-110 transition-transform">
             {uploading ? '⏳' : '📷'}
           </div>
