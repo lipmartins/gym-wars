@@ -1,24 +1,44 @@
 export function calcularProgressoRPG(xpTotal = 0) {
   const nivel = Math.floor(xpTotal / 100) + 1
   const xpAtualNivel = xpTotal % 100
+  const pctNivel = xpAtualNivel // Como cada nível tem 100 XP, o resto já é a porcentagem exata (0 a 100)
+
   let titulo = '🥉 Novato'
   let frameClass = 'avatar-frame-1'
+  let frameColor = 'ring-amber-700/50'
+  let titleColor = 'text-amber-600'
 
   if (nivel >= 5) {
     titulo = '👑 Lenda da Academia'
     frameClass = 'avatar-frame-5'
+    frameColor = 'ring-yellow-400 shadow-lg shadow-yellow-500/20'
+    titleColor = 'text-yellow-400 font-bold'
   } else if (nivel === 4) {
     titulo = '⚔️ Titã'
     frameClass = 'avatar-frame-4'
+    frameColor = 'ring-purple-500'
+    titleColor = 'text-purple-400 font-bold'
   } else if (nivel === 3) {
     titulo = '🥇 Gladiador'
     frameClass = 'avatar-frame-3'
+    frameColor = 'ring-blue-400'
+    titleColor = 'text-blue-400'
   } else if (nivel === 2) {
     titulo = '🥈 Guerreiro'
     frameClass = 'avatar-frame-2'
+    frameColor = 'ring-emerald-400'
+    titleColor = 'text-emerald-400'
   }
 
-  return { nivel, xpAtualNivel, titulo, frameClass }
+  return { 
+    nivel, 
+    xpAtualNivel, 
+    pctNivel, 
+    titulo, 
+    frameClass, 
+    frameColor, 
+    titleColor 
+  }
 }
 
 export function gerarNickname(nome, uid) {
