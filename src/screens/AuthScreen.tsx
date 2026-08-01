@@ -1,55 +1,211 @@
-import { useState } from 'react';
-import { Shield, Mail, Lock, User, Loader2, Target } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/components/Toast';
-import { OBJETIVOS } from '@/lib/constants';
+import React, { useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+
+function traduzirErroAuth(e) {
+  const code = e?.code || ''
+  const map = {
+    'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Vá em Authentication → Settings → Authorized domains.',
+    'auth/invalid-email': 'E-mail inválido.',
+    'auth/user-not-found': 'Nenhum usuário encontrado com este e-mail.',
+    'auth/wrong-password': 'Senha incorreta.',
+    'auth/invalid-credential': 'E-mail ou senha incorretos.',
+    'auth/email-already-in-use': 'Este e-mail já está cadastrado.',
+    'auth/weak-password': 'A senha deve ter pelo menos 6 caracteres.',
+    'auth/popup-closed-by-user': 'A janela do Google foi fechada.',
+    'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',
+    'auth/operation-not-allowed': 'Método de login não ativado no Firebase.',
+    'auth/network-request-failed': 'Sem conexão com a internet.',
+  }
+  return map[code] || e?.message || 'Erro inesperado.'
+}
 
 export default function AuthScreen() {
-  const { signIn, signUp, signInWithGoogle } = useAuth();
-  const { show } = useToast();
-  const [aba, setAba] = useState<'login' | 'cadastro'>('login');
-  const [nome, setNome] = useState('');
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
-  const [objetivo, setObjetivo] = useState<string>(OBJETIVOS[0]);
-  const [busy, setBusy] = useState(false);
+  const { loginGoogle, loginEmail, cadastrarEmail } = useAuth()
+  const [aba, setAba] = useState('login')
+  const [loading, setLoading] = useState(false)
+  const [erroMsg, setErroMsg] = useState('')
 
-  async function handleSubmit() {
-    if (busy) return;
-    if (!email || !senha) return show('Preencha e-mail e senha!', 'error');
-    if (aba === 'cadastro' && !nome) return show('Digite seu nome completo!', 'error');
-    if (senha.length < 6) return show('A senha deve ter pelo menos 6 caracteres.', 'error');
-    setBusy(true);
-    const { error } = aba === 'login' ? await signIn(email, senha) : await signUp(nome, email, senha, objetivo);
-    setBusy(false);
-    if (error) show(error, 'error');
-    else if (aba === 'cadastro') show('Personagem RPG criado com sucesso!', 'success');
+  const [logEmail, setLogEmail] = useState('')
+  const [logSenha, setLogSenha] = useState('')
+  const [regNome, setRegNome] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regSenha, setRegSenha] = useState('')
+  const [regObjetivo, setRegObjetivo] = useState('Emagrecer')
+
+  const handleGoogle = async () => {
+    setLoading(true)
+    setErroMsg('')
+    try {
+      await loginGoogle()
+    } catch (e) {
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
+    } finally {
+      setLoading(false)
+    }
   }
 
-  async function handleGoogle() {
-    if (busy) return;
-    setBusy(true);
-    const { error } = await signInWithGoogle();
-    setBusy(false);
-    if (error) show(error, 'error');
+  const handleLogin = async () => {
+    if (!logEmail || !logSenha) {
+      setErroMsg('Preencha todos os campos!')
+      return
+    }
+    setLoading(true)
+    setErroMsg('')
+    try {
+      await loginEmail(logEmail, logSenha)
+    } catch (e) {
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleCadastro = async () => {
+    if (!regNome || !regEmail || !regSenha) {
+      setErroMsg('Preencha todos os campos!')
+      return
+    }
+    setLoading(true)
+    setErroMsg('')
+    try {
+      await cadastrarEmail(regNome, regEmail, regSenha, regObjetivo)
+    } catch (e) {
+      console.error(e)
+      setErroMsg(traduzirErroAuth(e))
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-5 py-10 max-w-md mx-auto">
-      <div className="text-center mb-8 animate-slide-up">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-brand/10 border border-brand/30 mb-4">
-          <Shield className="w-8 h-8 text-brand" />
-        </div>
-        <h1 className="text-3xl font-black italic tracking-wider">
+    <section className="space-y-4 fade-in">
+      <div className="text-center pt-6 pb-2">
+        <i className="fa-solid fa-shield-halved text-brand text-5xl mb-2"></i>
+        <h1 className="font-black text-3xl italic tracking-wider">
           GYM<span className="text-brand">RPG</span>
         </h1>
-        <p className="text-sm text-gray-400 mt-1">Transforme treinos em aventura</p>
+        <p className="text-xs text-gray-400 mt-1">Transforme seus treinos em uma aventura RPG</p>
+      </div>
+
+      {erroMsg && (
+        <div className="bg-red-500/10 border border-red-500/40 text-red-400 p-3 rounded-xl text-xs text-center">
+          {erroMsg}
+        </div>
+      )}
+
+      <div className="flex border-b border-gray-800 mb-4">
+        <button
+          onClick={() => { setAba('login'); setErroMsg(''); }}
+          className={`flex-1 pb-2 font-bold text-sm ${aba === 'login' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
+        >
+          Entrar
+        </button>
+        <button
+          onClick={() => { setAba('cadastro'); setErroMsg(''); }}
+          className={`flex-1 pb-2 font-medium text-sm ${aba === 'cadastro' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
+        >
+          Criar Conta
+        </button>
+      </div>
+
+      {aba === 'login' ? (
+        <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">E-mail</label>
+            <input
+              type="email"
+              value={logEmail}
+              onChange={(e) => setLogEmail(e.target.value)}
+              placeholder="seu@email.com"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Senha</label>
+            <input
+              type="password"
+              value={logSenha}
+              onChange={(e) => setLogSenha(e.target.value)}
+              placeholder="******"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          <button
+            onClick={handleLogin}
+            disabled={loading}
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
+          >
+            {loading ? 'Carregando...' : 'Entrar'}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Nome Completo</label>
+            <input
+              type="text"
+              value={regNome}
+              onChange={(e) => setRegNome(e.target.value)}
+              placeholder="Ex: Carlos Silva"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">E-mail</label>
+            <input
+              type="email"
+              value={regEmail}
+              onChange={(e) => setRegEmail(e.target.value)}
+              placeholder="seu@email.com"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Senha</label>
+            <input
+              type="password"
+              value={regSenha}
+              onChange={(e) => setRegSenha(e.target.value)}
+              placeholder="******"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Seu Objetivo Principal</label>
+            <select
+              value={regObjetivo}
+              onChange={(e) => setRegObjetivo(e.target.value)}
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            >
+              <option value="Emagrecer">Emagrecer & Queimar Gordura</option>
+              <option value="Ganhar massa">Ganhar Massa Muscular</option>
+              <option value="Definição">Definição Muscular</option>
+              <option value="Força">Aumento de Força</option>
+              <option value="Saúde">Saúde e Qualidade de Vida</option>
+            </select>
+          </div>
+          <button
+            onClick={handleCadastro}
+            disabled={loading}
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
+          >
+            {loading ? 'Criando...' : 'Criar Personagem RPG'}
+          </button>
+        </div>
+      )}
+
+      <div className="relative flex py-2 items-center">
+        <div className="flex-grow border-t border-gray-800"></div>
+        <span className="flex-shrink mx-4 text-xs text-gray-500">ou</span>
+        <div className="flex-grow border-t border-gray-800"></div>
       </div>
 
       <button
         onClick={handleGoogle}
-        disabled={busy}
-        className="w-full bg-white text-gray-900 font-bold p-3 rounded-xl flex items-center justify-center gap-2 hover:bg-gray-100 transition-all text-sm disabled:opacity-50 mb-4"
+        disabled={loading}
+        className="w-full bg-white text-gray-900 font-bold p-3 rounded-lg flex items-center justify-center gap-2 hover:bg-gray-100 transition-all text-sm disabled:opacity-50"
       >
         <svg className="w-5 h-5" viewBox="0 0 24 24">
           <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -59,94 +215,6 @@ export default function AuthScreen() {
         </svg>
         Entrar com Google
       </button>
-
-      <div className="relative flex py-1 items-center mb-4">
-        <div className="flex-grow border-t border-gray-800" />
-        <span className="flex-shrink mx-4 text-xs text-gray-500">ou e-mail</span>
-        <div className="flex-grow border-t border-gray-800" />
-      </div>
-
-      <div className="flex border-b border-gray-800 mb-5">
-        <button
-          onClick={() => setAba('login')}
-          className={`flex-1 pb-3 font-bold text-sm transition-colors ${aba === 'login' ? 'text-brand border-b-2 border-brand' : 'text-gray-400 border-b-2 border-transparent'}`}
-        >
-          Entrar
-        </button>
-        <button
-          onClick={() => setAba('cadastro')}
-          className={`flex-1 pb-3 font-bold text-sm transition-colors ${aba === 'cadastro' ? 'text-brand border-b-2 border-brand' : 'text-gray-400 border-b-2 border-transparent'}`}
-        >
-          Criar Conta
-        </button>
-      </div>
-
-      <div className="bg-cardBg p-5 rounded-2xl border border-gray-800 space-y-4 animate-fade-in">
-        {aba === 'cadastro' && (
-          <Field icon={<User className="w-4 h-4" />} label="Nome Completo">
-            <input
-              type="text"
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              placeholder="Ex: Carlos Silva"
-              className="w-full bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
-            />
-          </Field>
-        )}
-        <Field icon={<Mail className="w-4 h-4" />} label="E-mail">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="seu@email.com"
-            className="w-full bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
-          />
-        </Field>
-        <Field icon={<Lock className="w-4 h-4" />} label="Senha">
-          <input
-            type="password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
-            className="w-full bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
-          />
-        </Field>
-
-        {aba === 'cadastro' && (
-          <Field icon={<Target className="w-4 h-4" />} label="Seu Objetivo Principal">
-            <select
-              value={objetivo}
-              onChange={(e) => setObjetivo(e.target.value)}
-              className="w-full bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
-            >
-              {OBJETIVOS.map((o) => (
-                <option key={o} value={o}>{o}</option>
-              ))}
-            </select>
-          </Field>
-        )}
-
-        <button
-          onClick={handleSubmit}
-          disabled={busy}
-          className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-          {aba === 'login' ? 'Entrar' : 'Criar Personagem RPG'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Field({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-xs text-gray-400 flex items-center gap-1.5">
-        <span className="text-gray-500">{icon}</span>
-        {label}
-      </label>
-      {children}
-    </div>
-  );
+    </section>
+  )
 }
