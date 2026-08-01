@@ -4,17 +4,16 @@ import { useAuth } from '../context/AuthContext'
 function traduzirErroAuth(e) {
   const code = e?.code || ''
   const map = {
-    'auth/unauthorized-domain':
-      'Este domínio não está autorizado no Firebase. No console do Firebase vá em Authentication → Settings → Authorized domains e adicione o endereço deste site.',
+    'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Vá em Authentication → Settings → Authorized domains.',
     'auth/invalid-email': 'E-mail inválido.',
     'auth/user-not-found': 'Nenhum usuário encontrado com este e-mail.',
     'auth/wrong-password': 'Senha incorreta.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
-    'auth/email-already-in-use': 'Este e-mail já está cadastrado. Tente entrar.',
+    'auth/email-already-in-use': 'Este e-mail já está cadastrado.',
     'auth/weak-password': 'A senha deve ter pelo menos 6 caracteres.',
-    'auth/popup-closed-by-user': 'A janela do Google foi fechada antes de concluir.',
-    'auth/popup-blocked': 'O pop-up do Google foi bloqueado pelo navegador.',
-    'auth/operation-not-allowed': 'Este método de login não está ativado no Firebase.',
+    'auth/popup-closed-by-user': 'A janela do Google foi fechada.',
+    'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',
+    'auth/operation-not-allowed': 'Método de login não ativado no Firebase.',
     'auth/network-request-failed': 'Sem conexão com a internet.',
   }
   return map[code] || e?.message || 'Erro inesperado.'
