@@ -15,26 +15,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((message: string, type: Toast['type'] = 'info') => {
     const id = ++toastId;
-    setToasts((t) => [...t, { id, message, type }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((x) => x.id !== id));
+    }, 3500);
   }, []);
 
   return (
     <ToastContext.Provider value={{ show }}>
       {children}
       <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none">
-        {toasts.map((t) => (
+        {toasts.map((item) => (
           <div
-            key={t.id}
+            key={item.id}
             className={`px-4 py-3 rounded-xl text-sm font-medium shadow-lg border animate-[slideDown_0.2s_ease-out] ${
-              t.type === 'success'
+              item.type === 'success'
                 ? 'bg-brand text-black border-brand'
-                : t.type === 'error'
+                : item.type === 'error'
                   ? 'bg-red-500/90 text-white border-red-400'
                   : 'bg-cardBg text-white border-gray-700'
             }`}
           >
-            {t.message}
+            {item.message}
           </div>
         ))}
       </div>
