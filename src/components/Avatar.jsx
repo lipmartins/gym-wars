@@ -1,7 +1,6 @@
 import React from 'react'
 
 export default function Avatar({ photoURL, nome, size = 'md' }) {
-  // Define os tamanhos do avatar
   const sizeClasses = {
     sm: 'w-10 h-10 text-sm',
     md: 'w-14 h-14 text-base',
@@ -9,8 +8,6 @@ export default function Avatar({ photoURL, nome, size = 'md' }) {
   }
 
   const dimensionClass = sizeClasses[size] || sizeClasses.md
-
-  // Pega a inicial do nome caso não tenha foto
   const inicial = nome ? nome.charAt(0).toUpperCase() : '?'
 
   return (
