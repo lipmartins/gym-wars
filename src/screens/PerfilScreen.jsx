@@ -7,6 +7,7 @@ import { CONQUISTAS } from '../constants'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { db } from '../firebase'
 import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
+import { updateProfile } from 'firebase/auth'
 
 export default function PerfilScreen() {
   const { usuarioDados, firebaseUser, atualizarUsuario } = useAuth()
@@ -89,7 +90,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache e atualização forçada
+  // Botão Confirmar e Salvar o Recorte com atualização do Auth e do Firestore
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -115,25 +116,25 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e adiciona parâmetro de tempo para evitar cache do navegador
-        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
-        const urlComTimestamp = `${urlBase}?t=${new Date().getTime()}`
+        // Faz o upload e obtém a URL única
+        const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         
+        // 1. Atualiza no Firestore
         const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: urlComTimestamp })
+        await updateDoc(userRef, { photoURL: url })
 
+        // 2. Atualiza o perfil no Firebase Auth para limpar o cache de login
+        if (firebaseUser) {
+          await updateProfile(firebaseUser, { photoURL: url })
+        }
+
+        // 3. Atualiza o estado global da aplicação na hora
         if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: urlComTimestamp })
+          await atualizarUsuario({ photoURL: url })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
-
-        // Pequeno atraso para garantir que o toast apareça antes de recarregar a tela se necessário
-        setTimeout(() => {
-          window.location.reload()
-        }, 800)
-
       }, 'image/jpeg', 0.9)
 
     } catch (err) {
@@ -188,7 +189,6 @@ export default function PerfilScreen() {
       {/* Card Principal */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
-          {/* AQUI ESTÁ A CHAMADA CORRETA DO AVATAR USANDO OS DADOS DO USUÁRIO */}
           <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} size="lg" />
           
           <div className="absolute bottom-0 right-0 bg-brand text-black p-1.5 rounded-full text-xs shadow-lg hover:scale-110 transition-transform">
