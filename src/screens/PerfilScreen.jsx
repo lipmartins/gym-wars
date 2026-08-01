@@ -90,7 +90,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com atualização do Auth e do Firestore
+  // Botão Confirmar e Salvar o Recorte com quebra de cache na URL
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -116,21 +116,24 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e obtém a URL única
-        const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        // Faz o upload e obtém a URL base do storage
+        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        
+        // Adiciona parâmetro de tempo para forçar o navegador a ignorar o cache antigo
+        const urlComCacheBuster = `${urlBase}&t=${Date.now()}`
         
         // 1. Atualiza no Firestore
         const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: url })
+        await updateDoc(userRef, { photoURL: urlComCacheBuster })
 
-        // 2. Atualiza o perfil no Firebase Auth para limpar o cache de login
+        // 2. Atualiza o perfil no Firebase Auth
         if (firebaseUser) {
-          await updateProfile(firebaseUser, { photoURL: url })
+          await updateProfile(firebaseUser, { photoURL: urlComCacheBuster })
         }
 
-        // 3. Atualiza o estado global da aplicação na hora
+        // 3. Atualiza o estado global da aplicação
         if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: url })
+          await atualizarUsuario({ photoURL: urlComCacheBuster })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
