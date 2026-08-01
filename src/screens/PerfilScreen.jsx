@@ -90,7 +90,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com recarregamento forçado para vencer o cache do Google/Storage
+  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache forçado
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -116,24 +116,30 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e obtém a URL do Storage
-        const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        // Faz o upload e adiciona identificador único de tempo na URL
+        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        const urlComTimestamp = `${urlBase}&t=${Date.now()}`
         
         // 1. Atualiza no Firestore
         const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: url })
+        await updateDoc(userRef, { photoURL: urlComTimestamp })
 
         // 2. Atualiza o perfil no Firebase Auth
         if (firebaseUser) {
-          await updateProfile(firebaseUser, { photoURL: url })
+          await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
+        }
+
+        // 3. Atualiza o estado global da aplicação
+        if (atualizarUsuario) {
+          await atualizarUsuario({ photoURL: urlComTimestamp })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
 
-        // Força o navegador a recarregar a página limpando qualquer cache persistente do Google/Storage
+        // Força o aplicativo no celular a recarregar a página limpando o cache visual
         setTimeout(() => {
-          window.location.reload()
+          window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now()
         }, 1000)
 
       }, 'image/jpeg', 0.9)
