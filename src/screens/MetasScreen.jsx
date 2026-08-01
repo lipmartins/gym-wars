@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS_DIARIAS } from '../constants'
@@ -9,10 +9,11 @@ export default function MetasScreen() {
   const toast = useToast()
 
   const hojeStr = dataLocalKey()
+  const verificadoRef = useRef(false)
 
-  // Verifica se mudou o dia assim que a tela abre
+  // Verifica se mudou o dia apenas uma vez ao montar ou quando a data local mudar
   useEffect(() => {
-    if (!usuarioDados) return
+    if (!usuarioDados || verificadoRef.current) return
 
     // Se a última data gravada for diferente de hoje, limpa as metas concluídas para o novo dia
     if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
@@ -20,14 +21,16 @@ export default function MetasScreen() {
         metasConcluidasHoje: [],
         dataUltimaAtividade: hojeStr
       })
+      verificadoRef.current = true
     } else if (!usuarioDados.dataUltimaAtividade) {
       // Primeira inicialização caso não tenha o campo salvo
       atualizarUsuario({
         metasConcluidasHoje: [],
         dataUltimaAtividade: hojeStr
       })
+      verificadoRef.current = true
     }
-  }, [usuarioDados, hojeStr])
+  }, [hojeStr])
 
   if (!usuarioDados) return null
   const concluidas = usuarioDados.metasConcluidasHoje || []
