@@ -54,18 +54,18 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // 1. Login com Google (nome exato esperado pelo AuthScreen)
+  // Função de Login com Google exatamente com o nome esperado pela tela
   const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
     return await signInWithPopup(auth, provider)
   }
 
-  // 2. Login com E-mail e Senha
+  // Função de Login com E-mail e Senha
   const loginEmail = async (email, senha) => {
     return await signInWithEmailAndPassword(auth, email, senha)
   }
 
-  // 3. Cadastro com E-mail, Senha e Objetivo
+  // Função de Cadastro com E-mail e Senha
   const cadastrarEmail = async (nome, email, senha, objetivo) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, senha)
     const user = userCredential.user
