@@ -56,7 +56,7 @@ export default function PerfilScreen() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  // --- ARRASTE FLUIDO (MOUSE E TOUCH GLOBAL) ---
+  // --- ARRASTE FLUIDO ---
   const handleStart = (clientX, clientY) => {
     setIsDragging(true)
     setDragStart({ x: clientX - offsetX, y: clientY - offsetY })
@@ -252,17 +252,17 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* MODAL DE RECORTE E CONFIRMAÇÃO OTIMIZADO PARA MOBILE */}
+      {/* MODAL DE RECORTE COM SCROLL E BOTÕES GARANTIDOS */}
       {modalFotoAberto && (
-        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-3 overflow-y-auto">
-          <div className="w-full max-w-sm flex justify-between items-center text-white py-1">
-            <h3 className="font-bold text-xs text-brand">Ajustar e Recortar Foto</h3>
-            <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-base">✕</button>
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-start p-4 overflow-y-auto">
+          <div className="w-full max-w-sm flex justify-between items-center text-white pb-3 pt-2">
+            <h3 className="font-bold text-sm text-brand">Ajustar e Recortar Foto</h3>
+            <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-lg px-2 py-1">✕</button>
           </div>
 
-          {/* Área circular de recorte com tamanho adequado para caber na tela do celular */}
+          {/* Área circular de recorte com tamanho reduzido para caber perfeitamente na tela */}
           <div 
-            className="relative w-56 h-56 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-2"
+            className="relative w-48 h-48 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-2 shrink-0"
             onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
             onTouchStart={(e) => {
               if (e.touches.length === 1) handleStart(e.touches[0].clientX, e.touches[0].clientY)
@@ -283,11 +283,11 @@ export default function PerfilScreen() {
             <div className="absolute inset-0 border-2 border-white/20 rounded-full pointer-events-none"></div>
           </div>
 
-          <p className="text-[10px] text-gray-400 text-center mb-1">Arraste a imagem para centralizar</p>
+          <p className="text-[11px] text-gray-400 text-center mb-3">Arraste a imagem para centralizar</p>
 
           {/* Slider de Zoom Compacto */}
-          <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-2.5 rounded-xl border border-gray-800 mb-2">
-            <div className="flex justify-between text-[11px] text-gray-400">
+          <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-3 rounded-xl border border-gray-800 mb-4 shrink-0">
+            <div className="flex justify-between text-xs text-gray-400">
               <span>Zoom</span>
               <span>{zoom.toFixed(1)}x</span>
             </div>
@@ -302,19 +302,19 @@ export default function PerfilScreen() {
             />
           </div>
 
-          {/* Botões de Confirmação Visíveis */}
-          <div className="w-full max-w-xs flex gap-2 pb-2">
+          {/* Botões de Ação Fixos e Visíveis */}
+          <div className="w-full max-w-xs flex gap-3 pb-6 shrink-0">
             <button
               type="button"
               onClick={() => setModalFotoAberto(false)}
-              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-2.5 rounded-xl text-xs hover:bg-gray-700 transition-colors"
+              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-3 rounded-xl text-xs hover:bg-gray-700 transition-colors"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmarRecorteESalvar}
-              className="w-1/2 bg-brand text-black font-bold py-2.5 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
+              className="w-1/2 bg-brand text-black font-bold py-3 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
             >
               Salvar Foto
             </button>
