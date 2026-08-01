@@ -14,15 +14,15 @@ export default function PerfilScreen() {
   const fileRef = useRef(null)
 
   const [uploading, setUploading] = useState(false)
+  const [modalAberto, setModalAberto] = useState(false)
   const [novoApelido, setNovoApelido] = useState('')
   const [salvandoApelido, setSalvandoApelido] = useState(false)
 
-  // Sincroniza o apelido do estado com o banco de dados
-  useEffect(() => {
-    if (usuarioDados?.nickname) {
-      setNovoApelido(usuarioDados.nickname)
-    }
-  }, [usuarioDados?.nickname])
+  // Preenche o input quando abre o modal
+  const abrirModalEditar = () => {
+    setNovoApelido(usuarioDados?.nickname || '')
+    setModalAberto(true)
+  }
 
   if (!usuarioDados) return null
 
@@ -46,7 +46,7 @@ export default function PerfilScreen() {
     }
   }
 
-  // Alterar apelido com validação contra duplicados
+  // Alterar apelido com validação
   const handleSalvarApelido = async (e) => {
     e.preventDefault()
 
@@ -65,13 +65,14 @@ export default function PerfilScreen() {
     }
 
     if (apelidoFormatado === usuarioDados?.nickname) {
-      return toast('Este já é o seu apelido atual.', 'info')
+      setModalAberto(false)
+      return
     }
 
     setSalvandoApelido(true)
 
     try {
-      // 1. Verifica se já existe o nickname cadastrado
+      // 1. Verifica se já existe o nickname
       const q = query(
         collection(db, 'usuarios'),
         where('nickname', '==', apelidoFormatado)
@@ -83,7 +84,7 @@ export default function PerfilScreen() {
         return toast('Ops! Este apelido já está em uso por outro usuário.', 'error')
       }
 
-      // 2. Atualiza no Firestore e no estado da aplicação
+      // 2. Atualiza no Firestore e no App
       await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
         nickname: apelidoFormatado
       })
@@ -93,6 +94,7 @@ export default function PerfilScreen() {
       }
 
       toast('Apelido alterado com sucesso!', 'success')
+      setModalAberto(false)
     } catch (err) {
       console.error(err)
       toast('Erro ao atualizar apelido.', 'error')
@@ -102,10 +104,10 @@ export default function PerfilScreen() {
   }
 
   return (
-    <section className="space-y-5 pb-8">
+    <section className="space-y-5 pb-8 relative">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
 
-      {/* Card Principal: Foto / Nick / Estatísticas */}
+      {/* Card Principal do Perfil */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
           <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} xp={usuarioDados.xp} size="lg" />
@@ -120,12 +122,25 @@ export default function PerfilScreen() {
 
         <div>
           <h3 className="text-xl font-bold text-white">{usuarioDados.nome}</h3>
-          <p className="text-xs text-gray-400">@{usuarioDados.nickname}</p>
-          <span className="inline-block mt-1 text-xs font-bold text-brand bg-brand/10 border border-brand/30 px-3 py-1 rounded-full">
+          
+          {/* Apelido com o ícone do lápis para editar */}
+          <div className="flex items-center justify-center gap-2 mt-0.5">
+            <p className="text-xs text-gray-400">@{usuarioDados.nickname}</p>
+            <button
+              onClick={abrirModalEditar}
+              className="text-gray-400 hover:text-brand transition-colors p-1"
+              title="Editar apelido"
+            >
+              <i className="fa-solid fa-pen text-xs"></i>
+            </button>
+          </div>
+
+          <span className="inline-block mt-2 text-xs font-bold text-brand bg-brand/10 border border-brand/30 px-3 py-1 rounded-full">
             {rpg.titulo}
           </span>
         </div>
 
+        {/* Estatísticas do Personagem */}
         <div className="grid grid-cols-2 gap-2 text-left pt-3 border-t border-gray-800 text-xs">
           <div>
             <span className="text-gray-400">🔥 Sequência:</span> <b className="text-white">{usuarioDados.streak || 0} dias</b>
@@ -140,37 +155,6 @@ export default function PerfilScreen() {
             <span className="text-gray-400">🏋️ Treinos:</span> <b className="text-white">{usuarioDados.treinosTotal || 0}</b>
           </div>
         </div>
-      </div>
-
-      {/* NOVO CARD: Alterar Apelido Exclusivo */}
-      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
-        <div>
-          <h3 className="font-bold text-white text-sm">Seu Apelido de Busca</h3>
-          <p className="text-xs text-gray-400">
-            Defina um apelido curto para que seus amigos possam te encontrar na aba de amigos.
-          </p>
-        </div>
-
-        <form onSubmit={handleSalvarApelido} className="space-y-3">
-          <div className="relative">
-            <span className="absolute left-3 top-3 text-gray-500 text-sm font-bold">@</span>
-            <input
-              type="text"
-              placeholder="ex: filipe_fit"
-              value={novoApelido}
-              onChange={(e) => setNovoApelido(e.target.value)}
-              className="w-full bg-gray-900 border border-gray-700 pl-8 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={salvandoApelido}
-            className="w-full bg-brand text-black font-bold py-2.5 rounded-lg text-xs hover:opacity-90 disabled:opacity-50 transition-all"
-          >
-            {salvandoApelido ? 'Verificando e Salvando...' : 'Salvar Novo Apelido'}
-          </button>
-        </form>
       </div>
 
       {/* Galeria de Conquistas */}
@@ -196,6 +180,58 @@ export default function PerfilScreen() {
           })}
         </div>
       </div>
+
+      {/* MODAL / POPUP: Editar Apelido */}
+      {modalAberto && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-cardBg border border-gray-800 p-5 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl animate-fade-in">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+              <h3 className="font-bold text-white text-base">Alterar Apelido</h3>
+              <button
+                onClick={() => setModalAberto(false)}
+                className="text-gray-400 hover:text-white text-sm"
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-400">
+              Escolha um apelido exclusivo. Seus amigos poderão usá-lo para te encontrar.
+            </p>
+
+            <form onSubmit={handleSalvarApelido} className="space-y-3">
+              <div className="relative">
+                <span className="absolute left-3 top-3 text-gray-500 text-sm font-bold">@</span>
+                <input
+                  type="text"
+                  placeholder="filipe_fit"
+                  value={novoApelido}
+                  onChange={(e) => setNovoApelido(e.target.value)}
+                  className="w-full bg-gray-900 border border-gray-700 pl-8 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+                  autoFocus
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalAberto(false)}
+                  className="w-1/2 bg-gray-800 text-gray-300 font-bold py-2 rounded-lg text-xs hover:bg-gray-700"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoApelido}
+                  className="w-1/2 bg-brand text-black font-bold py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                >
+                  {salvandoApelido ? 'Salvando...' : 'Salvar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
