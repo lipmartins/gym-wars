@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { id: 'treino', label: 'Treino', icon: 'fa-clipboard-list' },
   { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
   { id: 'grupos', label: 'Clãs', icon: 'fa-shield-cat' },
+  { id: 'spotify', label: 'Música', icon: 'fa-music' }, // <--- Aba do Spotify adicionada
 ];
 
 export default function BottomNav({ current, onNavigate }) {
@@ -18,7 +19,7 @@ export default function BottomNav({ current, onNavigate }) {
           <button
             key={item.id}
             onClick={() => onNavigate(item.id)}
-            className={`flex flex-col items-center gap-1 px-1 transition-colors ${
+            className={`flex flex-col items-center gap-1 px-1 transition-colors cursor-pointer ${
               active ? 'text-brand' : 'text-gray-400 hover:text-white'
             }`}
           >
