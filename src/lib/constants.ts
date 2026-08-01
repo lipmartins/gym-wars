@@ -1,0 +1,189 @@
+export const BANCO_EXERCICIOS: Record<string, string[]> = {
+  cardio: [
+    'Esteira (Corrida/Caminhada)',
+    'Bicicleta Ergométrica',
+    'Elíptico / Transport',
+    'Pular Corda',
+    'Simulador de Escada',
+    'Outro Cardio',
+  ],
+  bracos: [
+    'Bíceps: Rosca Direta na Barra',
+    'Bíceps: Rosca Alternada com Halteres',
+    'Bíceps: Rosca Scott',
+    'Bíceps: Rosca Concentrada',
+    'Bíceps: Rosca Martelo',
+    'Bíceps: Rosca 21',
+    'Bíceps: Rosca na Polia Alta',
+    'Tríceps: Tríceps Testa',
+    'Tríceps: Tríceps Pulley / Corda',
+    'Tríceps: Tríceps Francês',
+    'Tríceps: Tríceps Coice / Kickback',
+    'Tríceps: Paralelas (Dips)',
+    'Tríceps: Tríceps Banco / Mergulho',
+    'Antebraço: Rosca Inversa',
+    'Antebraço: Flexão de Punho com Barra',
+    'Antebraço: Extensão de Punho',
+  ],
+  peito: [
+    'Supino Reto com Barra',
+    'Supino Reto com Halteres',
+    'Supino Inclinado com Barra',
+    'Supino Inclinado com Halteres',
+    'Supino Declinado',
+    'Crucifixo Reto com Halteres',
+    'Crucifixo Inclinado',
+    'Peck Deck / Voador',
+    'Crossover na Polia Alta',
+    'Crossover na Polia Baixa',
+    'Flexão de Braços (Solo)',
+    'Dips / Paralelas para Peito',
+  ],
+  costas: [
+    'Puxada Alta Frontal',
+    'Puxada Alta com Pegada Triângulo',
+    'Remada Curvada com Barra',
+    'Remada Unilateral com Halter (Serrote)',
+    'Remada Baixa no Cabo',
+    'Pulldown na Polia',
+    'Barra Fixa (Pronada)',
+    'Barra Fixa (Supinada / Graviton)',
+    'Remada Articulada',
+    'Levantamento Terra',
+  ],
+  perna: [
+    'Agachamento Livre com Barra',
+    'Agachamento Hack',
+    'Leg Press 45º',
+    'Cadeira Extensora',
+    'Mesa Flexora',
+    'Cadeira Flexora',
+    'Stiff com Halteres ou Barra',
+    'Afundo / Passada',
+    'Agachamento Búlgaro',
+    'Cadeira Abdutora',
+    'Cadeira Adutora',
+    'Elevação de Gêmeos em Pé (Panturrilha)',
+    'Elevação de Gêmeos Sentado',
+  ],
+  ombro: [
+    'Desenvolvimento com Halteres',
+    'Desenvolvimento Militar com Barra',
+    'Desenvolvimento na Máquina',
+    'Elevação Lateral com Halteres',
+    'Elevação Lateral na Polia',
+    'Elevação Frontal com Halteres',
+    'Elevação Frontal com Anilha / Barra',
+    'Crucifixo Invertido com Halteres',
+    'Crucifixo Invertido no Peck Deck',
+  ],
+  trapezio: [
+    'Encolhimento com Halteres',
+    'Encolhimento com Barra pela Frente',
+    'Encolhimento com Barra por Trás',
+    'Remada Alta com Barra / Polia',
+    'Encolhimento no Crossover',
+  ],
+};
+
+export const DIAS_SEMANA_CHAVES = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo'] as const;
+export type DiaKey = (typeof DIAS_SEMANA_CHAVES)[number];
+
+export const DIAS_SEMANA_NOMES: Record<string, string> = {
+  segunda: 'Segunda-feira',
+  terca: 'Terça-feira',
+  quarta: 'Quarta-feira',
+  quinta: 'Quinta-feira',
+  sexta: 'Sexta-feira',
+  sabado: 'Sábado',
+  domingo: 'Domingo (Descanso)',
+};
+
+export type MetaAttrs = { forca?: number; resistencia?: number; disciplina?: number };
+
+export const METAS = [
+  { id: 'agua',    nome: 'Beber 2L de água',           xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'droplet',    iconColor: 'text-blue-400'   },
+  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, attrs: { resistencia: 2 } as MetaAttrs, icon: 'apple',      iconColor: 'text-red-400'    },
+  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, attrs: { resistencia: 5 } as MetaAttrs, icon: 'footprints', iconColor: 'text-yellow-400' },
+  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, attrs: { forca: 3 }       as MetaAttrs, icon: 'dumbbell',   iconColor: 'text-purple-400' },
+  { id: 'salada',  nome: 'Comer salada',                xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'leaf',       iconColor: 'text-green-400'  },
+] as const;
+
+export const OBJETIVOS = [
+  'Emagrecer & Queimar Gordura',
+  'Ganhar Massa Muscular',
+  'Definição Muscular',
+  'Aumento de Força',
+  'Saúde e Qualidade de Vida',
+] as const;
+
+export const CHECKIN_XP      = 50;
+export const CHECKIN_FORCA   = 10;
+export const CHECKIN_RES     = 5;
+export const CHECKIN_DISC    = 3;
+
+export const XP_PER_LEVEL = 100;
+
+export type RpgProgress = {
+  nivel: number;
+  xpAtualNivel: number;
+  pctNivel: number;
+  titulo: string;
+  frameColor: string;
+  titleColor: string;
+};
+
+export function calcularProgressoRPG(xpTotal = 0): RpgProgress {
+  const nivel = Math.floor(xpTotal / XP_PER_LEVEL) + 1;
+  const xpAtualNivel = xpTotal % XP_PER_LEVEL;
+  const pctNivel = xpAtualNivel;
+
+  let titulo = '🥉 Novato';
+  let frameColor = 'ring-gray-400';
+  let titleColor = 'text-gray-400';
+
+  if (nivel >= 5) { titulo = '👑 Lenda da Academia'; frameColor = 'ring-brand shadow-[0_0_12px_#00FF87]'; titleColor = 'text-brand'; }
+  else if (nivel === 4) { titulo = '⚔️ Titã';           frameColor = 'ring-purple-500'; titleColor = 'text-purple-400'; }
+  else if (nivel === 3) { titulo = '🥇 Gladiador';       frameColor = 'ring-yellow-400'; titleColor = 'text-yellow-400'; }
+  else if (nivel === 2) { titulo = '🥈 Guerreiro';       frameColor = 'ring-blue-500';   titleColor = 'text-blue-400';  }
+
+  return { nivel, xpAtualNivel, pctNivel, titulo, frameColor, titleColor };
+}
+
+export const NOMES_MESES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+] as const;
+
+export function currentMonthKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function todayISO(): string {
+  return new Date().toISOString().split('T')[0];
+}
+
+export function yesterdayISO(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().split('T')[0];
+}
+
+export function todayDiaKey(): string {
+  const dias = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+  return dias[new Date().getDay()];
+}
+
+export function gerarNickname(nome: string, uid: string): string {
+  const base = nome
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '_');
+  return `${base}_${uid.substring(0, 4)}`;
+}
+
+export function gerarChatPrivadoId(nick1: string, nick2: string): string {
+  return [nick1, nick2].sort().join('_chat_');
+}
