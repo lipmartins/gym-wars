@@ -1,22 +1,80 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { createClient } from '@supabase/supabase-js';
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54",
-  authDomain: "gym-wars-71b27.firebaseapp.com",
-  projectId: "gym-wars-71b27",
-  storageBucket: "gym-wars-71b27.firebasestorage.app",
-  messagingSenderId: "975648055135",
-  appId: "1:975648055135:web:ba889a385a4feaf0b2e0ea",
-  measurementId: "G-NT20BGJGBK"
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+  },
+});
+
+export type Profile = {
+  id: string;
+  nome: string;
+  email: string;
+  nickname: string;
+  xp: number;
+  xp_temporada: number;
+  mes_temporada: string;
+  forca: number;
+  resistencia: number;
+  disciplina: number;
+  streak: number;
+  best_streak: number;
+  checkins_total: number;
+  treinos_total: number;
+  historico_dias: Record<string, string>;
+  historico_fotos: FotoHistorico[];
+  evolucao_corporal: EvolucaoCorporal[];
+  metas_concluidas_hoje: string[];
+  treino_mensal: Record<string, string[]>;
+  amigos: string[];
+  grupos: string[];
+  objetivo: string;
+  photo_url: string;
+  data_ultima_atividade: string;
+  created_at: string;
 };
 
-const app = initializeApp(firebaseConfig);
+export type FotoHistorico = {
+  tipo: string;
+  url: string;
+  data: string;
+};
 
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-export const db = getFirestore(app);
-export const storage = getStorage(app);
-export const supabase = null; // Evita erros de referência
+export type EvolucaoCorporal = {
+  id: string;
+  data: string;
+  frente: string;
+  lado: string;
+  costas: string;
+};
+
+export type Message = {
+  id: string;
+  nickname: string;
+  texto: string;
+  foto?: string;
+  created_at: string;
+  group_id?: string;
+  chat_id?: string;
+};
+
+export type Group = {
+  id: string;
+  nome: string;
+  adm: string;
+  membros: string[];
+  created_at: string;
+};
+
+export type GroupInvite = {
+  id: string;
+  group_id: string;
+  group_name: string;
+  sender_nickname: string;
+  invitee_uid: string;
+  created_at: string;
+};
