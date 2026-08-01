@@ -1,30 +1,28 @@
 import React from 'react'
-import { calcularProgressoRPG } from '../utils/rpg'
 
-export default function Avatar({ photoURL, nome, xp, size = 'md', showBadge = false }) {
-  const rpg = calcularProgressoRPG(xp || 0)
-  const sizes = {
-    sm: 'w-8 h-8',
-    md: 'w-14 h-14',
-    lg: 'w-24 h-24',
+export default function Avatar({ photoURL, nome, size = 'md' }) {
+  // Define os tamanhos do avatar
+  const sizeClasses = {
+    sm: 'w-10 h-10 text-sm',
+    md: 'w-14 h-14 text-base',
+    lg: 'w-24 h-24 text-2xl',
   }
-  const badgeSize = size === 'lg' ? 'text-[10px] px-2 py-0.5' : 'text-[9px] px-1.5 py-0.2'
 
-  const initial = (nome || '?').charAt(0).toUpperCase()
+  const dimensionClass = sizeClasses[size] || sizeClasses.md
+
+  // Pega a inicial do nome caso não tenha foto
+  const inicial = nome ? nome.charAt(0).toUpperCase() : '?'
 
   return (
-    <div className="relative inline-block">
+    <div className={`${dimensionClass} rounded-full overflow-hidden border-2 border-brand bg-gray-800 flex items-center justify-center relative shadow-md shrink-0`}>
       {photoURL ? (
-        <img src={photoURL} alt={nome} className={`${sizes[size]} rounded-full object-cover ${rpg.frameClass}`} />
+        <img
+          src={photoURL}
+          alt={nome || 'Avatar'}
+          className="w-full h-full object-cover"
+        />
       ) : (
-        <div className={`${sizes[size]} rounded-full ${rpg.frameClass} bg-gray-800 flex items-center justify-center font-black text-brand`}>
-          {initial}
-        </div>
-      )}
-      {showBadge && (
-        <span className={`absolute -bottom-1 -right-1 bg-brand text-black font-black ${badgeSize} rounded-full`}>
-          Lvl {rpg.nivel}
-        </span>
+        <span className="font-bold text-brand">{inicial}</span>
       )}
     </div>
   )
