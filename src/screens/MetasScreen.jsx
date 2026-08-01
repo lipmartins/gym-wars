@@ -9,28 +9,40 @@ export default function MetasScreen() {
   const toast = useToast()
 
   const hojeStr = dataLocalKey()
+  // Pega o mês atual no formato "AAAA-MM" (ex: "2026-08") para o ranking
+  const mesAtualStr = hojeStr.substring(0, 7)
   const verificadoRef = useRef(false)
 
-  // Verifica se mudou o dia apenas uma vez ao montar ou quando a data local mudar
+  // Verifica se mudou o dia (metas) ou se mudou o mês (ranking da temporada) apenas uma vez
   useEffect(() => {
     if (!usuarioDados || verificadoRef.current) return
 
-    // Se a última data gravada for diferente de hoje, limpa as metas concluídas para o novo dia
+    let updates = {}
+    let precisaAtualizar = false
+
+    // 1. Reset Diário de Metas
     if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
-      atualizarUsuario({
-        metasConcluidasHoje: [],
-        dataUltimaAtividade: hojeStr
-      })
-      verificadoRef.current = true
+      updates.metasConcluidasHoje = []
+      updates.dataUltimaAtividade = hojeStr
+      precisaAtualizar = true
     } else if (!usuarioDados.dataUltimaAtividade) {
-      // Primeira inicialização caso não tenha o campo salvo
-      atualizarUsuario({
-        metasConcluidasHoje: [],
-        dataUltimaAtividade: hojeStr
-      })
+      updates.metasConcluidasHoje = []
+      updates.dataUltimaAtividade = hojeStr
+      precisaAtualizar = true
+    }
+
+    // 2. Reset Mensal do Ranking da Temporada (No 1º dia do mês)
+    if (usuarioDados.mesTemporada !== mesAtualStr) {
+      updates.xpTemporada = 0
+      updates.mesTemporada = mesAtualStr
+      precisaAtualizar = true
+    }
+
+    if (precisaAtualizar) {
+      atualizarUsuario(updates)
       verificadoRef.current = true
     }
-  }, [hojeStr])
+  }, [hojeStr, mesAtualStr])
 
   if (!usuarioDados) return null
   const concluidas = usuarioDados.metasConcluidasHoje || []
@@ -39,10 +51,18 @@ export default function MetasScreen() {
     if (concluidas.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
 
     const novasConcluidas = [...concluidas, meta.id]
+    
+    // Soma o XP tanto no total geral quanto no XP da Temporada atual
+    const novoXpTotal = (usuarioDados.xp || 0) + meta.xp
+    const novoXpTemporada = (usuarioDados.xpTemporada || 0) + meta.xp
+
     const updates = {
       metasConcluidasHoje: novasConcluidas,
-      xp: (usuarioDados.xp || 0) + meta.xp,
+      xp: novoXpTotal,
+      xpTemporada: novoXpTemporada,
+      mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
     }
+
     if (meta.atributos.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
     if (meta.atributos.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
     if (meta.atributos.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
