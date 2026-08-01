@@ -1,4 +1,4 @@
-import { Home, User, CalendarDays, Images, Target, ClipboardList, Users, Shield } from 'lucide-react';
+import { Home, User, CalendarDays, Images, Target, ClipboardList, Users, Shield, Music } from 'lucide-react';
 
 type NavItem = {
   id: string;
@@ -7,12 +7,13 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'sec-home',       label: 'Painel',   icon: <Home className="w-4 h-4" /> },
+  { id: 'sec-home',     label: 'Painel',   icon: <Home className="w-4 h-4" /> },
   { id: 'sec-perfil',     label: 'Perfil',   icon: <User className="w-4 h-4" /> },
   { id: 'sec-calendario', label: 'Agenda',   icon: <CalendarDays className="w-4 h-4" /> },
   { id: 'sec-fotos',      label: 'Evolução', icon: <Images className="w-4 h-4" /> },
   { id: 'sec-metas',      label: 'Metas',    icon: <Target className="w-4 h-4" /> },
   { id: 'sec-treino',     label: 'Treino',   icon: <ClipboardList className="w-4 h-4" /> },
+  { id: 'sec-spotify',    label: 'Mídia',    icon: <Music className="w-4 h-4" /> },
   { id: 'sec-amigos',     label: 'Amigos',   icon: <Users className="w-4 h-4" /> },
   { id: 'sec-grupos',     label: 'Clãs',     icon: <Shield className="w-4 h-4" /> },
 ];
