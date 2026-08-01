@@ -13,9 +13,9 @@ import {
   arrayUnion, 
   arrayRemove, 
   deleteDoc, 
-  addDoc 
+  addDoc,
+  getDocs
 } from 'firebase/firestore'
-import { buscarUsuarioPorNick } from '../utils/firestoreHelpers'
 
 export default function AmigosScreen({ onNavigate }) {
   const { firebaseUser, usuarioDados } = useAuth()
@@ -27,11 +27,32 @@ export default function AmigosScreen({ onNavigate }) {
   
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
   const [solicitacoes, setSolicitacoes] = useState([])
-  const [chatsPrivados, setChatsPrivados] = useState([])
+  const [todosUsuarios, setTodosUsuarios] = useState([]) // Lista geral para busca instantânea
 
   const meusAmigosUids = usuarioDados?.amigos || []
 
-  // 1. Carregar Detalhes dos Amigos
+  // 1. Carregar todos os usuários do aplicativo para busca em tempo real estilo Instagram
+  useEffect(() => {
+    async function carregarTodosUsuarios() {
+      try {
+        const querySnapshot = await getDocs(collection(db, 'usuarios'))
+        const lista = []
+        querySnapshot.forEach((docSnap) => {
+          if (docSnap.id !== firebaseUser?.uid) {
+            lista.push({ id: docSnap.id, ...docSnap.data() })
+          }
+        })
+        setTodosUsuarios(lista)
+      } catch (err) {
+        console.error("Erro ao carregar usuários:", err)
+      }
+    }
+    if (firebaseUser?.uid) {
+      carregarTodosUsuarios()
+    }
+  }, [firebaseUser?.uid])
+
+  // 2. Carregar Detalhes dos Amigos
   useEffect(() => {
     let mounted = true
     async function loadAmigos() {
@@ -57,7 +78,7 @@ export default function AmigosScreen({ onNavigate }) {
     return () => { mounted = false }
   }, [JSON.stringify(meusAmigosUids)])
 
-  // 2. Carregar Solicitações de Amizade Recebidas
+  // 3. Carregar Solicitações de Amizade Recebidas
   useEffect(() => {
     if (!firebaseUser?.uid) return
 
@@ -86,37 +107,22 @@ export default function AmigosScreen({ onNavigate }) {
     return () => unsub()
   }, [firebaseUser?.uid])
 
-  // 3. Enviar Solicitação de Amizade
-  const handleEnviarSolicitacao = async (e) => {
-    e.preventDefault()
-    if (!nickBusca.trim()) return
-
+  // 4. Enviar Solicitação de Amizade
+  const handleEnviarSolicitacaoPorAlvo = async (alvoId) => {
     setLoading(true)
     try {
-      const alvo = await buscarUsuarioPorNick(nickBusca.trim())
-      if (!alvo) {
-        toast('Usuário não encontrado!', 'error')
-        return
-      }
-
-      if (alvo.id === firebaseUser.uid) {
-        toast('Você não pode adicionar a si mesmo!', 'error')
-        return
-      }
-
-      if (meusAmigosUids.includes(alvo.id)) {
+      if (meusAmigosUids.includes(alvoId)) {
         toast('Este usuário já é seu amigo!', 'info')
         return
       }
 
       await addDoc(collection(db, 'solicitacoes_amizade'), {
         deUid: firebaseUser.uid,
-        paraUid: alvo.id,
+        paraUid: alvoId,
         status: 'pendente',
         criadoEm: new Date().toISOString()
       })
 
-      setNickBusca('')
       toast('Solicitação enviada!', 'success')
     } catch (err) {
       toast('Erro ao enviar solicitação.', 'error')
@@ -125,10 +131,9 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 4. Aceitar Solicitação
+  // 5. Aceitar Solicitação
   const handleAceitarSolicitacao = async (solic) => {
     try {
-      // Adiciona o amigo para ambos os usuários
       await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
         amigos: arrayUnion(solic.deUid)
       })
@@ -136,7 +141,6 @@ export default function AmigosScreen({ onNavigate }) {
         amigos: arrayUnion(firebaseUser.uid)
       })
 
-      // Apaga a solicitação
       await deleteDoc(doc(db, 'solicitacoes_amizade', solic.id))
       toast('Amizade aceita!', 'success')
     } catch (err) {
@@ -144,7 +148,7 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 5. Recusar Solicitação
+  // 6. Recusar Solicitação
   const handleRecusarSolicitacao = async (solicId) => {
     try {
       await deleteDoc(doc(db, 'solicitacoes_amizade', solicId))
@@ -154,7 +158,7 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 6. Excluir Amigo
+  // 7. Excluir Amigo
   const handleExcluirAmigo = async (amigoUid, amigoNome) => {
     if (!window.confirm(`Deseja desfazer a amizade com ${amigoNome}?`)) return
 
@@ -163,7 +167,7 @@ export default function AmigosScreen({ onNavigate }) {
         amigos: arrayRemove(amigoUid)
       })
       await updateDoc(doc(db, 'usuarios', amigoUid), {
-        amigos: arrayRemove(amigoUid)
+        amigos: arrayRemove(firebaseUser.uid)
       })
       toast('Amigo removido.', 'info')
     } catch (err) {
@@ -171,15 +175,22 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 7. Abrir/Iniciar Chat com Amigo
+  // 8. Abrir/Iniciar Chat com Amigo
   const handleAbrirChatComAmigo = (amigo) => {
-    // Redireciona para o chat privado com o ID do amigo
     onNavigate('chat', {
       tipo: 'privado',
       id: amigo.id,
       nome: amigo.nome || amigo.nickname
     })
   }
+
+  // Filtragem em tempo real dos usuários conforme digita (estilo Instagram)
+  const usuariosFiltrados = nickBusca.trim() === '' ? [] : todosUsuarios.filter(u => {
+    const termo = nickBusca.toLowerCase()
+    const nick = (u.nickname || '').toLowerCase()
+    const nome = (u.nome || '').toLowerCase()
+    return nick.includes(termo) || nome.includes(termo)
+  })
 
   return (
     <section className="space-y-4">
@@ -216,25 +227,57 @@ export default function AmigosScreen({ onNavigate }) {
       {/* ================= ABA DE AMIGOS ================= */}
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
-          {/* Adicionar Amigo por Nickname */}
-          <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
-            <h3 className="font-bold text-white text-xs">Adicionar Amigo por Nickname</h3>
-            <form onSubmit={handleEnviarSolicitacao} className="flex gap-2">
+          {/* Adicionar Amigo por Pesquisa em Tempo Real */}
+          <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+            <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
+            <div className="relative">
               <input
                 type="text"
-                placeholder="Ex: carlos_12a"
+                placeholder="Pesquisar por nome ou @nickname..."
                 value={nickBusca}
                 onChange={(e) => setNickBusca(e.target.value)}
-                className="flex-1 bg-gray-900 border border-gray-700 p-2.5 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
+                className="w-full bg-gray-900 border border-gray-700 p-2.5 pl-8 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
               />
-              <button
-                type="submit"
-                disabled={loading}
-                className="bg-brand text-black font-bold px-4 py-2.5 rounded-lg text-xs disabled:opacity-50"
-              >
-                Adicionar
-              </button>
-            </form>
+              <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-500 text-xs"></i>
+            </div>
+
+            {/* Lista suspensa de resultados em tempo real */}
+            {nickBusca.trim() !== '' && (
+              <div className="space-y-2 mt-2 max-h-48 overflow-y-auto">
+                {usuariosFiltrados.length === 0 ? (
+                  <p className="text-xs text-gray-500 italic text-center py-2">Nenhum usuário encontrado.</p>
+                ) : (
+                  usuariosFiltrados.map((u) => {
+                    const jaEhAmigo = meusAmigosUids.includes(u.id)
+                    return (
+                      <div key={u.id} className="flex items-center justify-between bg-gray-900/80 p-2.5 rounded-lg border border-gray-800">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand text-[10px]">
+                            {(u.nome || u.nickname || 'U')[0].toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-white">{u.nome || u.nickname}</p>
+                            <p className="text-[10px] text-gray-400">@{u.nickname} · Lvl {u.nivel || 1}</p>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => handleEnviarSolicitacaoPorAlvo(u.id)}
+                          disabled={jaEhAmigo || loading}
+                          className={`text-[11px] font-bold px-3 py-1 rounded-lg ${
+                            jaEhAmigo 
+                              ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
+                              : 'bg-brand text-black hover:opacity-90'
+                          }`}
+                        >
+                          {jaEhAmigo ? 'Amigo' : 'Adicionar'}
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            )}
           </div>
 
           {/* Solicitações de Amizade Pendentes */}
