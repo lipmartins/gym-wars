@@ -1,13 +1,25 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 
-const ToastContext = createContext(null);
+type ToastType = 'success' | 'error' | 'info';
+
+type ToastItem = {
+  id: number;
+  message: string;
+  type: ToastType;
+};
+
+type ToastContextData = {
+  show: (message: string, type?: ToastType) => void;
+};
+
+const ToastContext = createContext<ToastContextData | null>(null);
 
 let idCounter = 0;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const show = (message, type = 'info') => {
+  const show = (message: string, type: ToastType = 'info') => {
     const id = ++idCounter;
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
