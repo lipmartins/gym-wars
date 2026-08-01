@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS_DIARIAS } from '../constants'
@@ -7,6 +7,27 @@ import { dataLocalKey } from '../utils/rpg'
 export default function MetasScreen() {
   const { usuarioDados, atualizarUsuario } = useAuth()
   const toast = useToast()
+
+  const hojeStr = dataLocalKey()
+
+  // Verifica se mudou o dia assim que a tela abre
+  useEffect(() => {
+    if (!usuarioDados) return
+
+    // Se a última data gravada for diferente de hoje, limpa as metas concluídas para o novo dia
+    if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
+      atualizarUsuario({
+        metasConcluidasHoje: [],
+        dataUltimaAtividade: hojeStr
+      })
+    } else if (!usuarioDados.dataUltimaAtividade) {
+      // Primeira inicialização caso não tenha o campo salvo
+      atualizarUsuario({
+        metasConcluidasHoje: [],
+        dataUltimaAtividade: hojeStr
+      })
+    }
+  }, [usuarioDados, hojeStr])
 
   if (!usuarioDados) return null
   const concluidas = usuarioDados.metasConcluidasHoje || []
@@ -23,7 +44,6 @@ export default function MetasScreen() {
     if (meta.atributos.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
     if (meta.atributos.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
 
-    const hojeStr = dataLocalKey()
     const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
 
     await atualizarUsuario({ ...updates, historicoDias, dataUltimaAtividade: hojeStr })
