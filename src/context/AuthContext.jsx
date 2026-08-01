@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile 
 } from 'firebase/auth'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { doc, getDoc, setDoc, collection, query, where, getDocs, addDoc } from 'firebase/firestore'
 
 const AuthContext = createContext({})
 
@@ -16,6 +16,62 @@ export function AuthProvider({ children }) {
   const [firebaseUser, setFirebaseUser] = useState(null)
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  // 1. Captura o link de convite da URL assim que o app abre
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const amigoConvidou = params.get('convite')
+    
+    if (amigoConvidou) {
+      localStorage.setItem('pendente_convite_amigo', amigoConvidou)
+      const novaUrl = window.location.pathname
+      window.history.replaceState({}, document.title, novaUrl)
+    }
+  }, [])
+
+  // 2. Processa o convite automaticamente após o usuário estar logado e com os dados carregados
+  useEffect(() => {
+    async function processarConvitePendente() {
+      if (!usuarioDados || !usuarioDados.nickname || !firebaseUser) return
+
+      const nicknameConvidante = localStorage.getItem('pendente_convite_amigo')
+      if (!nicknameConvidante) return
+
+      // Se a pessoa tentar se convidar a si mesma, cancela
+      if (nicknameConvidante === usuarioDados.nickname) {
+        localStorage.removeItem('pendente_convite_amigo')
+        return
+      }
+
+      try {
+        // Busca o usuário que enviou o convite pelo nickname
+        const q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
+        const querySnap = await getDocs(q)
+
+        if (querySnap.empty) {
+          localStorage.removeItem('pendente_convite_amigo')
+          return
+        }
+
+        const docConvidante = querySnap.docs[0]
+        const idConvidante = docConvidante.id
+
+        // TODO: Insira aqui a lógica que o seu app usa para criar amizades no Firestore.
+        // Exemplo: 
+        // await addDoc(collection(db, 'amizades'), {
+        //   de: firebaseUser.uid,
+        //   para: idConvidante,
+        //   status: 'pendente' ou 'aceito'
+        // })
+
+        localStorage.removeItem('pendente_convite_amigo')
+      } catch (err) {
+        console.error('Erro ao processar convite automático:', err)
+      }
+    }
+
+    processarConvitePendente()
+  }, [usuarioDados, firebaseUser])
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
