@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { auth, db } from '../firebase'
-import { onAuthStateChanged } from 'firebase/auth'
+import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 
 const AuthContext = createContext({})
@@ -47,6 +47,17 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
+  // 🚀 Adicionado: Função para logar com o Google
+  const loginWithGoogle = async () => {
+    const provider = new GoogleAuthProvider()
+    return await signInWithPopup(auth, provider)
+  }
+
+  // Função para logout (caso precise)
+  const logout = async () => {
+    return await signOut(auth)
+  }
+
   // Função que atualiza o estado imediatamente na aplicação
   const atualizarUsuario = async (novosDados) => {
     setUsuarioDados((prev) => {
@@ -56,7 +67,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ firebaseUser, usuarioDados, loading, atualizarUsuario }}>
+    <AuthContext.Provider value={{ firebaseUser, usuarioDados, loading, atualizarUsuario, loginWithGoogle, logout }}>
       {!loading && children}
     </AuthContext.Provider>
   )
