@@ -39,7 +39,6 @@ export default function PerfilScreen() {
   const rpg = calcularProgressoRPG(usuarioDados.xp || 0)
   const conquistasIds = gerarIdConquistas(usuarioDados)
 
-  // 1. Selecionar arquivo
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -57,36 +56,40 @@ export default function PerfilScreen() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  // Controles de arraste do recorte
-  const handleMouseDown = (e) => {
+  // --- ARRASTE FLUIDO (MOUSE E TOUCH GLOBAL) ---
+  const handleStart = (clientX, clientY) => {
     setIsDragging(true)
-    setDragStart({ x: e.clientX - offsetX, y: e.clientY - offsetY })
+    setDragStart({ x: clientX - offsetX, y: clientY - offsetY })
   }
 
-  const handleMouseMove = (e) => {
+  const handleMove = (clientX, clientY) => {
     if (!isDragging) return
-    setOffsetX(e.clientX - dragStart.x)
-    setOffsetY(e.clientY - dragStart.y)
+    setOffsetX(clientX - dragStart.x)
+    setOffsetY(clientY - dragStart.y)
   }
 
-  const handleMouseUp = () => setIsDragging(false)
-
-  const handleTouchStart = (e) => {
-    if (e.touches.length === 1) {
-      setIsDragging(true)
-      setDragStart({ x: e.touches[0].clientX - offsetX, y: e.touches[0].clientY - offsetY })
+  useEffect(() => {
+    const onMouseMove = (e) => handleMove(e.clientX, e.clientY)
+    const onTouchMove = (e) => {
+      if (e.touches.length === 1) handleMove(e.touches[0].clientX, e.touches[0].clientY)
     }
-  }
+    const onEnd = () => setIsDragging(false)
 
-  const handleTouchMove = (e) => {
-    if (!isDragging || e.touches.length !== 1) return
-    setOffsetX(e.touches[0].clientX - offsetX) // ajuste proporcional ao toque
-    setOffsetY(e.touches[0].clientY - offsetY)
-  }
+    if (isDragging) {
+      window.addEventListener('mousemove', onMouseMove)
+      window.addEventListener('mouseup', onEnd)
+      window.addEventListener('touchmove', onTouchMove, { passive: false })
+      window.addEventListener('touchend', onEnd)
+    }
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onEnd)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onEnd)
+    }
+  }, [isDragging, dragStart])
 
-  const handleTouchEnd = () => setIsDragging(false)
-
-  // 2. Botão de Confirmar e Salvar o Recorte
+  // Botão Confirmar e Salvar o Recorte
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -112,7 +115,6 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Envia para o storage e atualiza o banco e o contexto
         const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         
         await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { photoURL: url })
@@ -250,23 +252,21 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* MODAL DE RECORTE E CONFIRMAÇÃO DA FOTO */}
+      {/* MODAL DE RECORTE E CONFIRMAÇÃO OTIMIZADO PARA MOBILE */}
       {modalFotoAberto && (
-        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-5">
-          <div className="w-full max-w-sm flex justify-between items-center text-white py-2">
-            <h3 className="font-bold text-sm text-brand">Ajustar e Recortar Foto</h3>
-            <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-lg">✕</button>
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-3 overflow-y-auto">
+          <div className="w-full max-w-sm flex justify-between items-center text-white py-1">
+            <h3 className="font-bold text-xs text-brand">Ajustar e Recortar Foto</h3>
+            <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-base">✕</button>
           </div>
 
-          {/* Área circular de recorte */}
+          {/* Área circular de recorte com tamanho adequado para caber na tela do celular */}
           <div 
-            className="relative w-64 h-64 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-auto"
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
+            className="relative w-56 h-56 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-2"
+            onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
+            onTouchStart={(e) => {
+              if (e.touches.length === 1) handleStart(e.touches[0].clientX, e.touches[0].clientY)
+            }}
           >
             {imagemTempSrc && (
               <img
@@ -283,11 +283,11 @@ export default function PerfilScreen() {
             <div className="absolute inset-0 border-2 border-white/20 rounded-full pointer-events-none"></div>
           </div>
 
-          <p className="text-[11px] text-gray-400 text-center mb-2">Arraste a imagem para enquadrar</p>
+          <p className="text-[10px] text-gray-400 text-center mb-1">Arraste a imagem para centralizar</p>
 
-          {/* Slider de Zoom */}
-          <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-3 rounded-xl border border-gray-800 mb-3">
-            <div className="flex justify-between text-xs text-gray-400">
+          {/* Slider de Zoom Compacto */}
+          <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-2.5 rounded-xl border border-gray-800 mb-2">
+            <div className="flex justify-between text-[11px] text-gray-400">
               <span>Zoom</span>
               <span>{zoom.toFixed(1)}x</span>
             </div>
@@ -302,21 +302,21 @@ export default function PerfilScreen() {
             />
           </div>
 
-          {/* Botões de Confirmação */}
-          <div className="w-full max-w-xs flex gap-3">
+          {/* Botões de Confirmação Visíveis */}
+          <div className="w-full max-w-xs flex gap-2 pb-2">
             <button
               type="button"
               onClick={() => setModalFotoAberto(false)}
-              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-3 rounded-xl text-xs hover:bg-gray-700 transition-colors"
+              className="w-1/2 bg-gray-800 text-gray-300 font-bold py-2.5 rounded-xl text-xs hover:bg-gray-700 transition-colors"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmarRecorteESalvar}
-              className="w-1/2 bg-brand text-black font-bold py-3 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
+              className="w-1/2 bg-brand text-black font-bold py-2.5 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
             >
-              Confirmar e Salvar
+              Salvar Foto
             </button>
           </div>
         </div>
