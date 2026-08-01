@@ -2,7 +2,19 @@ import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, addDoc, onSnapshot, query, where, updateDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore'
+import { 
+  collection, 
+  addDoc, 
+  onSnapshot, 
+  query, 
+  where, 
+  updateDoc, 
+  doc, 
+  deleteDoc, 
+  arrayUnion, 
+  arrayRemove, 
+  getDoc 
+} from 'firebase/firestore'
 import { buscarUsuarioPorNick } from '../utils/firestoreHelpers'
 
 export default function GruposScreen({ onNavigate }) {
@@ -11,9 +23,30 @@ export default function GruposScreen({ onNavigate }) {
   
   const [nomeGrupo, setNomeGrupo] = useState('')
   const [grupos, setGrupos] = useState([])
+  const [meusAmigosDetalhe, setMeusAmigosDetalhe] = useState([])
   const [loading, setLoading] = useState(false)
   const [grupoSelecionado, setGrupoSelecionado] = useState(null)
   const [nickParaConvidar, setNickParaConvidar] = useState('')
+
+  const amigosUids = usuarioDados?.amigos || []
+
+  // Carregar dados dos meus amigos para o seletor fácil
+  useEffect(() => {
+    let mounted = true
+    async function loadAmigos() {
+      const arr = []
+      for (const uid of amigosUids) {
+        const snap = await getDoc(doc(docRef(db, 'usuarios', uid)))
+        if (snap.exists()) arr.push({ id: snap.id, ...snap.data() })
+      }
+      if (mounted) setMeusAmigosDetalhe(arr)
+    }
+    if (amigosUids.length > 0) loadAmigos()
+    return () => { mounted = false }
+  }, [amigosUids.join(',')])
+
+  // Helper para referência do doc
+  const docRef = (dbInstance, col, id) => doc(dbInstance, col, id)
 
   // Carregar os grupos do usuário em tempo real
   useEffect(() => {
@@ -25,20 +58,20 @@ export default function GruposScreen({ onNavigate }) {
     )
 
     const unsub = onSnapshot(q, (snapshot) => {
-      const lista = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+      const lista = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
       setGrupos(lista)
       
-      // Se tiver grupo selecionado, atualiza os dados dele em tempo real também
       if (grupoSelecionado) {
         const atualizado = lista.find(g => g.id === grupoSelecionado.id)
         if (atualizado) setGrupoSelecionado(atualizado)
+        else setGrupoSelecionado(null)
       }
     })
 
     return () => unsub()
   }, [firebaseUser?.uid])
 
-  // Criar novo Clã/Grupo
+  // Criar novo Clã
   const handleCriarGrupo = async (e) => {
     e.preventDefault()
     if (!nomeGrupo.trim()) return
@@ -61,8 +94,41 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
-  // Adicionar Membro ao Clã por Nickname
-  const handleAdicionarMembro = async (e) => {
+  // Apagar Clã
+  const handleApagarGrupo = async (grupo) => {
+    if (grupo.criadorUid !== firebaseUser.uid) return
+    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"? Esta ação não pode ser desfeita.`)) return
+
+    try {
+      await deleteDoc(doc(db, 'grupos', grupo.id))
+      setGrupoSelecionado(null)
+      toast('Clã apagado com sucesso.', 'info')
+    } catch (err) {
+      toast('Erro ao apagar o clã.', 'error')
+    }
+  }
+
+  // Adicionar Membro pelo UID (Clique direto da Lista de Amigos)
+  const handleAdicionarMembroPorUid = async (amigoUid) => {
+    if (!grupoSelecionado) return
+
+    try {
+      if (grupoSelecionado.membros.includes(amigoUid)) {
+        return toast('Usuário já faz parte deste clã!', 'error')
+      }
+
+      await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
+        membros: arrayUnion(amigoUid)
+      })
+
+      toast('Amigo adicionado ao Clã!', 'success')
+    } catch (err) {
+      toast('Erro ao adicionar amigo.', 'error')
+    }
+  }
+
+  // Adicionar Membro por Nickname
+  const handleAdicionarMembroPorNick = async (e) => {
     e.preventDefault()
     if (!nickParaConvidar.trim() || !grupoSelecionado) return
 
@@ -70,25 +136,17 @@ export default function GruposScreen({ onNavigate }) {
       const usuarioEncontrado = await buscarUsuarioPorNick(nickParaConvidar.trim())
       if (!usuarioEncontrado) return toast('Usuário não encontrado!', 'error')
 
-      if (grupoSelecionado.membros.includes(usuarioEncontrado.id)) {
-        return toast('Usuário já faz parte deste clã!', 'error')
-      }
-
-      await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
-        membros: arrayUnion(usuarioEncontrado.id)
-      })
-
+      await handleAdicionarMembroPorUid(usuarioEncontrado.id)
       setNickParaConvidar('')
-      toast('Membro adicionado ao Clã!', 'success')
     } catch (err) {
-      toast('Erro ao adicionar membro.', 'error')
+      toast('Erro ao buscar usuário.', 'error')
     }
   }
 
   // Remover Membro do Clã
   const handleRemoverMembro = async (membroUid) => {
     if (!grupoSelecionado) return
-    if (!window.confirm('Tem certeza que deseja remover este membro do clã?')) return
+    if (!window.confirm('Deseja remover este membro do clã?')) return
 
     try {
       await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
@@ -134,86 +192,147 @@ export default function GruposScreen({ onNavigate }) {
           <p className="text-xs text-gray-500">Você ainda não participa de nenhum clã.</p>
         ) : (
           <div className="space-y-3">
-            {grupos.map((grupo) => (
-              <div key={grupo.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-bold text-white text-base">{grupo.nome}</h4>
-                    <p className="text-xs text-gray-400">{grupo.membros?.length || 0} membros</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() =>
-                        setGrupoSelecionado(grupoSelecionado?.id === grupo.id ? null : grupo)
-                      }
-                      className="bg-gray-800 text-gray-300 text-xs px-3 py-1.5 rounded-lg border border-gray-700 hover:text-white"
-                    >
-                      <i className="fa-solid fa-users-gear mr-1"></i>
-                      {grupoSelecionado?.id === grupo.id ? 'Ocultar' : 'Membros'}
-                    </button>
-                    <button
-                      onClick={() =>
-                        onNavigate('chat', {
-                          tipo: 'grupo',
-                          id: grupo.id,
-                          nome: grupo.nome
-                        })
-                      }
-                      className="bg-brand text-black font-bold text-xs px-3 py-1.5 rounded-lg hover:opacity-90"
-                    >
-                      Entrar no Chat
-                    </button>
-                  </div>
-                </div>
+            {grupos.map((grupo) => {
+              const souCriador = grupo.criadorUid === firebaseUser.uid
+              const isSelected = grupoSelecionado?.id === grupo.id
 
-                {/* Painel de Gestão de Membros (Exibido ao clicar em 'Membros') */}
-                {grupoSelecionado?.id === grupo.id && (
-                  <div className="pt-3 border-t border-gray-800 space-y-3">
-                    {/* Formulário Adicionar Membro */}
-                    <form onSubmit={handleAdicionarMembro} className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Nickname do usuário"
-                        value={nickParaConvidar}
-                        onChange={(e) => setNickParaConvidar(e.target.value)}
-                        className="flex-1 bg-gray-900 border border-gray-700 px-3 py-1.5 rounded text-xs text-white focus:outline-none focus:border-brand"
-                      />
-                      <button
-                        type="submit"
-                        className="bg-brand/20 text-brand border border-brand/50 font-bold px-3 py-1.5 rounded text-xs hover:bg-brand/30"
-                      >
-                        + Adicionar
-                      </button>
-                    </form>
-
-                    {/* Lista de Membros para Remover */}
-                    <div className="space-y-1">
-                      <p className="text-[10px] text-gray-400 font-bold uppercase">Integrantes:</p>
-                      {grupo.membros.map((membroUid) => (
-                        <div
-                          key={membroUid}
-                          className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
-                        >
-                          <span className="text-gray-300">
-                            {membroUid === firebaseUser.uid ? 'Você' : `ID: ...${membroUid.slice(-4)}`}
+              return (
+                <div key={grupo.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h4 className="font-bold text-white text-base flex items-center gap-2">
+                        {grupo.nome}
+                        {souCriador && (
+                          <span className="bg-brand/20 text-brand text-[9px] px-2 py-0.5 rounded border border-brand/40 font-semibold">
+                            Líder
                           </span>
-                          {/* Botão de Remover visível se for o criador do clã */}
-                          {grupo.criadorUid === firebaseUser.uid && membroUid !== firebaseUser.uid && (
-                            <button
-                              onClick={() => handleRemoverMembro(membroUid)}
-                              className="text-red-400 hover:text-red-300 text-[11px]"
-                              title="Remover do Clã"
-                            >
-                              <i className="fa-solid fa-user-minus"></i> Remover
-                            </button>
-                          )}
-                        </div>
-                      ))}
+                        )}
+                      </h4>
+                      <p className="text-xs text-gray-400">{grupo.membros?.length || 0} membros</p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setGrupoSelecionado(isSelected ? null : grupo)}
+                        className="bg-gray-800 text-gray-300 text-xs px-3 py-1.5 rounded-lg border border-gray-700 hover:text-white"
+                      >
+                        <i className="fa-solid fa-users-gear mr-1"></i>
+                        {isSelected ? 'Ocultar' : 'Membros'}
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          onNavigate('chat', {
+                            tipo: 'grupo',
+                            id: grupo.id,
+                            nome: grupo.nome
+                          })
+                        }
+                        className="bg-brand text-black font-bold text-xs px-3 py-1.5 rounded-lg hover:opacity-90"
+                      >
+                        Chat
+                      </button>
+
+                      {/* Botão de Apagar Grupo (Somente para o Líder) */}
+                      {souCriador && (
+                        <button
+                          onClick={() => handleApagarGrupo(grupo)}
+                          className="bg-red-500/10 text-red-400 border border-red-500/30 p-1.5 rounded-lg hover:bg-red-500/20 text-xs"
+                          title="Apagar Clã"
+                        >
+                          <i className="fa-solid fa-trash"></i>
+                        </button>
+                      )}
                     </div>
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {/* Painel de Gestão de Membros */}
+                  {isSelected && (
+                    <div className="pt-3 border-t border-gray-800 space-y-4">
+                      
+                      {/* Seleção Rápida da Lista de Amigos */}
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-brand flex items-center gap-1">
+                          <i className="fa-solid fa-user-plus"></i> Convidar Amigos Rápidos:
+                        </p>
+                        {meusAmigosDetalhe.length === 0 ? (
+                          <p className="text-[11px] text-gray-500 italic">Você não tem amigos adicionados ainda.</p>
+                        ) : (
+                          <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
+                            {meusAmigosDetalhe.map((amigo) => {
+                              const jáEhMembro = grupo.membros.includes(amigo.id)
+                              return (
+                                <div
+                                  key={amigo.id}
+                                  className="flex items-center justify-between bg-gray-900 p-2 rounded border border-gray-800"
+                                >
+                                  <div>
+                                    <p className="text-xs font-semibold text-white">{amigo.nome}</p>
+                                    <p className="text-[10px] text-gray-400">@{amigo.nickname}</p>
+                                  </div>
+                                  {jáEhMembro ? (
+                                    <span className="text-[10px] text-gray-500 italic">No Clã</span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleAdicionarMembroPorUid(amigo.id)}
+                                      className="bg-brand/20 text-brand border border-brand/40 px-2.5 py-1 rounded text-[11px] font-bold hover:bg-brand/30"
+                                    >
+                                      + Adicionar
+                                    </button>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Busca Manual por Nickname */}
+                      <form onSubmit={handleAdicionarMembroPorNick} className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Ou busque por nickname exato"
+                          value={nickParaConvidar}
+                          onChange={(e) => setNickParaConvidar(e.target.value)}
+                          className="flex-1 bg-gray-900 border border-gray-700 px-3 py-1.5 rounded text-xs text-white focus:outline-none focus:border-brand"
+                        />
+                        <button
+                          type="submit"
+                          className="bg-gray-800 text-gray-300 border border-gray-700 font-bold px-3 py-1.5 rounded text-xs hover:text-white"
+                        >
+                          Buscar
+                        </button>
+                      </form>
+
+                      {/* Integrantes Atuais */}
+                      <div className="space-y-1">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Membros do Clã:</p>
+                        {grupo.membros.map((membroUid) => (
+                          <div
+                            key={membroUid}
+                            className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
+                          >
+                            <span className="text-gray-300">
+                              {membroUid === firebaseUser.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
+                            </span>
+                            {souCriador && membroUid !== firebaseUser.uid && (
+                              <button
+                                onClick={() => handleRemoverMembro(membroUid)}
+                                className="text-red-400 hover:text-red-300 text-[11px]"
+                                title="Remover do Clã"
+                              >
+                                <i className="fa-solid fa-user-minus"></i> Remover
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
