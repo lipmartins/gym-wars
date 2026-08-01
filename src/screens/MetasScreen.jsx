@@ -25,14 +25,14 @@ export default function MetasScreen() {
   const mesAtualStr = hojeStr.substring(0, 7)
   const verificadoRef = useRef(false)
 
-  // Verifica se mudou o dia (metas) ou se mudou o mês (ranking da temporada) apenas uma vez
+  // Correção: Adicionado usuarioDados nas dependências e validação correta de virada de dia
   useEffect(() => {
     if (!usuarioDados || verificadoRef.current) return
 
     let updates = {}
     let precisaAtualizar = false
 
-    // 1. Reset Diário de Metas
+    // 1. Reset Diário de Metas apenas se a última atividade foi em um dia anterior ao atual
     if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
       updates.metasConcluidasHoje = []
       updates.dataUltimaAtividade = hojeStr
@@ -54,7 +54,7 @@ export default function MetasScreen() {
       atualizarUsuario(updates)
       verificadoRef.current = true
     }
-  }, [hojeStr, mesAtualStr])
+  }, [hojeStr, mesAtualStr, usuarioDados])
 
   if (!usuarioDados) return null
   const concluidas = usuarioDados.metasConcluidasHoje || []
@@ -139,7 +139,6 @@ export default function MetasScreen() {
       toast('Erro ao salvar evolução corporal.', 'error')
     } else {
       toast('Evolução corporal salva com sucesso!')
-      // Atualiza também o contexto local se necessário ou limpa os inputs atuais
       await atualizarUsuario({ evolucao_corporal: atualizado })
       setFotoFrente('')
       setFotoLado('')
