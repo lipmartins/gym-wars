@@ -14,6 +14,7 @@ export default function Avatar({ photoURL, nome, size = 'md' }) {
     <div className={`${dimensionClass} rounded-full overflow-hidden border-2 border-brand bg-gray-800 flex items-center justify-center relative shadow-md shrink-0`}>
       {photoURL ? (
         <img
+          key={photoURL}
           src={photoURL}
           alt={nome || 'Avatar'}
           className="w-full h-full object-cover"
