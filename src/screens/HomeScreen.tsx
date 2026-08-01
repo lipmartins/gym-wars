@@ -8,7 +8,7 @@ import {
   DIAS_SEMANA_NOMES, METAS, calcularProgressoRPG, todayDiaKey, todayISO,
 } from '@/lib/constants';
 
-type RankingUser = { nickname: string; xp: number };
+type RankingUser = { nickname: string; xp_temporada: number };
 
 export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => void }) {
   const { user, profile } = useAuth();
@@ -19,14 +19,14 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
   useEffect(() => {
     loadRanking();
-  }, [user, profile?.amigos]);
+  }, [user, profile?.amigos, profile?.xp_temporada]);
 
   async function loadRanking() {
     if (!profile) return;
     const nicks = [profile.nickname, ...(profile.amigos ?? [])];
     if (nicks.length === 0) return;
-    const { data } = await supabase.from('profiles').select('nickname, xp').in('nickname', nicks);
-    const list = ((data as RankingUser[]) ?? []).sort((a, b) => b.xp - a.xp);
+    const { data } = await supabase.from('profiles').select('nickname, xp_temporada').in('nickname', nicks);
+    const list = ((data as RankingUser[]) ?? []).sort((a, b) => (b.xp_temporada || 0) - (a.xp_temporada || 0));
     setRanking(list);
   }
 
@@ -38,23 +38,57 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     reader.onload = async (event) => {
       const fotoBase64 = event.target?.result as string;
       const hoje = todayISO();
-      const novaStreak = (profile.streak || 0) + 1;
-      const best = Math.max(novaStreak, profile.best_streak || 0);
+      const mesAtualStr = hoje.substring(0, 7);
+
+      // Validação correta de Streak baseada na última atividade
+      let streak = profile.streak || 0;
+      let best = profile.best_streak || 0;
+      const ultimaAtividade = profile.data_ultima_atividade;
+
+      // Se a última atividade não foi hoje, calcula se continua a sequência ou reseta
+      if (ultimaAtividade !== hoje) {
+        const dataOntem = new Date();
+        dataOntem.setDate(dataOntem.getDate() - 1);
+        const ontemStr = `${dataOntem.getFullYear()}-${String(dataOntem.getMonth() + 1).padStart(2, '0')}-${String(dataOntem.getDate()).padStart(2, '0')}`;
+
+        if (ultimaAtividade === ontemStr) {
+          streak += 1;
+        } else if (!ultimaAtividade) {
+          streak = 1;
+        } else {
+          streak = 1; // Passou mais de um dia sem entrar, reinicia o streak
+        }
+
+        if (streak > best) {
+          best = streak;
+        }
+      }
+
+      // Verifica se mudou o mês para resetar o XP da temporada
+      let xpTempAtual = profile.xp_temporada || 0;
+      let mesTempAtual = profile.mes_temporada || mesAtualStr;
+      if (mesTempAtual !== mesAtualStr) {
+        xpTempAtual = 0;
+        mesTempAtual = mesAtualStr;
+      }
+
       const historico = { ...(profile.historico_dias || {}), [hoje]: 'treinou' };
 
       await supabase.from('profiles').update({
         xp: (profile.xp || 0) + CHECKIN_XP,
+        xp_temporada: xpTempAtual + CHECKIN_XP,
+        mes_temporada: mesTempAtual,
         forca: (profile.forca || 0) + CHECKIN_FORCA,
         resistencia: (profile.resistencia || 0) + CHECKIN_RES,
         disciplina: (profile.disciplina || 0) + CHECKIN_DISC,
         checkins_total: (profile.checkins_total || 0) + 1,
-        streak: novaStreak,
+        streak: streak,
         best_streak: best,
         historico_dias: historico,
         data_ultima_atividade: hoje,
       }).eq('id', user.id);
 
-      if (profile.grupos.length > 0) {
+      if (profile.grupos && profile.grupos.length > 0) {
         const msgs = profile.grupos.map((gId) => ({
           group_id: gId,
           nickname: profile.nickname,
@@ -208,7 +242,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
                     <span className="w-6 text-center">{medal}</span>@{u.nickname}
                     {isMe && <span className="text-brand font-bold text-[10px]">(você)</span>}
                   </span>
-                  <span className="font-bold text-brand">{u.xp} XP</span>
+                  <span className="font-bold text-brand">{u.xp_temporada || 0} XP</span>
                 </div>
               );
             })}
