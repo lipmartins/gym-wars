@@ -26,12 +26,13 @@ export default function AmigosScreen({ onNavigate }) {
   const [loading, setLoading] = useState(false)
   
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
-  const [solicitacoes, setSolicitacoes] = useState([])
-  const [todosUsuarios, setTodosUsuarios] = useState([]) // Lista geral para busca instantânea
+  const [solicitacoesRecebidas, setSolicitacoesRecebidas] = useState([])
+  const [solicitacoesEnviadas, setSolicitacoesEnviadas] = useState([])
+  const [todosUsuarios, setTodosUsuarios] = useState([]) 
 
   const meusAmigosUids = usuarioDados?.amigos || []
 
-  // 1. Carregar todos os usuários do aplicativo para busca em tempo real estilo Instagram
+  // 1. Carregar todos os usuários para busca em tempo real
   useEffect(() => {
     async function carregarTodosUsuarios() {
       try {
@@ -78,17 +79,18 @@ export default function AmigosScreen({ onNavigate }) {
     return () => { mounted = false }
   }, [JSON.stringify(meusAmigosUids)])
 
-  // 3. Carregar Solicitações de Amizade Recebidas
+  // 3. Carregar Solicitações Recebidas e Enviadas em Tempo Real
   useEffect(() => {
     if (!firebaseUser?.uid) return
 
-    const q = query(
+    // Query para Recebidas
+    const qRecebidas = query(
       collection(db, 'solicitacoes_amizade'),
       where('paraUid', '==', firebaseUser.uid),
       where('status', '==', 'pendente')
     )
 
-    const unsub = onSnapshot(q, async (snapshot) => {
+    const unsubRecebidas = onSnapshot(qRecebidas, async (snapshot) => {
       const solics = []
       for (const docSnap of snapshot.docs) {
         const data = docSnap.data()
@@ -97,14 +99,40 @@ export default function AmigosScreen({ onNavigate }) {
           solics.push({
             id: docSnap.id,
             ...data,
-            remetente: { id: deUserSnap.id, ...deUserSnap.data() }
+            usuarioRelacionado: { id: deUserSnap.id, ...deUserSnap.data() }
           })
         }
       }
-      setSolicitacoes(solics)
+      setSolicitacoesRecebidas(solics)
     })
 
-    return () => unsub()
+    // Query para Enviadas
+    const qEnviadas = query(
+      collection(db, 'solicitacoes_amizade'),
+      where('deUid', '==', firebaseUser.uid),
+      where('status', '==', 'pendente')
+    )
+
+    const unsubEnviadas = onSnapshot(qEnviadas, async (snapshot) => {
+      const solics = []
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data()
+        const paraUserSnap = await getDoc(doc(db, 'usuarios', data.paraUid))
+        if (paraUserSnap.exists()) {
+          solics.push({
+            id: docSnap.id,
+            ...data,
+            usuarioRelacionado: { id: paraUserSnap.id, ...paraUserSnap.data() }
+          })
+        }
+      }
+      setSolicitacoesEnviadas(solics)
+    })
+
+    return () => {
+      unsubRecebidas()
+      unsubEnviadas()
+    }
   }, [firebaseUser?.uid])
 
   // 4. Enviar Solicitação de Amizade
@@ -131,7 +159,7 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 5. Aceitar Solicitação
+  // 5. Aceitar Solicitação (Adiciona nos dois perfis e apaga o documento pendente)
   const handleAceitarSolicitacao = async (solic) => {
     try {
       await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
@@ -148,13 +176,13 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 6. Recusar Solicitação
-  const handleRecusarSolicitacao = async (solicId) => {
+  // 6. Recusar ou Cancelar Solicitação
+  const handleRemoverSolicitacao = async (solicId) => {
     try {
       await deleteDoc(doc(db, 'solicitacoes_amizade', solicId))
-      toast('Solicitação recusada.', 'info')
+      toast('Solicitação removida.', 'info')
     } catch (err) {
-      toast('Erro ao recusar solicitação.', 'error')
+      toast('Erro ao processar.', 'error')
     }
   }
 
@@ -175,7 +203,7 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 8. Abrir/Iniciar Chat com Amigo
+  // 8. Abrir Chat com Amigo
   const handleAbrirChatComAmigo = (amigo) => {
     onNavigate('chat', {
       tipo: 'privado',
@@ -184,13 +212,16 @@ export default function AmigosScreen({ onNavigate }) {
     })
   }
 
-  // Filtragem em tempo real dos usuários conforme digita (estilo Instagram)
+  // Filtragem em tempo real para a busca
   const usuariosFiltrados = nickBusca.trim() === '' ? [] : todosUsuarios.filter(u => {
     const termo = nickBusca.toLowerCase()
     const nick = (u.nickname || '').toLowerCase()
     const nome = (u.nome || '').toLowerCase()
     return nick.includes(termo) || nome.includes(termo)
   })
+
+  // Verificar se já existe solicitação enviada para o usuário da busca
+  const idsComSolicitacaoEnviada = solicitacoesEnviadas.map(s => s.paraUid)
 
   return (
     <section className="space-y-4">
@@ -205,9 +236,9 @@ export default function AmigosScreen({ onNavigate }) {
           }`}
         >
           <i className="fa-solid fa-user-group"></i> Amigos
-          {solicitacoes.length > 0 && (
+          {(solicitacoesRecebidas.length > 0) && (
             <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
-              {solicitacoes.length}
+              {solicitacoesRecebidas.length}
             </span>
           )}
         </button>
@@ -227,7 +258,7 @@ export default function AmigosScreen({ onNavigate }) {
       {/* ================= ABA DE AMIGOS ================= */}
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
-          {/* Adicionar Amigo por Pesquisa em Tempo Real */}
+          {/* Pesquisa em Tempo Real */}
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
             <div className="relative">
@@ -241,7 +272,6 @@ export default function AmigosScreen({ onNavigate }) {
               <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-500 text-xs"></i>
             </div>
 
-            {/* Lista suspensa de resultados em tempo real */}
             {nickBusca.trim() !== '' && (
               <div className="space-y-2 mt-2 max-h-48 overflow-y-auto">
                 {usuariosFiltrados.length === 0 ? (
@@ -249,6 +279,7 @@ export default function AmigosScreen({ onNavigate }) {
                 ) : (
                   usuariosFiltrados.map((u) => {
                     const jaEhAmigo = meusAmigosUids.includes(u.id)
+                    const jaEnviou = idsComSolicitacaoEnviada.includes(u.id)
                     return (
                       <div key={u.id} className="flex items-center justify-between bg-gray-900/80 p-2.5 rounded-lg border border-gray-800">
                         <div className="flex items-center gap-2">
@@ -263,14 +294,16 @@ export default function AmigosScreen({ onNavigate }) {
 
                         <button
                           onClick={() => handleEnviarSolicitacaoPorAlvo(u.id)}
-                          disabled={jaEhAmigo || loading}
+                          disabled={jaEhAmigo || jaEnviou || loading}
                           className={`text-[11px] font-bold px-3 py-1 rounded-lg ${
                             jaEhAmigo 
                               ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
+                              : jaEnviou
+                              ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 cursor-not-allowed'
                               : 'bg-brand text-black hover:opacity-90'
                           }`}
                         >
-                          {jaEhAmigo ? 'Amigo' : 'Adicionar'}
+                          {jaEhAmigo ? 'Amigo' : jaEnviou ? 'Pendente' : 'Adicionar'}
                         </button>
                       </div>
                     )
@@ -280,36 +313,72 @@ export default function AmigosScreen({ onNavigate }) {
             )}
           </div>
 
-          {/* Solicitações de Amizade Pendentes */}
-          {solicitacoes.length > 0 && (
+          {/* ================= PARTE 1: SOLICITAÇÕES RECEBIDAS ================= */}
+          {solicitacoesRecebidas.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-brand text-xs flex items-center gap-1">
-                <i className="fa-solid fa-clock"></i> Solicitações Pendentes:
+                <i className="fa-solid fa-user-plus"></i> Solicitações Recebidas ({solicitacoesRecebidas.length})
               </h3>
               <div className="space-y-2">
-                {solicitacoes.map((solic) => (
+                {solicitacoesRecebidas.map((solic) => (
                   <div
                     key={solic.id}
                     className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800"
                   >
                     <div>
                       <p className="text-xs font-bold text-white">
-                        {solic.remetente.nome || solic.remetente.nickname}
+                        {solic.usuarioRelacionado.nome || solic.usuarioRelacionado.nickname}
                       </p>
-                      <p className="text-[10px] text-gray-400">@{solic.remetente.nickname}</p>
+                      <p className="text-[10px] text-gray-400">@{solic.usuarioRelacionado.nickname}</p>
                     </div>
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleAceitarSolicitacao(solic)}
-                        className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg"
+                        className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg hover:opacity-90"
                       >
                         Aceitar
                       </button>
                       <button
-                        onClick={() => handleRecusarSolicitacao(solic.id)}
+                        onClick={() => handleRemoverSolicitacao(solic.id)}
                         className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 hover:text-white"
                       >
                         Recusar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= PARTE 2: SOLICITAÇÕES ENVIADAS ================= */}
+          {solicitacoesEnviadas.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-bold text-yellow-400 text-xs flex items-center gap-1">
+                <i className="fa-solid fa-paper-plane"></i> Solicitações Enviadas ({solicitacoesEnviadas.length})
+              </h3>
+              <div className="space-y-2">
+                {solicitacoesEnviadas.map((solic) => (
+                  <div
+                    key={solic.id}
+                    className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-white">
+                        {solic.usuarioRelacionado.nome || solic.usuarioRelacionado.nickname}
+                      </p>
+                      <p className="text-[10px] text-gray-400">@{solic.usuarioRelacionado.nickname}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md">
+                        Pendente
+                      </span>
+                      <button
+                        onClick={() => handleRemoverSolicitacao(solic.id)}
+                        className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2 py-1 rounded-lg border border-gray-700 hover:text-red-400"
+                        title="Cancelar Solicitação"
+                      >
+                        <i className="fa-solid fa-xmark"></i>
                       </button>
                     </div>
                   </div>
