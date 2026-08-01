@@ -21,7 +21,6 @@ export function AuthProvider({ children }) {
           if (userSnap.exists()) {
             setUsuarioDados({ id: userSnap.id, ...userSnap.data() })
           } else {
-            // Se o usuário não existir no Firestore por algum motivo, cria um básico
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
@@ -48,7 +47,7 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // Função robusta para atualizar o estado local e forçar a re-renderização
+  // Função que atualiza o estado imediatamente na aplicação
   const atualizarUsuario = async (novosDados) => {
     setUsuarioDados((prev) => {
       if (!prev) return novosDados
