@@ -89,7 +89,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte
+  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -115,11 +115,15 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        const url = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        // Faz o upload e adiciona um parâmetro de tempo para forçar o navegador a ignorar o cache da foto antiga
+        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+        const urlComTimestamp = `${urlBase}?t=${new Date().getTime()}`
         
-        await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { photoURL: url })
+        const userRef = doc(db, 'usuarios', firebaseUser.uid)
+        await updateDoc(userRef, { photoURL: urlComTimestamp })
+
         if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: url })
+          await atualizarUsuario({ photoURL: urlComTimestamp })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
@@ -260,7 +264,6 @@ export default function PerfilScreen() {
             <button onClick={() => setModalFotoAberto(false)} className="text-gray-400 hover:text-white text-lg px-2 py-1">✕</button>
           </div>
 
-          {/* Área circular de recorte com tamanho reduzido para caber perfeitamente na tela */}
           <div 
             className="relative w-48 h-48 rounded-full overflow-hidden border-4 border-brand shadow-2xl cursor-grab active:cursor-grabbing bg-gray-900 flex items-center justify-center select-none my-2 shrink-0"
             onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
@@ -285,7 +288,6 @@ export default function PerfilScreen() {
 
           <p className="text-[11px] text-gray-400 text-center mb-3">Arraste a imagem para centralizar</p>
 
-          {/* Slider de Zoom Compacto */}
           <div className="w-full max-w-xs space-y-1 bg-gray-900/90 p-3 rounded-xl border border-gray-800 mb-4 shrink-0">
             <div className="flex justify-between text-xs text-gray-400">
               <span>Zoom</span>
@@ -302,7 +304,6 @@ export default function PerfilScreen() {
             />
           </div>
 
-          {/* Botões de Ação Fixos e Visíveis */}
           <div className="w-full max-w-xs flex gap-3 pb-6 shrink-0">
             <button
               type="button"
