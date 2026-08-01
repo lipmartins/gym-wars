@@ -1,24 +1,52 @@
-import React, { useState, useEffect } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import Avatar from '../components/Avatar'
+import { calcularProgressoRPG, gerarIdConquistas } from '../utils/rpg'
+import { CONQUISTAS } from '../constants'
+import { uploadFotoUsuario } from '../utils/photoStorage'
 import { db } from '../firebase'
-import { doc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
 
 export default function PerfilScreen() {
-  const { firebaseUser, usuarioDados } = useAuth()
+  const { usuarioDados, firebaseUser, atualizarUsuario } = useAuth()
   const toast = useToast()
+  const fileRef = useRef(null)
 
+  const [uploading, setUploading] = useState(false)
   const [novoApelido, setNovoApelido] = useState('')
-  const [salvando, setSalvando] = useState(false)
+  const [salvandoApelido, setSalvandoApelido] = useState(false)
 
-  // Atualiza o input local quando os dados do usuário carregarem
+  // Sincroniza o apelido do estado com o banco de dados
   useEffect(() => {
     if (usuarioDados?.nickname) {
       setNovoApelido(usuarioDados.nickname)
     }
   }, [usuarioDados?.nickname])
 
-  // Salvar Apelido Único
+  if (!usuarioDados) return null
+
+  const rpg = calcularProgressoRPG(usuarioDados.xp || 0)
+  const conquistasIds = gerarIdConquistas(usuarioDados)
+
+  // Upload da foto de perfil
+  const handleAvatar = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploading(true)
+    try {
+      const url = await uploadFotoUsuario(firebaseUser.uid, file, 'avatar')
+      await atualizarUsuario({ photoURL: url })
+      toast('Foto de perfil atualizada!')
+    } catch (err) {
+      toast('Erro ao atualizar foto: ' + (err.message || ''), 'error')
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  // Alterar apelido com validação contra duplicados
   const handleSalvarApelido = async (e) => {
     e.preventDefault()
 
@@ -40,10 +68,10 @@ export default function PerfilScreen() {
       return toast('Este já é o seu apelido atual.', 'info')
     }
 
-    setSalvando(true)
+    setSalvandoApelido(true)
 
     try {
-      // Verificar se o apelido já existe
+      // 1. Verifica se já existe o nickname cadastrado
       const q = query(
         collection(db, 'usuarios'),
         where('nickname', '==', apelidoFormatado)
@@ -51,68 +79,75 @@ export default function PerfilScreen() {
       const querySnap = await getDocs(q)
 
       if (!querySnap.empty) {
-        setSalvando(false)
+        setSalvandoApelido(false)
         return toast('Ops! Este apelido já está em uso por outro usuário.', 'error')
       }
 
-      // Salvar no Firestore
+      // 2. Atualiza no Firestore e no estado da aplicação
       await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
         nickname: apelidoFormatado
       })
+
+      if (atualizarUsuario) {
+        await atualizarUsuario({ nickname: apelidoFormatado })
+      }
 
       toast('Apelido alterado com sucesso!', 'success')
     } catch (err) {
       console.error(err)
       toast('Erro ao atualizar apelido.', 'error')
     } finally {
-      setSalvando(false)
+      setSalvandoApelido(false)
     }
   }
 
   return (
-    <section className="space-y-4 pb-8">
-      <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
-        <i className="fa-solid fa-user"></i> Meu Perfil
-      </h2>
+    <section className="space-y-5 pb-8">
+      <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
 
-      {/* Card Principal: Foto / Nome / Estatísticas */}
-      <div className="bg-cardBg p-5 rounded-xl border border-gray-800 space-y-4">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 bg-gray-800 rounded-full border-2 border-brand flex items-center justify-center text-2xl font-bold text-brand shadow-lg">
-            {(usuarioDados?.nome || usuarioDados?.nickname || 'U')[0].toUpperCase()}
+      {/* Card Principal: Foto / Nick / Estatísticas */}
+      <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
+        <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
+          <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} xp={usuarioDados.xp} size="lg" />
+          <div className="absolute bottom-0 right-0 bg-brand text-black p-1.5 rounded-full text-xs shadow-lg hover:scale-110 transition-transform">
+            {uploading ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-camera"></i>}
           </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">
-              {usuarioDados?.nome || 'Atleta GYMRPG'}
-            </h3>
-            <p className="text-xs text-brand font-semibold">
-              @{usuarioDados?.nickname || 'sem_apelido'}
-            </p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {firebaseUser?.email}
-            </p>
-          </div>
+          <span className="absolute top-0 right-0 bg-brand text-black font-black text-[10px] px-2 py-0.5 rounded-full">
+            Lvl {rpg.nivel}
+          </span>
+        </div>
+        <input type="file" ref={fileRef} accept="image/*" className="hidden" onChange={handleAvatar} />
+
+        <div>
+          <h3 className="text-xl font-bold text-white">{usuarioDados.nome}</h3>
+          <p className="text-xs text-gray-400">@{usuarioDados.nickname}</p>
+          <span className="inline-block mt-1 text-xs font-bold text-brand bg-brand/10 border border-brand/30 px-3 py-1 rounded-full">
+            {rpg.titulo}
+          </span>
         </div>
 
-        {/* Nível e XP */}
-        <div className="bg-gray-900 p-3 rounded-lg border border-gray-800 flex items-center justify-between text-xs">
+        <div className="grid grid-cols-2 gap-2 text-left pt-3 border-t border-gray-800 text-xs">
           <div>
-            <span className="text-gray-400">Nível Atual:</span>
-            <span className="ml-1 font-bold text-brand text-sm">Lvl {usuarioDados?.nivel || 1}</span>
+            <span className="text-gray-400">🔥 Sequência:</span> <b className="text-white">{usuarioDados.streak || 0} dias</b>
           </div>
           <div>
-            <span className="text-gray-400">XP Total:</span>
-            <span className="ml-1 font-bold text-white text-sm">{usuarioDados?.xp || 0} XP</span>
+            <span className="text-gray-400">⚡ Melhor:</span> <b className="text-white">{usuarioDados.bestStreak || 0} dias</b>
+          </div>
+          <div>
+            <span className="text-gray-400">📸 Check-ins:</span> <b className="text-white">{usuarioDados.checkinsTotal || 0}</b>
+          </div>
+          <div>
+            <span className="text-gray-400">🏋️ Treinos:</span> <b className="text-white">{usuarioDados.treinosTotal || 0}</b>
           </div>
         </div>
       </div>
 
-      {/* CARD: Alterar Apelido de Busca */}
+      {/* NOVO CARD: Alterar Apelido Exclusivo */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <div>
           <h3 className="font-bold text-white text-sm">Seu Apelido de Busca</h3>
           <p className="text-xs text-gray-400">
-            Defina um apelido exclusivo para que seus amigos consigam te adicionar facilmente.
+            Defina um apelido curto para que seus amigos possam te encontrar na aba de amigos.
           </p>
         </div>
 
@@ -130,12 +165,36 @@ export default function PerfilScreen() {
 
           <button
             type="submit"
-            disabled={salvando}
+            disabled={salvandoApelido}
             className="w-full bg-brand text-black font-bold py-2.5 rounded-lg text-xs hover:opacity-90 disabled:opacity-50 transition-all"
           >
-            {salvando ? 'Verificando e Salvando...' : 'Salvar Apelido'}
+            {salvandoApelido ? 'Verificando e Salvando...' : 'Salvar Novo Apelido'}
           </button>
         </form>
+      </div>
+
+      {/* Galeria de Conquistas */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+        <h3 className="font-bold text-gray-300 text-sm">
+          <i className="fa-solid fa-award text-brand"></i> Galeria de Conquistas
+        </h3>
+        <div className="grid grid-cols-4 gap-2 text-center text-[10px]">
+          {CONQUISTAS.map((c) => {
+            const desbloqueada = conquistasIds.includes(c.id)
+            return (
+              <div
+                key={c.id}
+                className={`p-2 rounded-lg border flex flex-col items-center gap-1 ${
+                  desbloqueada ? 'bg-brand/10 border-brand/40' : 'bg-gray-900/50 border-gray-800 opacity-40'
+                }`}
+                title={c.desc}
+              >
+                <i className={`fa-solid ${c.icon} text-lg ${desbloqueada ? 'text-brand' : 'text-gray-600'}`}></i>
+                <span className={desbloqueada ? 'text-brand font-bold' : 'text-gray-500'}>{c.titulo}</span>
+              </div>
+            )
+          })}
+        </div>
       </div>
     </section>
   )
