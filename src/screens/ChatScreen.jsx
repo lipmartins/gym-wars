@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc } from 'firebase/firestore'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { firebaseUser, usuarioDados } = useAuth()
@@ -13,14 +13,25 @@ export default function ChatScreen({ context, onNavigate }) {
 
   const { tipo, id, nome } = context || {}
 
+  // Gera um ID consistente para o chat privado baseado nos dois UIDs em ordem alfabética
+  const obterChatIdPrivado = (uid1, uid2) => {
+    if (!uid1 || !uid2) return ''
+    return [uid1, uid2].sort().join('_')
+  }
+
+  const chatIdFinal = tipo === 'grupo' ? id : obterChatIdPrivado(firebaseUser?.uid, id)
+
+  // 1. Carregar histórico de mensagens em tempo real
   useEffect(() => {
-    if (!id || !tipo) return
+    if (!chatIdFinal || !tipo) return
+
     let collectionRef
     if (tipo === 'grupo') {
-      collectionRef = collection(db, 'grupos', id, 'mensagens')
+      collectionRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
     } else {
-      collectionRef = collection(db, 'chats_privados', id, 'mensagens')
+      collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
     }
+
     const q = query(collectionRef, orderBy('createdAt', 'asc'))
 
     const unsub = onSnapshot(q, (snap) => {
@@ -30,33 +41,48 @@ export default function ChatScreen({ context, onNavigate }) {
     })
 
     return () => unsub()
-  }, [id, tipo])
+  }, [chatIdFinal, tipo])
 
+  // Rolar para o final quando novas mensagens chegarem
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
   }, [mensagens])
 
+  // 2. Enviar Mensagem garantindo a criação do documento do chat privado
   const enviar = async () => {
     const t = texto.trim()
-    if (!t) return
+    if (!t || !chatIdFinal) return
     setTexto('')
 
-    let collectionRef
-    if (tipo === 'grupo') {
-      collectionRef = collection(db, 'grupos', id, 'mensagens')
-    } else {
-      collectionRef = collection(db, 'chats_privados', id, 'mensagens')
-    }
-
     try {
+      if (tipo === 'privado') {
+        // Garante que o documento principal do chat privado existe no Firestore
+        const chatDocRef = doc(db, 'chats_privados', chatIdFinal)
+        const chatSnap = await getDoc(chatDocRef)
+        if (!chatSnap.exists()) {
+          await setDoc(chatDocRef, {
+            participantes: [firebaseUser.uid, id],
+            criadoEm: serverTimestamp()
+          })
+        }
+      }
+
+      let collectionRef
+      if (tipo === 'grupo') {
+        collectionRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
+      } else {
+        collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
+      }
+
       await addDoc(collectionRef, {
         senderId: firebaseUser.uid,
-        user: usuarioDados.nome || 'Atleta',
+        user: usuarioDados?.nome || usuarioDados?.nickname || 'Atleta',
         texto: t,
         createdAt: serverTimestamp(),
       })
     } catch (e) {
-      toast('Erro ao enviar: ' + (e.message || ''), 'error')
+      console.error("Erro ao enviar mensagem:", e)
+      toast('Erro ao enviar mensagem.', 'error')
       setTexto(t)
     }
   }
