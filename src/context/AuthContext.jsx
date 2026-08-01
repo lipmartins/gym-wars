@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { auth, db } from '../firebase'
-import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth'
+import { 
+  onAuthStateChanged, 
+  signInWithPopup, 
+  GoogleAuthProvider, 
+  signInWithEmailAndPassword, 
+  createUserWithEmailAndPassword,
+  updateProfile 
+} from 'firebase/auth'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 
 const AuthContext = createContext({})
@@ -47,18 +54,40 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // 🚀 Adicionado: Função para logar com o Google
-  const loginWithGoogle = async () => {
+  const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
     return await signInWithPopup(auth, provider)
   }
 
-  // Função para logout (caso precise)
-  const logout = async () => {
-    return await signOut(auth)
+  const loginEmail = async (email, senha) => {
+    return await signInWithEmailAndPassword(auth, email, senha)
   }
 
-  // Função que atualiza o estado imediatamente na aplicação
+  const cadastrarEmail = async (nome, email, senha, objetivo) => {
+    const userCredential = await createUserWithEmailAndPassword(auth, email, senha)
+    const user = userCredential.user
+
+    await updateProfile(user, { displayName: nome })
+
+    const userRef = doc(db, 'usuarios', user.uid)
+    const dadosIniciais = {
+      nome: nome,
+      email: email,
+      photoURL: '',
+      objetivo: objetivo || 'Emagrecer',
+      xp: 0,
+      streak: 0,
+      bestStreak: 0,
+      checkinsTotal: 0,
+      treinosTotal: 0,
+      nickname: email.split('@')[0].toLowerCase()
+    }
+
+    await setDoc(userRef, dadosIniciais)
+    setUsuarioDados({ id: user.uid, ...dadosIniciais })
+    return userCredential
+  }
+
   const atualizarUsuario = async (novosDados) => {
     setUsuarioDados((prev) => {
       if (!prev) return novosDados
@@ -67,7 +96,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ firebaseUser, usuarioDados, loading, atualizarUsuario, loginWithGoogle, logout }}>
+    <AuthContext.Provider value={{ firebaseUser, usuarioDados, loading, atualizarUsuario, loginGoogle, loginEmail, cadastrarEmail }}>
       {!loading && children}
     </AuthContext.Provider>
   )
