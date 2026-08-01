@@ -24,7 +24,7 @@ export default function AmigosScreen({ onNavigate }) {
   const [abaAtiva, setAbaAtiva] = useState('amigos') // 'amigos' ou 'chats'
   const [nickBusca, setNickBusca] = useState('')
   const [loading, setLoading] = useState(false)
-  
+   
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
   const [solicitacoesRecebidas, setSolicitacoesRecebidas] = useState([])
   const [solicitacoesEnviadas, setSolicitacoesEnviadas] = useState([])
@@ -159,19 +159,33 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 5. Aceitar Solicitação (Adiciona nos dois perfis e apaga o documento pendente)
+  // 5. Aceitar Solicitação (Adiciona nos dois perfis de forma segura e apaga o documento pendente)
   const handleAceitarSolicitacao = async (solic) => {
     try {
-      await updateDoc(doc(db, 'usuarios', firebaseUser.uid), {
+      const meuUserRef = doc(db, 'usuarios', firebaseUser.uid)
+      const outroUserRef = doc(db, 'usuarios', solic.deUid)
+
+      const meuSnap = await getDoc(meuUserRef)
+      if (!meuSnap.data()?.amigos) {
+        await updateDoc(meuUserRef, { amigos: [] })
+      }
+
+      const outroSnap = await getDoc(outroUserRef)
+      if (!outroSnap.data()?.amigos) {
+        await updateDoc(outroUserRef, { amigos: [] })
+      }
+
+      await updateDoc(meuUserRef, {
         amigos: arrayUnion(solic.deUid)
       })
-      await updateDoc(doc(db, 'usuarios', solic.deUid), {
+      await updateDoc(outroUserRef, {
         amigos: arrayUnion(firebaseUser.uid)
       })
 
       await deleteDoc(doc(db, 'solicitacoes_amizade', solic.id))
       toast('Amizade aceita!', 'success')
     } catch (err) {
+      console.error("Erro detalhado ao aceitar amizade:", err)
       toast('Erro ao aceitar amizade.', 'error')
     }
   }
