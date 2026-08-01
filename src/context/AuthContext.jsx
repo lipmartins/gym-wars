@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile 
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, collection, query, where, getDocs, addDoc } from 'firebase/firestore'
+import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore'
 
 const AuthContext = createContext({})
 
@@ -21,7 +21,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const amigoConvidou = params.get('convite')
-    
+     
     if (amigoConvidou) {
       localStorage.setItem('pendente_convite_amigo', amigoConvidou)
       const novaUrl = window.location.pathname
@@ -56,13 +56,7 @@ export function AuthProvider({ children }) {
         const docConvidante = querySnap.docs[0]
         const idConvidante = docConvidante.id
 
-        // TODO: Insira aqui a lógica que o seu app usa para criar amizades no Firestore.
-        // Exemplo: 
-        // await addDoc(collection(db, 'amizades'), {
-        //   de: firebaseUser.uid,
-        //   para: idConvidante,
-        //   status: 'pendente' ou 'aceito'
-        // })
+        // TODO: Insira aqui a lógica que o seu app usa para criar amizades no Firestore, se houver.
 
         localStorage.removeItem('pendente_convite_amigo')
       } catch (err) {
@@ -81,16 +75,69 @@ export function AuthProvider({ children }) {
           const userRef = doc(db, 'usuarios', user.uid)
           const userSnap = await getDoc(userRef)
 
+          // Função local para pegar a data "AAAA-MM-DD" atual
+          const getHojeStr = () => {
+            const agora = new Date()
+            const ano = agora.getFullYear()
+            const mes = String(agora.getMonth() + 1).padStart(2, '0')
+            const dia = String(agora.getDate()).padStart(2, '0')
+            return `${ano}-${mes}-${dia}`
+          }
+
+          // Função para calcular o dia anterior "AAAA-MM-DD"
+          const getOntemStr = () => {
+            const agora = new Date()
+            agora.setDate(agora.getDate() - 1)
+            const ano = agora.getFullYear()
+            const mes = String(agora.getMonth() + 1).padStart(2, '0')
+            const dia = String(agora.getDate()).padStart(2, '0')
+            return `${ano}-${mes}-${dia}`
+          }
+
+          const hojeStr = getHojeStr()
+          const ontemStr = getOntemStr()
+
           if (userSnap.exists()) {
-            setUsuarioDados({ id: userSnap.id, ...userSnap.data() })
+            let dados = userSnap.data()
+            let streak = dados.streak || 0
+            let bestStreak = dados.bestStreak || 0
+            let ultimaAtividade = dados.dataUltimaAtividade
+
+            // Só recalcula o streak se a última atividade registrada não for de hoje
+            if (ultimaAtividade !== hojeStr) {
+              if (ultimaAtividade === ontemStr) {
+                // Entrou ontem e entrou hoje: incrementa a sequência em 1!
+                streak += 1
+              } else {
+                // Passou mais de um dia sem entrar (ou é a primeira vez): reseta a sequência para 1
+                streak = 1
+              }
+
+              if (streak > bestStreak) {
+                bestStreak = streak
+              }
+
+              // Atualiza os dados no Firestore com a nova data e o streak corrigido
+              const atualizacoes = {
+                streak,
+                bestStreak,
+                dataUltimaAtividade: hojeStr
+              }
+              
+              await setDoc(userRef, atualizacoes, { merge: true })
+              dados = { ...dados, ...atualizacoes }
+            }
+
+            setUsuarioDados({ id: userSnap.id, ...dados })
           } else {
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
               photoURL: user.photoURL || '',
               xp: 0,
-              streak: 0,
-              bestStreak: 0,
+              streak: 1,
+              bestStreak: 1,
+              dataUltimaAtividade: hojeStr,
               checkinsTotal: 0,
               treinosTotal: 0,
               nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
@@ -125,6 +172,10 @@ export function AuthProvider({ children }) {
 
     await updateProfile(user, { displayName: nome })
 
+    // Pega a data de hoje para o novo usuário cadastrado
+    const agora = new Date()
+    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
+
     const userRef = doc(db, 'usuarios', user.uid)
     const dadosIniciais = {
       nome: nome,
@@ -132,8 +183,9 @@ export function AuthProvider({ children }) {
       photoURL: '',
       objetivo: objetivo || 'Emagrecer',
       xp: 0,
-      streak: 0,
-      bestStreak: 0,
+      streak: 1,
+      bestStreak: 1,
+      dataUltimaAtividade: hojeStr,
       checkinsTotal: 0,
       treinosTotal: 0,
       nickname: email.split('@')[0].toLowerCase()
