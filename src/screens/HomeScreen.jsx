@@ -69,9 +69,57 @@ export default function HomeScreen({ onNavigate }) {
   const handleCheckin = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+
     setUploading(true)
+
     try {
-      const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
+      // Compressão via Canvas para evitar travamentos de memória com fotos grandes de câmera
+      const compressedBlob = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = (event) => {
+          const img = new Image()
+          img.onload = () => {
+            const canvas = document.createElement('canvas')
+            const MAX_SIZE = 800
+            let width = img.width
+            let height = img.height
+
+            if (width > height) {
+              if (width > MAX_SIZE) {
+                height *= MAX_SIZE / width
+                width = MAX_SIZE
+              }
+            } else {
+              if (height > MAX_SIZE) {
+                width *= MAX_SIZE / height
+                height = MAX_SIZE
+              }
+            }
+
+            canvas.width = width
+            canvas.height = height
+            const ctx = canvas.getContext('2d')
+            ctx.drawImage(img, 0, 0, width, height)
+
+            canvas.toBlob(
+              (blob) => {
+                if (blob) resolve(blob)
+                else reject(new Error('Falha ao compactar imagem.'))
+              },
+              'image/jpeg',
+              0.8
+            )
+          }
+          img.onerror = () => reject(new Error('Erro ao carregar arquivo de imagem.'))
+          img.src = event.target.result
+        }
+        reader.onerror = () => reject(new Error('Erro ao ler arquivo.'))
+        reader.readAsDataURL(file)
+      })
+
+      const fileOtimizado = new File([compressedBlob], 'checkin.jpg', { type: 'image/jpeg' })
+
+      const url = await uploadFotoUsuario(firebaseUser.uid, fileOtimizado, 'checkin')
       const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'treinou' }
       
       const xpGanho = 50
@@ -90,9 +138,11 @@ export default function HomeScreen({ onNavigate }) {
         historicoDias,
         dataUltimaAtividade: hojeStr,
       })
+
       toast('Check-in realizado! +50 XP')
     } catch (err) {
-      toast('Erro ao enviar foto: ' + (err.message || ''), 'error')
+      console.error('Erro no check-in:', err)
+      toast('Erro ao enviar foto: ' + (err.message || 'Tente novamente.'), 'error')
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
