@@ -15,30 +15,46 @@ export default function HomeScreen({ onNavigate }) {
   const fileInputRef = useRef(null)
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
+  const hojeStr = dataLocalKey()
+  const mesAtualStr = hojeStr.substring(0, 7)
 
-  // 1. Verificação automática de virada de dia para as metas diárias
+  // 1. Verificação unificada de virada de dia e mês
   useEffect(() => {
     async function verificarViradaDia() {
       if (!usuarioDados || !firebaseUser?.uid) return
 
-      const hojeStr = dataLocalKey() // Ex: "2026-08-02"
-      const ultimaData = usuarioDados.dataUltimaMetaReset || ''
+      let updates = {}
+      let precisaAtualizar = false
 
-      // Se a última data salva for diferente de hoje, significa que o dia mudou!
-      if (ultimaData !== hojeStr) {
+      // Reset Diário de Metas usando a mesma chave sincronizada (dataUltimaAtividade)
+      if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
+        updates.metasConcluidasHoje = []
+        updates.dataUltimaAtividade = hojeStr
+        precisaAtualizar = true
+      } else if (!usuarioDados.dataUltimaAtividade) {
+        updates.metasConcluidasHoje = []
+        updates.dataUltimaAtividade = hojeStr
+        precisaAtualizar = true
+      }
+
+      // Reset Mensal do Ranking da Temporada
+      if (usuarioDados.mesTemporada !== mesAtualStr) {
+        updates.xpTemporada = 0
+        updates.mesTemporada = mesAtualStr
+        precisaAtualizar = true
+      }
+
+      if (precisaAtualizar) {
         try {
-          await atualizarUsuario({
-            metasConcluidasHoje: [],
-            dataUltimaMetaReset: hojeStr
-          })
+          await atualizarUsuario(updates)
         } catch (err) {
-          console.error("Erro ao resetar metas do novo dia:", err)
+          console.error("Erro ao sincronizar virada de dia:", err)
         }
       }
     }
 
     verificarViradaDia()
-  }, [usuarioDados?.dataUltimaMetaReset, firebaseUser?.uid])
+  }, [hojeStr, mesAtualStr, usuarioDados, firebaseUser?.uid])
 
   // Atualiza o ranking observando o xpTemporada
   useEffect(() => {
@@ -56,8 +72,6 @@ export default function HomeScreen({ onNavigate }) {
     setUploading(true)
     try {
       const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
-      const hojeStr = dataLocalKey()
-      const mesAtualStr = hojeStr.substring(0, 7)
       const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'treinou' }
       
       const xpGanho = 50
@@ -85,7 +99,8 @@ export default function HomeScreen({ onNavigate }) {
     }
   }
 
-  const metasConcluidas = usuarioDados?.metasConcluidasHoje || []
+  // Garante que só exibe as metas concluídas se forem do dia atual
+  const metasConcluidas = (usuarioDados?.dataUltimaAtividade === hojeStr) ? (usuarioDados?.metasConcluidasHoje || []) : []
 
   return (
     <section className="space-y-5">
@@ -218,7 +233,6 @@ export default function HomeScreen({ onNavigate }) {
                     #{i + 1} {d.nome} <span className="text-[10px] text-gray-500">(@{d.nickname})</span>
                     {isMe && <span className="text-brand ml-1">(Você)</span>}
                   </span>
-                  {/* Exibe corretamente o XP acumulado da temporada mensal */}
                   <span className="text-brand font-bold">{d.xpTemporada || 0} XP</span>
                 </div>
               )
