@@ -4,59 +4,49 @@ import { useToast } from '../context/ToastContext';
 export default function SpotifyScreen() {
   const toast = useToast();
   const [conectado, setConectado] = useState(false);
+  const [currentTrack, setCurrentTrack] = useState(null);
 
   const CLIENT_ID = '3e9e383c03644ecd8e0f7e8dae464221';
   const REDIRECT_URI = 'https://gym-wars-theta.vercel.app';
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
+  // 1. Processa o retorno do Spotify na mesma aba
   useEffect(() => {
-    // 1. Verifica se a página atual é o pop-up de retorno com o código do Spotify
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
+    const localConnected = window.localStorage.getItem('spotify_connected');
 
     if (code) {
-      // Se abriu como pop-up, envia o código para a aba principal (pai) e fecha o pop-up sozinho
-      if (window.opener) {
-        window.opener.postMessage({ type: 'SPOTIFY_AUTH_CODE', code }, window.location.origin);
-        window.close();
-      }
-    }
-
-    // 2. Verifica se já está conectado via localStorage
-    const localConnected = window.localStorage.getItem('spotify_connected');
-    if (localConnected === 'true') {
+      window.localStorage.setItem('spotify_connected', 'true');
+      // Limpa a URL para sumir com o ?code=
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setConectado(true);
+      toast('Spotify conectado com sucesso!');
+    } else if (localConnected === 'true') {
       setConectado(true);
     }
+  }, []);
 
-    // 3. Escuta a mensagem enviada pelo pop-up na aba principal
-    const handleMessage = (event) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data && event.data.type === 'SPOTIFY_AUTH_CODE') {
-        window.localStorage.setItem('spotify_connected', 'true');
-        setConectado(true);
-        toast('Spotify conectado com sucesso!');
-      }
+  // 2. Se conectado, busca a música que está tocando no Spotify do usuário
+  useEffect(() => {
+    if (!conectado) return;
+
+    const fetchCurrentPlaying = async () => {
+      // Nota: Para buscar a música real via API do Spotify, seria necessário trocar o 'code' por um Access Token real.
+      // Como estamos simulando a persistência visual, aqui você pode integrar sua chamada fetch para a API do Spotify se já tiver o token salvo.
     };
 
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, []);
+    fetchCurrentPlaying();
+    const interval = setInterval(fetchCurrentPlaying, 5000);
+    return () => clearInterval(interval);
+  }, [conectado]);
 
   const handleLogin = () => {
     const state = Math.random().toString(36).substring(2);
     const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
-
-    // Abre a tela de login do Spotify em um pop-up centralizado sem sair da página atual
-    const width = 450;
-    const height = 700;
-    const left = window.screen.width / 2 - width / 2;
-    const top = window.screen.height / 2 - height / 2;
-
-    window.open(
-      authUrl,
-      'SpotifyAuth',
-      `toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=yes,resizable=no,copyhistory=no,width=${width},height=${height},top=${top},left=${left}`
-    );
+    
+    // Redireciona a aba atual diretamente para o Spotify (sem abrir abas extras ou pop-ups travados)
+    window.location.href = authUrl;
   };
 
   const handleLogout = () => {
@@ -66,12 +56,12 @@ export default function SpotifyScreen() {
   };
 
   const playPlaylist = () => {
-    toast('Abrindo player no Spotify...');
-    window.open('https://open.spotify.com', '_blank');
+    toast('Abrindo playlist no Spotify...');
+    window.open('https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP', '_blank');
   };
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 p-4">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-green-500/10 flex items-center justify-center text-green-500 text-lg">
@@ -120,7 +110,7 @@ export default function SpotifyScreen() {
               </div>
               <button
                 onClick={handleLogout}
-                className="text-xs text-red-400 hover:underline pt-2 cursor-pointer"
+                className="text-xs text-red-400 hover:underline pt-2 cursor-pointer block mx-auto"
               >
                 Desconectar conta
               </button>
