@@ -91,15 +91,15 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache forçado
+  // Botão Confirmar e Salvar o Recorte com compressão otimizada e timestamp anti-cache
   const confirmarRecorteESalvar = async () => {
-    if (!imageRef.current) return
+    if (!imageRef.current || !firebaseUser?.uid) return
     setUploading(true)
     setModalFotoAberto(false)
 
     try {
       const canvas = document.createElement('canvas')
-      const size = 400
+      const size = 400 // Tamanho ideal balanceado para manter qualidade sem travar requisições mobile
       canvas.width = size
       canvas.height = size
       const ctx = canvas.getContext('2d')
@@ -112,42 +112,46 @@ export default function PerfilScreen() {
       ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
       ctx.restore()
 
-      canvas.toBlob(async (blob) => {
-        if (!blob) throw new Error('Falha ao gerar imagem.')
+      // Conversão para Blob com compactação (qualidade 0.85 evita travamentos de payload grande)
+      const blob = await new Promise((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85)
+      })
 
-        const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
+      if (!blob) throw new Error('Falha ao processar a imagem recortada.')
 
-        // Faz o upload e adiciona identificador único de tempo na URL
-        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
-        const urlComTimestamp = `${urlBase}&t=${Date.now()}`
-        
-        // 1. Atualiza no Firestore
-        const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: urlComTimestamp })
+      const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // 2. Atualiza o perfil no Firebase Auth
-        if (firebaseUser) {
-          await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
-        }
+      const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
+      if (!urlBase) throw new Error('Falha no upload da imagem.')
 
-        // 3. Atualiza o estado global da aplicação
-        if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: urlComTimestamp })
-        }
+      const urlComTimestamp = `${urlBase.split('&t=')[0]}&t=${Date.now()}`
+      
+      // 1. Atualiza no Firestore
+      const userRef = doc(db, 'usuarios', firebaseUser.uid)
+      await updateDoc(userRef, { photoURL: urlComTimestamp })
 
-        toast('Foto de perfil atualizada com sucesso!')
-        setUploading(false)
+      // 2. Atualiza o perfil no Firebase Auth com tratamento preventivo
+      try {
+        await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
+      } catch (authErr) {
+        console.warn('Aviso do Auth:', authErr)
+      }
 
-        // Força o aplicativo no celular a recarregar a página limpando o cache visual
-        setTimeout(() => {
-          window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now()
-        }, 1000)
+      // 3. Atualiza o estado global da aplicação
+      if (atualizarUsuario) {
+        await atualizarUsuario({ photoURL: urlComTimestamp })
+      }
 
-      }, 'image/jpeg', 0.9)
+      toast('Foto de perfil atualizada com sucesso!')
+      setUploading(false)
+
+      setTimeout(() => {
+        window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now()
+      }, 800)
 
     } catch (err) {
-      console.error(err)
-      toast('Erro ao salvar foto: ' + (err.message || ''), 'error')
+      console.error('Erro detalhado ao salvar foto:', err)
+      toast('Erro ao salvar foto: ' + (err.message || 'Tente novamente.'), 'error')
       setUploading(false)
     }
   }
@@ -231,7 +235,7 @@ export default function PerfilScreen() {
             Lvl {rpg.nivel}
           </span>
         </div>
-        <input type="file" ref={fileRef} accept="image/*" className="hidden" onChange={handleFileSelect} />
+        <input type="file" ref={fileRef} accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
 
         <div>
           <h3 className="text-xl font-bold text-white">{usuarioDados.nome}</h3>
@@ -256,13 +260,13 @@ export default function PerfilScreen() {
           </span>
         </div>
 
-        {/* Estatísticas */}
+        {/* Estatísticas (Soma de XP, Metas, Treinos e Check-ins) */}
         <div className="grid grid-cols-2 gap-2 text-left pt-3 border-t border-gray-800 text-xs">
           <div>
             <span className="text-gray-400">🔥 Sequência:</span> <b className="text-white">{usuarioDados.streak || 0} dias</b>
           </div>
           <div>
-            <span className="text-gray-400">⚡ Melhor:</span> <b className="text-white">{usuarioDados.bestStreak || 0} dias</b>
+            <span className="text-gray-400">⚡ XP Total:</span> <b className="text-white">{usuarioDados.xp || 0} XP</b>
           </div>
           <div>
             <span className="text-gray-400">📸 Check-ins:</span> <b className="text-white">{usuarioDados.checkinsTotal || 0}</b>
@@ -364,10 +368,11 @@ export default function PerfilScreen() {
             </button>
             <button
               type="button"
+              disabled={uploading}
               onClick={confirmarRecorteESalvar}
-              className="w-1/2 bg-brand text-black font-bold py-3 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95"
+              className="w-1/2 bg-brand text-black font-bold py-3 rounded-xl text-xs hover:opacity-90 shadow-lg transition-transform active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1"
             >
-              Salvar Foto
+              {uploading ? <><i className="fa-solid fa-spinner fa-spin"></i> Salvando...</> : 'Salvar Foto'}
             </button>
           </div>
         </div>
