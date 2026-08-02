@@ -14,6 +14,7 @@ import {
   arrayRemove, 
   deleteDoc, 
   addDoc,
+  setDoc,
   getDocs
 } from 'firebase/firestore'
 
@@ -21,7 +22,7 @@ export default function AmigosScreen({ onNavigate }) {
   const { firebaseUser, usuarioDados } = useAuth()
   const toast = useToast()
 
-  const [abaAtiva, setAbaAtiva] = useState('amigos') // 'amigos' ou 'chats'
+  const [abaAtiva, setAbaAtiva] = useState('amigos')
   const [nickBusca, setNickBusca] = useState('')
   const [loading, setLoading] = useState(false)
    
@@ -83,7 +84,6 @@ export default function AmigosScreen({ onNavigate }) {
   useEffect(() => {
     if (!firebaseUser?.uid) return
 
-    // Query para Recebidas
     const qRecebidas = query(
       collection(db, 'solicitacoes_amizade'),
       where('paraUid', '==', firebaseUser.uid),
@@ -106,7 +106,6 @@ export default function AmigosScreen({ onNavigate }) {
       setSolicitacoesRecebidas(solics)
     })
 
-    // Query para Enviadas
     const qEnviadas = query(
       collection(db, 'solicitacoes_amizade'),
       where('deUid', '==', firebaseUser.uid),
@@ -159,28 +158,29 @@ export default function AmigosScreen({ onNavigate }) {
     }
   }
 
-  // 5. Aceitar Solicitação (Adiciona nos dois perfis de forma segura e apaga o documento pendente)
+  // 5. Aceitar Solicitação (Com tratamento seguro para criação de campos caso não existam)
   const handleAceitarSolicitacao = async (solic) => {
     try {
       const meuUserRef = doc(db, 'usuarios', firebaseUser.uid)
       const outroUserRef = doc(db, 'usuarios', solic.deUid)
 
       const meuSnap = await getDoc(meuUserRef)
-      if (!meuSnap.data()?.amigos) {
-        await updateDoc(meuUserRef, { amigos: [] })
+      if (!meuSnap.exists()) {
+        await setDoc(meuUserRef, { amigos: [solic.deUid] }, { merge: true })
+      } else {
+        await updateDoc(meuUserRef, {
+          amigos: arrayUnion(solic.deUid)
+        })
       }
 
       const outroSnap = await getDoc(outroUserRef)
-      if (!outroSnap.data()?.amigos) {
-        await updateDoc(outroUserRef, { amigos: [] })
+      if (!outroSnap.exists()) {
+        await setDoc(outroUserRef, { amigos: [firebaseUser.uid] }, { merge: true })
+      } else {
+        await updateDoc(outroUserRef, {
+          amigos: arrayUnion(firebaseUser.uid)
+        })
       }
-
-      await updateDoc(meuUserRef, {
-        amigos: arrayUnion(solic.deUid)
-      })
-      await updateDoc(outroUserRef, {
-        amigos: arrayUnion(firebaseUser.uid)
-      })
 
       await deleteDoc(doc(db, 'solicitacoes_amizade', solic.id))
       toast('Amizade aceita!', 'success')
@@ -226,7 +226,6 @@ export default function AmigosScreen({ onNavigate }) {
     })
   }
 
-  // Filtragem em tempo real para a busca
   const usuariosFiltrados = nickBusca.trim() === '' ? [] : todosUsuarios.filter(u => {
     const termo = nickBusca.toLowerCase()
     const nick = (u.nickname || '').toLowerCase()
@@ -234,12 +233,10 @@ export default function AmigosScreen({ onNavigate }) {
     return nick.includes(termo) || nome.includes(termo)
   })
 
-  // Verificar se já existe solicitação enviada para o usuário da busca
   const idsComSolicitacaoEnviada = solicitacoesEnviadas.map(s => s.paraUid)
 
   return (
     <section className="space-y-4">
-      {/* Seletor de Abas (Amigos x Mensagens) */}
       <div className="flex bg-cardBg p-1 rounded-xl border border-gray-800">
         <button
           onClick={() => setAbaAtiva('amigos')}
@@ -269,10 +266,8 @@ export default function AmigosScreen({ onNavigate }) {
         </button>
       </div>
 
-      {/* ================= ABA DE AMIGOS ================= */}
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
-          {/* Pesquisa em Tempo Real */}
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
             <div className="relative">
@@ -327,7 +322,6 @@ export default function AmigosScreen({ onNavigate }) {
             )}
           </div>
 
-          {/* ================= PARTE 1: SOLICITAÇÕES RECEBIDAS ================= */}
           {solicitacoesRecebidas.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-brand text-xs flex items-center gap-1">
@@ -365,7 +359,6 @@ export default function AmigosScreen({ onNavigate }) {
             </div>
           )}
 
-          {/* ================= PARTE 2: SOLICITAÇÕES ENVIADAS ================= */}
           {solicitacoesEnviadas.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-yellow-400 text-xs flex items-center gap-1">
@@ -401,7 +394,6 @@ export default function AmigosScreen({ onNavigate }) {
             </div>
           )}
 
-          {/* Lista de Amigos Adicionados */}
           <div className="space-y-2">
             <h3 className="font-bold text-gray-300 text-xs">Sua Lista de Amigos</h3>
             {amigosDetalhes.length === 0 ? (
@@ -451,7 +443,6 @@ export default function AmigosScreen({ onNavigate }) {
         </div>
       )}
 
-      {/* ================= ABA DE MENSAGENS ================= */}
       {abaAtiva === 'chats' && (
         <div className="space-y-3">
           <h3 className="font-bold text-gray-300 text-xs">Suas Conversas Ativas</h3>
