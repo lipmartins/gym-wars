@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Shield, Power } from 'lucide-react';
-import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { ToastProvider } from '@/components/Toast';
-import AuthScreen from '@/screens/AuthScreen';
-import HomeScreen from '@/screens/HomeScreen';
-import ProfileScreen from '@/screens/ProfileScreen';
-import CalendarScreen from '@/screens/CalendarScreen';
-import PhotosScreen from '@/screens/PhotosScreen';
-import GoalsScreen from '@/screens/GoalsScreen';
-import FriendsScreen from '@/screens/FriendsScreen';
-import WorkoutScreen from '@/screens/WorkoutScreen';
-import GroupScreen from '@/screens/GroupScreen';
-import GroupsScreen from '@/screens/GroupsScreen';
-import InvitesScreen from '@/screens/InvitesScreen';
-import ChatScreen from '@/screens/ChatScreen';
-import BottomNav from '@/components/BottomNav';
-import { supabase } from '@/lib/supabase';
-import { useProfileSubscription } from '@/hooks/useProfileSubscription';
-import { calcularProgressoRPG } from '@/lib/constants';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './components/Toast';
+import AuthScreen from './screens/AuthScreen';
+import HomeScreen from './screens/HomeScreen';
+import ProfileScreen from './screens/ProfileScreen';
+import CalendarScreen from './screens/CalendarScreen';
+import PhotosScreen from './screens/PhotosScreen';
+import GoalsScreen from './screens/GoalsScreen';
+import FriendsScreen from './screens/FriendsScreen';
+import WorkoutScreen from './screens/WorkoutScreen';
+import GroupScreen from './screens/GroupScreen';
+import GroupsScreen from './screens/GroupsScreen';
+import InvitesScreen from './screens/InvitesScreen';
+import ChatScreen from './screens/ChatScreen';
+import BottomNav from './components/BottomNav';
+import { supabase } from './lib/supabase';
+import { useProfileSubscription } from './hooks/useProfileSubscription';
+import { calcularProgressoRPG } from './lib/constants';
 
 type ChatContext = { tipo: 'grupo' | 'amigo'; id: string; title: string };
 
@@ -26,7 +26,6 @@ function AppContent() {
   const [section, setSection] = useState('sec-home');
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [inviteCount, setInviteCount] = useState(0);
-  // inviteCount kept for potential future use but not shown in nav currently
 
   useProfileSubscription();
 
@@ -116,16 +115,16 @@ function AppContent() {
       )}
 
       <main className="p-4 max-w-md mx-auto pb-24">
-        {section === 'sec-home'       && <HomeScreen onNavigate={navegar} />}
-        {section === 'sec-perfil'     && <ProfileScreen />}
+        {section === 'sec-home'    && <HomeScreen onNavigate={navegar} />}
+        {section === 'sec-perfil'    && <ProfileScreen />}
         {section === 'sec-calendario' && <CalendarScreen />}
-        {section === 'sec-fotos'      && <PhotosScreen />}
-        {section === 'sec-metas'      && <GoalsScreen />}
-        {section === 'sec-amigos'     && <FriendsScreen onNavigate={navegar} />}
-        {section === 'sec-treino'      && <WorkoutScreen onNavigate={navegar} />}
-        {section === 'sec-grupos'     && <GroupsScreen onNavigate={navegar} />}
-        {section === 'sec-grupo'      && <GroupScreen onNavigate={navegar} />}
-        {section === 'sec-pedidos'    && <InvitesScreen />}
+        {section === 'sec-fotos'     && <PhotosScreen />}
+        {section === 'sec-metas'     && <GoalsScreen />}
+        {section === 'sec-amigos'    && <FriendsScreen onNavigate={navegar} />}
+        {section === 'sec-treino'    && <WorkoutScreen onNavigate={navegar} />}
+        {section === 'sec-grupos'    && <GroupsScreen onNavigate={navegar} />}
+        {section === 'sec-grupo'     && <GroupScreen onNavigate={navegar} />}
+        {section === 'sec-pedidos'   && <InvitesScreen />}
         {section === 'sec-chat' && chatContext && (
           <ChatScreen context={chatContext} onBack={() => navegar(chatContext.tipo === 'amigo' ? 'sec-amigos' : 'sec-home')} />
         )}
