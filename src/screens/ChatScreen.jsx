@@ -4,14 +4,16 @@ import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc } from 'firebase/firestore'
 
-export default function ChatScreen({ context, onNavigate }) {
+export default function ChatScreen({ routeParams, context, onNavigate }) {
   const { firebaseUser, usuarioDados } = useAuth()
   const toast = useToast()
   const [mensagens, setMensagens] = useState([])
   const [texto, setTexto] = useState('')
   const boxRef = useRef(null)
 
-  const { tipo, id, nome } = context || {}
+  // Compatibilidade com ambos os padrões de passagem de parâmetros (context ou routeParams)
+  const parametrosAtivos = context || routeParams || {}
+  const { tipo, id, nome } = parametrosAtivos
 
   // Gera um ID consistente para o chat privado baseado nos dois UIDs em ordem alfabética
   const obterChatIdPrivado = (uid1, uid2) => {
@@ -94,10 +96,10 @@ export default function ChatScreen({ context, onNavigate }) {
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)]">
       <div className="flex justify-between items-center border-b border-gray-800 pb-2">
-        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="text-xs text-brand">
+        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="xs text-xs text-brand flex items-center gap-1">
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
-        <h2 className="text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
+        <h2 className="text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome || 'Amigo'}`}</h2>
         <span className="w-12"></span>
       </div>
 
@@ -106,7 +108,7 @@ export default function ChatScreen({ context, onNavigate }) {
           <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
         ) : (
           mensagens.map((m) => {
-            const souEu = m.senderId === firebaseUser.uid
+            const souEu = m.senderId === firebaseUser?.uid
             return (
               <div key={m.id} className={`flex flex-col ${souEu ? 'items-end' : 'items-start'}`}>
                 <span className="text-[9px] text-gray-500 mb-0.5">{m.user}</span>
