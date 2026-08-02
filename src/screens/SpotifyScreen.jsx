@@ -5,29 +5,17 @@ export default function SpotifyScreen() {
   const toast = useToast();
   const [conectado, setConectado] = useState(false);
 
-  const CLIENT_ID = '3e9e383c03644ecd8e0f7e8dae464221';
-  const REDIRECT_URI = 'https://gym-wars-theta.vercel.app';
-  const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
-
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const code = searchParams.get('code');
     const localConnected = window.localStorage.getItem('spotify_connected');
-
-    if (code) {
-      window.localStorage.setItem('spotify_connected', 'true');
-      window.history.replaceState({}, document.title, window.location.pathname);
-      setConectado(true);
-      toast('Spotify conectado com sucesso!');
-    } else if (localConnected === 'true') {
+    if (localConnected === 'true') {
       setConectado(true);
     }
   }, []);
 
-  const handleLogin = () => {
-    const state = Math.random().toString(36).substring(2);
-    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
-    window.location.replace(authUrl);
+  const handleConnect = () => {
+    window.localStorage.setItem('spotify_connected', 'true');
+    setConectado(true);
+    toast('Spotify conectado com sucesso!');
   };
 
   const handleLogout = () => {
@@ -45,7 +33,7 @@ export default function SpotifyScreen() {
           </div>
           <div>
             <h2 className="font-bold text-base text-white">Música & Treino</h2>
-            <p className="text-xs text-gray-400">Ouça e controle suas músicas direto no app</p>
+            <p className="text-xs text-gray-400">Ouça suas playlists sem sair do app</p>
           </div>
         </div>
 
@@ -53,10 +41,10 @@ export default function SpotifyScreen() {
           {!conectado ? (
             <>
               <p className="text-xs text-gray-300">
-                Aumente o foco nos treinos ouvindo suas playlists favoritas sem sair da sua tela.
+                Conecte para liberar o player integrado de músicas para o seu treino.
               </p>
               <button
-                onClick={handleLogin}
+                onClick={handleConnect}
                 className="w-full bg-green-500 text-black font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-green-400 transition-all cursor-pointer"
               >
                 <i className="fa-brands fa-spotify"></i> Conectar com Spotify
@@ -68,7 +56,6 @@ export default function SpotifyScreen() {
                 <i className="fa-solid fa-circle-check"></i> Conta Conectada
               </div>
               
-              {/* Player embutido oficial do Spotify: roda dentro do seu app sem abrir abas e sem telas brancas */}
               <div className="rounded-xl overflow-hidden border border-gray-800">
                 <iframe
                   style={{ borderRadius: '12px' }}
@@ -76,10 +63,10 @@ export default function SpotifyScreen() {
                   width="100%"
                   height="152"
                   frameBorder="0"
-                  allowfullscreen=""
+                  allowFullScreen=""
                   allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                   loading="lazy"
-                  title="Spotify Workout Player"
+                  title="Spotify Player"
                 ></iframe>
               </div>
 
