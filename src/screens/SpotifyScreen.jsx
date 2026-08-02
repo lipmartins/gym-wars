@@ -4,22 +4,23 @@ import { useToast } from '../context/ToastContext';
 export default function SpotifyScreen() {
   const toast = useToast();
   const [conectado, setConectado] = useState(false);
-  const [currentTrack, setCurrentTrack] = useState(null);
 
   const CLIENT_ID = '3e9e383c03644ecd8e0f7e8dae464221';
   const REDIRECT_URI = 'https://gym-wars-theta.vercel.app';
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
-  // 1. Processa o retorno do Spotify na mesma aba
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
+    // Captura imediata dos parâmetros da URL de forma segura
+    const searchParams = new URLSearchParams(window.location.search);
+    const code = searchParams.get('code');
     const localConnected = window.localStorage.getItem('spotify_connected');
 
     if (code) {
       window.localStorage.setItem('spotify_connected', 'true');
-      // Limpa a URL para sumir com o ?code=
+      
+      // Limpa a URL completamente removendo o ?code= para o app respirar na raiz limpa
       window.history.replaceState({}, document.title, window.location.pathname);
+      
       setConectado(true);
       toast('Spotify conectado com sucesso!');
     } else if (localConnected === 'true') {
@@ -27,26 +28,12 @@ export default function SpotifyScreen() {
     }
   }, []);
 
-  // 2. Se conectado, busca a música que está tocando no Spotify do usuário
-  useEffect(() => {
-    if (!conectado) return;
-
-    const fetchCurrentPlaying = async () => {
-      // Nota: Para buscar a música real via API do Spotify, seria necessário trocar o 'code' por um Access Token real.
-      // Como estamos simulando a persistência visual, aqui você pode integrar sua chamada fetch para a API do Spotify se já tiver o token salvo.
-    };
-
-    fetchCurrentPlaying();
-    const interval = setInterval(fetchCurrentPlaying, 5000);
-    return () => clearInterval(interval);
-  }, [conectado]);
-
   const handleLogin = () => {
     const state = Math.random().toString(36).substring(2);
     const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
     
-    // Redireciona a aba atual diretamente para o Spotify (sem abrir abas extras ou pop-ups travados)
-    window.location.href = authUrl;
+    // Força o redirecionamento absoluto para o Spotify
+    window.location.replace(authUrl);
   };
 
   const handleLogout = () => {
