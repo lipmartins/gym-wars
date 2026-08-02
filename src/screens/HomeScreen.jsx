@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import {
   CHECKIN_XP, CHECKIN_FORCA, CHECKIN_RES, CHECKIN_DISC,
   DIAS_SEMANA_NOMES, METAS, calcularProgressoRPG, todayDiaKey, todayISO,
-} from '@/lib/constants';
+};
 
 type RankingUser = { nickname: string; xp_temporada: number };
 
@@ -54,14 +54,14 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     setBusy(true);
 
     try {
-      // 1. Compactação eficiente via Canvas (reduz o peso drasticamente para evitar travamentos)
+      // 1. Compactação eficiente via Canvas (Garante imagem leve)
       const compressedBlob = await new Promise<Blob>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const MAX_SIZE = 600; // Reduzido para 600px para garantir envio instantâneo e leve
+            const MAX_SIZE = 500; // Reduzido para 500px para máxima velocidade
             let width = img.width;
             let height = img.height;
 
@@ -88,10 +88,10 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
                 else reject(new Error('Falha ao compactar imagem.'));
               },
               'image/jpeg',
-              0.7 // Qualidade otimizada
+              0.6
             );
           };
-          img.onerror = () => reject(new Error('Erro ao carregar arquivo de imagem.'));
+          img.onerror = () => reject(new Error('Erro ao carregar imagem.'));
           img.src = event.target?.result as string;
         };
         reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
@@ -108,7 +108,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
       const hoje = todayISO();
       const mesAtualStr = hoje.substring(0, 7);
 
-      // Validação correta de Streak baseada na última atividade
+      // Validação de Streak
       let streak = profile.streak || 0;
       let best = profile.best_streak || 0;
       const ultimaAtividade = profile.data_ultima_atividade;
@@ -120,15 +120,10 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
         if (ultimaAtividade === ontemStr) {
           streak += 1;
-        } else if (!ultimaAtividade) {
-          streak = 1;
         } else {
           streak = 1;
         }
-
-        if (streak > best) {
-          best = streak;
-        }
+        if (streak > best) best = streak;
       }
 
       let xpTempAtual = profile.xp_temporada || 0;
@@ -140,7 +135,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       const historico = { ...(profile.historico_dias || {}), [hoje]: 'treinou' };
 
-      // 2. SALVA PRIMEIRO OS PONTOS DO USUÁRIO NO PAINEL (Garante que os pontos nunca sejam perdidos)
+      // 2. ATUALIZAÇÃO DO PERFIL (Garante os pontos do painel imediatamente)
       const { error: profileError } = await supabase.from('profiles').update({
         xp: (profile.xp || 0) + CHECKIN_XP,
         xp_temporada: xpTempAtual + CHECKIN_XP,
@@ -157,7 +152,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       if (profileError) throw profileError;
 
-      // 3. Tenta enviar a mensagem para os grupos em segundo plano (se falhar, não trava o app nem impede os pontos)
+      // 3. ENVIO PARA OS GRUPOS ISOLADO COM TIMEOUT DE 4 SEGUNDOS
       if (profile.grupos && profile.grupos.length > 0) {
         try {
           const msgs = profile.grupos.map((gId) => ({
@@ -166,16 +161,20 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
             texto: '📸 Check-in na Academia! (+50 XP)',
             foto: fotoBase64,
           }));
-          await supabase.from('group_messages').insert(msgs);
+
+          await Promise.race([
+            supabase.from('group_messages').insert(msgs),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout grupo')), 4000))
+          ]);
         } catch (groupErr) {
-          console.warn('Aviso: Não foi possível enviar a foto para os grupos, mas o check-in pessoal foi salvo.', groupErr);
+          console.warn('Aviso do grupo ignorado para não travar o check-in:', groupErr);
         }
       }
 
       show(`Check-in! +${CHECKIN_XP} XP | +${CHECKIN_FORCA} Força | +${CHECKIN_RES} Res | +${CHECKIN_DISC} Disc`, 'success');
       loadRanking();
     } catch (err: any) {
-      console.error('Erro no check-in:', err);
+      console.error('Erro crítico no check-in:', err);
       show('Erro ao processar check-in: ' + (err.message || 'Tente novamente.'), 'error');
     } finally {
       setBusy(false);
