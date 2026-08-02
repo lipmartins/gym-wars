@@ -6,32 +6,33 @@ export default function SpotifyScreen() {
   const [conectado, setConectado] = useState(false);
 
   const CLIENT_ID = '3e9e383c03644ecd8e0f7e8dae464221';
-  const REDIRECT_URI = 'https://gym-wars-theta.vercel.app';
+  const REDIRECT_URI = window.location.origin + window.location.pathname;
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
+    const hash = window.location.hash;
     const localConnected = window.localStorage.getItem('spotify_connected');
 
-    if (code && !localConnected) {
+    if (hash && hash.includes('access_token')) {
+      const token = hash.substring(1).split('&').find(item => item.startsWith('access_token')).split('=')[1];
+      window.localStorage.setItem('spotify_token', token);
       window.localStorage.setItem('spotify_connected', 'true');
       window.history.replaceState({}, document.title, window.location.pathname);
       setConectado(true);
       toast('Spotify conectado com sucesso!');
-    } else if (localConnected === 'true') {
+    } else if (localConnected === 'true' || window.localStorage.getItem('spotify_token')) {
       setConectado(true);
     }
   }, []);
 
   const handleLogin = () => {
-    const state = Math.random().toString(36).substring(2);
-    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
+    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&show_dialog=true`;
     window.location.href = authUrl;
   };
 
   const handleLogout = () => {
     window.localStorage.removeItem('spotify_connected');
+    window.localStorage.removeItem('spotify_token');
     setConectado(false);
     toast('Conta desconectada do Spotify');
   };
