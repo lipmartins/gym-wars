@@ -6,7 +6,7 @@ export default function SpotifyScreen() {
   const [conectado, setConectado] = useState(false);
 
   const CLIENT_ID = '3e9e383c03644ecd8e0f7e8dae464221';
-  const REDIRECT_URI = window.location.origin + window.location.pathname;
+  const REDIRECT_URI = 'https://gym-wars-theta.vercel.app/';
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
   useEffect(() => {
