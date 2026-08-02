@@ -10,24 +10,53 @@ export default function SpotifyScreen() {
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
   useEffect(() => {
+    // 1. Verifica se a página atual é o pop-up de retorno com o código do Spotify
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
-    const localConnected = window.localStorage.getItem('spotify_connected');
 
-    if (code && !localConnected) {
-      window.localStorage.setItem('spotify_connected', 'true');
-      window.history.replaceState({}, document.title, window.location.pathname);
-      setConectado(true);
-      toast('Spotify conectado com sucesso!');
-    } else if (localConnected === 'true') {
+    if (code) {
+      // Se abriu como pop-up, envia o código para a aba principal (pai) e fecha o pop-up sozinho
+      if (window.opener) {
+        window.opener.postMessage({ type: 'SPOTIFY_AUTH_CODE', code }, window.location.origin);
+        window.close();
+      }
+    }
+
+    // 2. Verifica se já está conectado via localStorage
+    const localConnected = window.localStorage.getItem('spotify_connected');
+    if (localConnected === 'true') {
       setConectado(true);
     }
+
+    // 3. Escuta a mensagem enviada pelo pop-up na aba principal
+    const handleMessage = (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === 'SPOTIFY_AUTH_CODE') {
+        window.localStorage.setItem('spotify_connected', 'true');
+        setConectado(true);
+        toast('Spotify conectado com sucesso!');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
   }, []);
 
   const handleLogin = () => {
     const state = Math.random().toString(36).substring(2);
     const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
-    window.location.href = authUrl;
+
+    // Abre a tela de login do Spotify em um pop-up centralizado sem sair da página atual
+    const width = 450;
+    const height = 700;
+    const left = window.screen.width / 2 - width / 2;
+    const top = window.screen.height / 2 - height / 2;
+
+    window.open(
+      authUrl,
+      'SpotifyAuth',
+      `toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=yes,resizable=no,copyhistory=no,width=${width},height=${height},top=${top},left=${left}`
+    );
   };
 
   const handleLogout = () => {
