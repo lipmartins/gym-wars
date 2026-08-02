@@ -4,45 +4,40 @@ import { useToast } from '../context/ToastContext';
 export default function SpotifyScreen() {
   const toast = useToast();
   const [conectado, setConectado] = useState(false);
-  const [token, setToken] = useState(null);
 
   const CLIENT_ID = '5e49de170d9b412698432069bd1e686f';
   const REDIRECT_URI = window.location.origin + window.location.pathname;
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
   useEffect(() => {
-    const hash = window.location.hash;
-    let localToken = window.localStorage.getItem('spotify_token');
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    const localConnected = window.localStorage.getItem('spotify_connected');
 
-    if (!localToken && hash) {
-      localToken = hash.substring(1).split('&').find(elem => elem.startsWith('access_token'))?.split('=')[1];
-      if (localToken) {
-        window.location.hash = '';
-        window.localStorage.setItem('spotify_token', localToken);
-      }
-    }
-
-    if (localToken) {
-      setToken(localToken);
+    if (code && !localConnected) {
+      window.localStorage.setItem('spotify_connected', 'true');
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setConectado(true);
+      toast('Spotify conectado com sucesso!');
+    } else if (localConnected === 'true') {
       setConectado(true);
     }
   }, []);
 
   const handleLogin = () => {
-    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&response_type=token&show_dialog=true`;
+    const state = Math.random().toString(36).substring(2);
+    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
     window.location.href = authUrl;
   };
 
   const handleLogout = () => {
-    window.localStorage.removeItem('spotify_token');
-    setToken(null);
+    window.localStorage.removeItem('spotify_connected');
     setConectado(false);
     toast('Conta desconectada do Spotify');
   };
 
   const playPlaylist = () => {
-    toast('Abrindo playlist no Spotify...');
-    // Abre a busca ou player oficial do Spotify na web/app
+    toast('Abrindo player no Spotify...');
     window.open('https://open.spotify.com', '_blank');
   };
 
