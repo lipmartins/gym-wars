@@ -20,7 +20,7 @@ type RankingUser = {
   xp_temporada: number;
 };
 
-export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => void }) {
+export default function HomeScreen() {
   const { user, profile } = useAuth();
   const { show } = useToast();
   const [ranking, setRanking] = useState<RankingUser[]>([]);
@@ -64,7 +64,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     setBusy(true);
 
     try {
-      // 1. Compactação eficiente via Canvas (Garante imagem leve)
+      // 1. Compactação eficiente via Canvas
       const compressedBlob = await new Promise<Blob>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (event) => {
@@ -145,7 +145,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       const historico = { ...(profile.historico_dias || {}), [hoje]: 'treinou' };
 
-      // 2. ATUALIZAÇÃO DO PERFIL (Garante os pontos do painel imediatamente)
+      // 2. ATUALIZAÇÃO DO PERFIL
       const { error: profileError } = await supabase.from('profiles').update({
         xp: (profile.xp || 0) + CHECKIN_XP,
         xp_temporada: xpTempAtual + CHECKIN_XP,
@@ -162,7 +162,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       if (profileError) throw profileError;
 
-      // 3. ENVIO PARA OS GRUPOS ISOLADO COM TIMEOUT DE 4 SEGUNDOS
+      // 3. ENVIO PARA OS GRUPOS
       if (profile.grupos && profile.grupos.length > 0) {
         try {
           const msgs = profile.grupos.map((gId: string) => ({
