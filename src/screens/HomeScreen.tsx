@@ -52,9 +52,60 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     const file = e.target.files?.[0];
     if (!file || !user || !profile) return;
     setBusy(true);
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const fotoBase64 = event.target?.result as string;
+
+    try {
+      // Compressão via Canvas para evitar travamentos de memória em fotos pesadas de celulares modernos
+      const compressedBlob = await new Promise<Blob>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const MAX_SIZE = 800;
+            let width = img.width;
+            let height = img.height;
+
+            if (width > height) {
+              if (width > MAX_SIZE) {
+                height *= MAX_SIZE / width;
+                width = MAX_SIZE;
+              }
+            } else {
+              if (height > MAX_SIZE) {
+                width *= MAX_SIZE / height;
+                height = MAX_SIZE;
+              }
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx?.drawImage(img, 0, 0, width, height);
+
+            canvas.toBlob(
+              (blob) => {
+                if (blob) resolve(blob);
+                else reject(new Error('Falha ao compactar imagem.'));
+              },
+              'image/jpeg',
+              0.8
+            );
+          };
+          img.onerror = () => reject(new Error('Erro ao carregar arquivo de imagem.'));
+          img.src = event.target?.result as string;
+        };
+        reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
+        reader.readAsDataURL(file);
+      });
+
+      // Converte o Blob compactado para Base64 para inserção segura no chat/banco
+      const fotoBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(compressedBlob);
+      });
+
       const hoje = todayISO();
       const mesAtualStr = hoje.substring(0, 7);
 
@@ -115,12 +166,16 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
         }));
         await supabase.from('group_messages').insert(msgs);
       }
-      setBusy(false);
+
       show(`Check-in! +${CHECKIN_XP} XP | +${CHECKIN_FORCA} Força | +${CHECKIN_RES} Res | +${CHECKIN_DISC} Disc`, 'success');
       loadRanking();
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+    } catch (err: any) {
+      console.error('Erro no check-in:', err);
+      show('Erro ao processar foto: ' + (err.message || 'Tente novamente.'), 'error');
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
   }
 
   if (!profile) return null;
