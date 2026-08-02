@@ -1,9 +1,50 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useToast } from '../context/ToastContext';
 
 export default function SpotifyScreen() {
   const toast = useToast();
   const [conectado, setConectado] = useState(false);
+  const [token, setToken] = useState(null);
+
+  const CLIENT_ID = '5e49de170d9b412698432069bd1e686f';
+  const REDIRECT_URI = window.location.origin + window.location.pathname;
+  const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    let localToken = window.localStorage.getItem('spotify_token');
+
+    if (!localToken && hash) {
+      localToken = hash.substring(1).split('&').find(elem => elem.startsWith('access_token'))?.split('=')[1];
+      if (localToken) {
+        window.location.hash = '';
+        window.localStorage.setItem('spotify_token', localToken);
+      }
+    }
+
+    if (localToken) {
+      setToken(localToken);
+      setConectado(true);
+    }
+  }, []);
+
+  const handleLogin = () => {
+    const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&response_type=token&show_dialog=true`;
+    window.location.href = authUrl;
+  };
+
+  const handleLogout = () => {
+    window.localStorage.removeItem('spotify_token');
+    setToken(null);
+    setConectado(false);
+    toast('Conta desconectada do Spotify');
+  };
+
+  const playPlaylist = () => {
+    toast('Abrindo playlist no Spotify...');
+    // Abre a busca ou player oficial do Spotify na web/app
+    window.open('https://open.spotify.com', '_blank');
+  };
 
   return (
     <section className="space-y-4">
@@ -25,10 +66,7 @@ export default function SpotifyScreen() {
                 Aumente o foco nos treinos ouvindo suas playlists favoritas diretamente por aqui.
               </p>
               <button
-                onClick={() => {
-                  setConectado(true);
-                  toast('Spotify conectado com sucesso!');
-                }}
+                onClick={handleLogin}
                 className="w-full bg-green-500 text-black font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-green-400 transition-all cursor-pointer"
               >
                 <i className="fa-brands fa-spotify"></i> Conectar com Spotify
@@ -50,14 +88,14 @@ export default function SpotifyScreen() {
                   </div>
                 </div>
                 <button
-                  onClick={() => toast('Reproduzindo playlist...')}
-                  className="w-9 h-9 bg-green-500 text-black rounded-full flex items-center justify-center hover:scale-105 transition-all cursor-pointer"
+                  onClick={playPlaylist}
+                  className="w-9 h-9 bg-green-500 text-black rounded-full flex items-center justify-center hover:scale-105 transition-all cursor-pointer shadow-lg shadow-green-500/20"
                 >
                   <i className="fa-solid fa-play text-xs"></i>
                 </button>
               </div>
               <button
-                onClick={() => setConectado(false)}
+                onClick={handleLogout}
                 className="text-xs text-red-400 hover:underline pt-2 cursor-pointer"
               >
                 Desconectar conta
