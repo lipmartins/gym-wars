@@ -10,29 +10,40 @@ export default function SpotifyScreen() {
   const SCOPES = 'user-read-playback-state user-modify-playback-state streaming user-read-email user-read-private';
 
   useEffect(() => {
-    // Captura imediata dos parâmetros da URL de forma segura
+    // 1. Processa o retorno do login do Spotify
     const searchParams = new URLSearchParams(window.location.search);
     const code = searchParams.get('code');
     const localConnected = window.localStorage.getItem('spotify_connected');
 
     if (code) {
       window.localStorage.setItem('spotify_connected', 'true');
-      
-      // Limpa a URL completamente removendo o ?code= para o app respirar na raiz limpa
       window.history.replaceState({}, document.title, window.location.pathname);
-      
       setConectado(true);
       toast('Spotify conectado com sucesso!');
     } else if (localConnected === 'true') {
       setConectado(true);
     }
-  }, []);
+
+    // 2. Proteção contra tela branca ao voltar do Spotify
+    // Se o usuário saiu para o Spotify e voltou para o app, verifica se a página travou e reseta o estado se necessário
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const activeConnection = window.localStorage.getItem('spotify_connected');
+        if (activeConnection === 'true' && !conectado) {
+          setConectado(true);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [conectado]);
 
   const handleLogin = () => {
     const state = Math.random().toString(36).substring(2);
     const authUrl = `https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}&state=${state}&show_dialog=true`;
-    
-    // Força o redirecionamento absoluto para o Spotify
     window.location.replace(authUrl);
   };
 
@@ -44,7 +55,9 @@ export default function SpotifyScreen() {
 
   const playPlaylist = () => {
     toast('Abrindo playlist no Spotify...');
-    window.open('https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP', '_blank');
+    // Abre o Spotify de forma segura utilizando _blank com atributos limpos para mobile
+    const spotifyWindow = window.open('https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP', '_blank', 'noopener,noreferrer');
+    if (spotifyWindow) spotifyWindow.focus();
   };
 
   return (
