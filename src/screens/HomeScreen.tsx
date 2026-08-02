@@ -4,11 +4,21 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { supabase } from '@/lib/supabase';
 import {
-  CHECKIN_XP, CHECKIN_FORCA, CHECKIN_RES, CHECKIN_DISC,
-  DIAS_SEMANA_NOMES, METAS, calcularProgressoRPG, todayDiaKey, todayISO,
+  CHECKIN_XP,
+  CHECKIN_FORCA,
+  CHECKIN_RES,
+  CHECKIN_DISC,
+  DIAS_SEMANA_NOMES,
+  METAS,
+  calcularProgressoRPG,
+  todayDiaKey,
+  todayISO,
 } from '@/lib/constants';
 
-type RankingUser = { nickname: string; xp_temporada: number };
+type RankingUser = {
+  nickname: string;
+  xp_temporada: number;
+};
 
 export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => void }) {
   const { user, profile } = useAuth();
@@ -54,14 +64,14 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     setBusy(true);
 
     try {
-      // 1. Compactação eficiente via Canvas (reduz o peso drasticamente para evitar travamentos)
+      // 1. Compactação eficiente via Canvas (Garante imagem leve)
       const compressedBlob = await new Promise<Blob>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const MAX_SIZE = 600; // Reduzido para 600px para garantir envio instantâneo e leve
+            const MAX_SIZE = 500;
             let width = img.width;
             let height = img.height;
 
@@ -88,10 +98,10 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
                 else reject(new Error('Falha ao compactar imagem.'));
               },
               'image/jpeg',
-              0.7 // Qualidade otimizada
+              0.6
             );
           };
-          img.onerror = () => reject(new Error('Erro ao carregar arquivo de imagem.'));
+          img.onerror = () => reject(new Error('Erro ao carregar imagem.'));
           img.src = event.target?.result as string;
         };
         reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
@@ -108,7 +118,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
       const hoje = todayISO();
       const mesAtualStr = hoje.substring(0, 7);
 
-      // Validação correta de Streak baseada na última atividade
+      // Validação de Streak
       let streak = profile.streak || 0;
       let best = profile.best_streak || 0;
       const ultimaAtividade = profile.data_ultima_atividade;
@@ -120,15 +130,10 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
         if (ultimaAtividade === ontemStr) {
           streak += 1;
-        } else if (!ultimaAtividade) {
-          streak = 1;
         } else {
           streak = 1;
         }
-
-        if (streak > best) {
-          best = streak;
-        }
+        if (streak > best) best = streak;
       }
 
       let xpTempAtual = profile.xp_temporada || 0;
@@ -140,7 +145,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       const historico = { ...(profile.historico_dias || {}), [hoje]: 'treinou' };
 
-      // 2. SALVA PRIMEIRO OS PONTOS DO USUÁRIO NO PAINEL (Garante que os pontos nunca sejam perdidos)
+      // 2. ATUALIZAÇÃO DO PERFIL (Garante os pontos do painel imediatamente)
       const { error: profileError } = await supabase.from('profiles').update({
         xp: (profile.xp || 0) + CHECKIN_XP,
         xp_temporada: xpTempAtual + CHECKIN_XP,
@@ -157,25 +162,29 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       if (profileError) throw profileError;
 
-      // 3. Tenta enviar a mensagem para os grupos em segundo plano (se falhar, não trava o app nem impede os pontos)
+      // 3. ENVIO PARA OS GRUPOS ISOLADO COM TIMEOUT DE 4 SEGUNDOS
       if (profile.grupos && profile.grupos.length > 0) {
         try {
-          const msgs = profile.grupos.map((gId) => ({
+          const msgs = profile.grupos.map((gId: string) => ({
             group_id: gId,
             nickname: profile.nickname,
             texto: '📸 Check-in na Academia! (+50 XP)',
             foto: fotoBase64,
           }));
-          await supabase.from('group_messages').insert(msgs);
+
+          await Promise.race([
+            supabase.from('group_messages').insert(msgs),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout grupo')), 4000))
+          ]);
         } catch (groupErr) {
-          console.warn('Aviso: Não foi possível enviar a foto para os grupos, mas o check-in pessoal foi salvo.', groupErr);
+          console.warn('Aviso do grupo ignorado para não travar o check-in:', groupErr);
         }
       }
 
       show(`Check-in! +${CHECKIN_XP} XP | +${CHECKIN_FORCA} Força | +${CHECKIN_RES} Res | +${CHECKIN_DISC} Disc`, 'success');
       loadRanking();
     } catch (err: any) {
-      console.error('Erro no check-in:', err);
+      console.error('Erro crítico no check-in:', err);
       show('Erro ao processar check-in: ' + (err.message || 'Tente novamente.'), 'error');
     } finally {
       setBusy(false);
@@ -266,7 +275,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
           </p>
           {treinoHoje.length > 0 ? (
             <div className="text-xs text-gray-300 leading-relaxed max-h-20 overflow-y-auto space-y-0.5">
-              {treinoHoje.map((ex) => (
+              {treinoHoje.map((ex: string) => (
                 <div key={ex} className="flex items-start gap-1">
                   <span className="text-brand">•</span>
                   <span>{ex}</span>
@@ -335,7 +344,7 @@ function Attr({ icon, color, label, value }: { icon: React.ReactNode; color: str
   return (
     <div className="bg-darkBg/50 p-2 rounded-lg border border-gray-800">
       <span className={`${color} font-bold flex items-center justify-center gap-1`}>
-        {icon} {value}
+        {icon} {value ?? 0}
       </span>
       <span className="text-[9px] text-gray-500 uppercase block mt-0.5">{label}</span>
     </div>
