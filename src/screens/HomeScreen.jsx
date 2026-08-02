@@ -16,6 +16,30 @@ export default function HomeScreen({ onNavigate }) {
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
+  // 1. Verificação automática de virada de dia para as metas diárias
+  useEffect(() => {
+    async function verificarViradaDia() {
+      if (!usuarioDados || !firebaseUser?.uid) return
+
+      const hojeStr = dataLocalKey() // Ex: "2026-08-02"
+      const ultimaData = usuarioDados.dataUltimaMetaReset || ''
+
+      // Se a última data salva for diferente de hoje, significa que o dia mudou!
+      if (ultimaData !== hojeStr) {
+        try {
+          await atualizarUsuario({
+            metasConcluidasHoje: [],
+            dataUltimaMetaReset: hojeStr
+          })
+        } catch (err) {
+          console.error("Erro ao resetar metas do novo dia:", err)
+        }
+      }
+    }
+
+    verificarViradaDia()
+  }, [usuarioDados?.dataUltimaMetaReset, firebaseUser?.uid])
+
   // Atualiza o ranking observando o xpTemporada
   useEffect(() => {
     carregarRanking().then(setRanking).catch(() => {})
