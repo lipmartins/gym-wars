@@ -54,14 +54,14 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     setBusy(true);
 
     try {
-      // Compressão via Canvas para evitar travamentos de memória em fotos pesadas de celulares modernos
+      // 1. Compactação eficiente via Canvas (reduz o peso drasticamente para evitar travamentos)
       const compressedBlob = await new Promise<Blob>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const MAX_SIZE = 800;
+            const MAX_SIZE = 600; // Reduzido para 600px para garantir envio instantâneo e leve
             let width = img.width;
             let height = img.height;
 
@@ -88,7 +88,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
                 else reject(new Error('Falha ao compactar imagem.'));
               },
               'image/jpeg',
-              0.8
+              0.7 // Qualidade otimizada
             );
           };
           img.onerror = () => reject(new Error('Erro ao carregar arquivo de imagem.'));
@@ -98,7 +98,6 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
         reader.readAsDataURL(file);
       });
 
-      // Converte o Blob compactado para Base64 para inserção segura no chat/banco
       const fotoBase64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);
@@ -114,7 +113,6 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
       let best = profile.best_streak || 0;
       const ultimaAtividade = profile.data_ultima_atividade;
 
-      // Se a última atividade não foi hoje, calcula se continua a sequência ou reseta
       if (ultimaAtividade !== hoje) {
         const dataOntem = new Date();
         dataOntem.setDate(dataOntem.getDate() - 1);
@@ -125,7 +123,7 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
         } else if (!ultimaAtividade) {
           streak = 1;
         } else {
-          streak = 1; // Passou mais de um dia sem entrar, reinicia o streak
+          streak = 1;
         }
 
         if (streak > best) {
@@ -133,7 +131,6 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
         }
       }
 
-      // Verifica se mudou o mês para resetar o XP da temporada
       let xpTempAtual = profile.xp_temporada || 0;
       let mesTempAtual = profile.mes_temporada || mesAtualStr;
       if (mesTempAtual !== mesAtualStr) {
@@ -143,7 +140,8 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
 
       const historico = { ...(profile.historico_dias || {}), [hoje]: 'treinou' };
 
-      await supabase.from('profiles').update({
+      // 2. SALVA PRIMEIRO OS PONTOS DO USUÁRIO NO PAINEL (Garante que os pontos nunca sejam perdidos)
+      const { error: profileError } = await supabase.from('profiles').update({
         xp: (profile.xp || 0) + CHECKIN_XP,
         xp_temporada: xpTempAtual + CHECKIN_XP,
         mes_temporada: mesTempAtual,
@@ -157,21 +155,28 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
         data_ultima_atividade: hoje,
       }).eq('id', user.id);
 
+      if (profileError) throw profileError;
+
+      // 3. Tenta enviar a mensagem para os grupos em segundo plano (se falhar, não trava o app nem impede os pontos)
       if (profile.grupos && profile.grupos.length > 0) {
-        const msgs = profile.grupos.map((gId) => ({
-          group_id: gId,
-          nickname: profile.nickname,
-          texto: '📸 Check-in na Academia! (+50 XP)',
-          foto: fotoBase64,
-        }));
-        await supabase.from('group_messages').insert(msgs);
+        try {
+          const msgs = profile.grupos.map((gId) => ({
+            group_id: gId,
+            nickname: profile.nickname,
+            texto: '📸 Check-in na Academia! (+50 XP)',
+            foto: fotoBase64,
+          }));
+          await supabase.from('group_messages').insert(msgs);
+        } catch (groupErr) {
+          console.warn('Aviso: Não foi possível enviar a foto para os grupos, mas o check-in pessoal foi salvo.', groupErr);
+        }
       }
 
       show(`Check-in! +${CHECKIN_XP} XP | +${CHECKIN_FORCA} Força | +${CHECKIN_RES} Res | +${CHECKIN_DISC} Disc`, 'success');
       loadRanking();
     } catch (err: any) {
       console.error('Erro no check-in:', err);
-      show('Erro ao processar foto: ' + (err.message || 'Tente novamente.'), 'error');
+      show('Erro ao processar check-in: ' + (err.message || 'Tente novamente.'), 'error');
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
