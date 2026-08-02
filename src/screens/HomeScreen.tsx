@@ -21,6 +21,24 @@ export default function HomeScreen({ onNavigate }: { onNavigate: (s: string) => 
     loadRanking();
   }, [user, profile?.amigos, profile?.xp_temporada]);
 
+  // Garante o reset das metas diárias quando o dia muda
+  useEffect(() => {
+    async function verificarViradaDia() {
+      if (!user || !profile) return;
+      const hoje = todayISO();
+      
+      if (profile.data_ultima_atividade && profile.data_ultima_atividade !== hoje) {
+        if (profile.metas_concluidas_hoje && profile.metas_concluidas_hoje.length > 0) {
+          await supabase.from('profiles').update({
+            metas_concluidas_hoje: [],
+            data_ultima_atividade: hoje
+          }).eq('id', user.id);
+        }
+      }
+    }
+    verificarViradaDia();
+  }, [user, profile]);
+
   async function loadRanking() {
     if (!profile) return;
     const nicks = [profile.nickname, ...(profile.amigos ?? [])];
