@@ -43,16 +43,18 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
-        const querySnap = await getDocs(q)
+        let q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
+        let querySnap = await getDocs(q)
+
+        if (querySnap.empty) {
+          q = query(collection(db, 'users'), where('nickname', '==', nicknameConvidante))
+          querySnap = await getDocs(q)
+        }
 
         if (querySnap.empty) {
           localStorage.removeItem('pendente_convite_amigo')
           return
         }
-
-        const docConvidante = querySnap.docs[0]
-        const idConvidante = docConvidante.id
 
         localStorage.removeItem('pendente_convite_amigo')
       } catch (err) {
@@ -68,8 +70,18 @@ export function AuthProvider({ children }) {
       setFirebaseUser(user)
       if (user) {
         try {
-          const userRef = doc(db, 'usuarios', user.uid)
-          const userSnap = await getDoc(userRef)
+          // BUSCA DUPLA: Tenta em 'usuarios', se não achar, tenta em 'users'
+          let userRef = doc(db, 'usuarios', user.uid)
+          let userSnap = await getDoc(userRef)
+          let colecaoAtiva = 'usuarios'
+
+          if (!userSnap.exists()) {
+            userRef = doc(db, 'users', user.uid)
+            userSnap = await getDoc(userRef)
+            if (userSnap.exists()) {
+              colecaoAtiva = 'users'
+            }
+          }
 
           const getHojeStr = () => {
             const agora = new Date()
@@ -120,10 +132,12 @@ export function AuthProvider({ children }) {
 
             setUsuarioDados({ id: userSnap.id, ...dados })
           } else {
+            // Se não existe em nenhuma das duas, cria na padrão 'usuarios'
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
               photoURL: user.photoURL || '',
+              foto: user.photoURL || '',
               xp: 0,
               streak: 1,
               bestStreak: 1,
@@ -170,6 +184,7 @@ export function AuthProvider({ children }) {
       nome: nome,
       email: email,
       photoURL: '',
+      foto: '',
       objetivo: objetivo || 'Emagrecer',
       xp: 0,
       streak: 1,
@@ -185,7 +200,6 @@ export function AuthProvider({ children }) {
     return userCredential
   }
 
-  // Função essencial para atualizar a foto na memória instantaneamente
   const atualizarUsuario = async (novosDados) => {
     setUsuarioDados((prev) => {
       if (!prev) return novosDados
