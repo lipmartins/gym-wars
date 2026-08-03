@@ -9,7 +9,6 @@ import {
   updateProfile 
 } from 'firebase/auth'
 import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore'
-import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext({})
 
@@ -44,18 +43,16 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        let q = query(collection(db, 'users'), where('nickname', '==', nicknameConvidante))
-        let querySnap = await getDocs(q)
-
-        if (querySnap.empty) {
-          q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
-          querySnap = await getDocs(q)
-        }
+        const q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
+        const querySnap = await getDocs(q)
 
         if (querySnap.empty) {
           localStorage.removeItem('pendente_convite_amigo')
           return
         }
+
+        const docConvidante = querySnap.docs[0]
+        const idConvidante = docConvidante.id
 
         localStorage.removeItem('pendente_convite_amigo')
       } catch (err) {
@@ -71,24 +68,22 @@ export function AuthProvider({ children }) {
       setFirebaseUser(user)
       if (user) {
         try {
-          // Tenta buscar primeiro na coleção 'users', depois em 'usuarios', depois no Supabase
-          let userSnap = await getDoc(doc(db, 'users', user.uid))
+          // Tenta buscar na coleção 'usuarios' (ou 'users' como fallback de leitura)
+          let userRef = doc(db, 'usuarios', user.uid)
+          let userSnap = getDoc(userRef)
           let dados = null
-          let colecaoUsada = 'users'
+          let colecaoUsada = 'usuarios'
 
-          if (userSnap.exists()) {
-            dados = userSnap.data()
+          let snapRes = await userSnap
+          if (snapRes.exists()) {
+            dados = snapRes.data()
           } else {
-            const userSnapAlt = await getDoc(doc(db, 'usuarios', user.uid))
-            if (userSnapAlt.exists()) {
-              dados = userSnapAlt.data()
-              colecaoUsada = 'usuarios'
-            } else {
-              // Tenta buscar no Supabase como fallback
-              const { data: supData } = await supabase.from('profiles').select('*').eq('id', user.uid).single()
-              if (supData) {
-                dados = supData
-              }
+            // Fallback para 'users' caso o banco use essa nomenclatura
+            userRef = doc(db, 'users', user.uid)
+            snapRes = await getDoc(userRef)
+            if (snapRes.exists()) {
+              dados = snapRes.data()
+              colecaoUsada = 'users'
             }
           }
 
@@ -134,8 +129,7 @@ export function AuthProvider({ children }) {
                 dataUltimaAtividade: hojeStr
               }
               
-              const alvoRef = doc(db, colecaoUsada, user.uid)
-              await setDoc(alvoRef, atualizacoes, { merge: true })
+              await setDoc(userRef, atualizacoes, { merge: true })
               dados = { ...dados, ...atualizacoes }
             }
 
@@ -154,7 +148,7 @@ export function AuthProvider({ children }) {
               treinosTotal: 0,
               nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
             }
-            await setDoc(doc(db, 'users', user.uid), dadosIniciais)
+            await setDoc(userRef, dadosIniciais)
             setUsuarioDados({ id: user.uid, ...dadosIniciais })
           }
         } catch (error) {
@@ -187,7 +181,7 @@ export function AuthProvider({ children }) {
     const agora = new Date()
     const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
 
-    const userRef = doc(db, 'users', user.uid)
+    const userRef = doc(db, 'usuarios', user.uid)
     const dadosIniciais = {
       nome: nome,
       email: email,
