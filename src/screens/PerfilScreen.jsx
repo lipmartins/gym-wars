@@ -6,8 +6,9 @@ import { calcularProgressoRPG, gerarIdConquistas } from '../utils/rpg'
 import { CONQUISTAS } from '../constants'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { db } from '../firebase'
-import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
+import { collection, query, where, getDocs, doc, updateDoc, getDoc, setDoc } from 'firebase/firestore'
 import { updateProfile } from 'firebase/auth'
+import { supabase } from '../lib/supabase'
 
 export default function PerfilScreen() {
   const { usuarioDados, firebaseUser, atualizarUsuario } = useAuth()
@@ -91,7 +92,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com timestamp anti-cache forçado
+  // Botão Confirmar e Salvar o Recorte com Fallback (Firebase -> Supabase)
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -117,28 +118,62 @@ export default function PerfilScreen() {
 
         const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
 
-        // Faz o upload e adiciona identificador único de tempo na URL
+        // Faz o upload e adiciona identificador único de tempo na URL para evitar cache
         const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         const urlComTimestamp = `${urlBase}&t=${Date.now()}`
         
-        // 1. Atualiza no Firestore
-        const userRef = doc(db, 'usuarios', firebaseUser.uid)
-        await updateDoc(userRef, { photoURL: urlComTimestamp })
+        let salvoComSucesso = false
 
-        // 2. Atualiza o perfil no Firebase Auth
-        if (firebaseUser) {
-          await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
+        // 1. Tenta atualizar no Firebase (coleção 'users', com fallback para 'usuarios')
+        try {
+          const userRef = doc(db, 'users', firebaseUser.uid)
+          const userSnap = await getDoc(userRef)
+          
+          if (userSnap.exists()) {
+            await updateDoc(userRef, { photoURL: urlComTimestamp, foto: urlComTimestamp })
+          } else {
+            // Tenta na coleção alternativa 'usuarios'
+            const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
+            const snapAlt = await getDoc(userRefAlt)
+            if (snapAlt.exists()) {
+              await updateDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp })
+            } else {
+              await setDoc(userRef, { photoURL: urlComTimestamp, foto: urlComTimestamp }, { merge: true })
+            }
+          }
+          salvandoComSucesso = true
+        } catch (fbErr) {
+          console.warn('Erro ao salvar no Firebase, tentando Supabase...', fbErr)
         }
 
-        // 3. Atualiza o estado global da aplicação
+        // 2. Fallback: Se falhar ou complementar, atualiza no Supabase
+        try {
+          await supabase
+            .from('profiles')
+            .update({ photoURL: urlComTimestamp, foto: urlComTimestamp })
+            .eq('id', firebaseUser.uid)
+        } catch (supErr) {
+          console.warn('Erro no fallback do Supabase:', supErr)
+        }
+
+        // 3. Atualiza o perfil no Firebase Auth
+        if (firebaseUser) {
+          try {
+            await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
+          } catch (e) {
+            console.warn(e)
+          }
+        }
+
+        // 4. Atualiza o estado global da aplicação imediatamente
         if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: urlComTimestamp })
+          await atualizarUsuario({ photoURL: urlComTimestamp, foto: urlComTimestamp })
         }
 
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
 
-        // Força o aplicativo no celular a recarregar a página limpando o cache visual
+        // Força o aplicativo a recarregar a página limpando o cache visual após 1 segundo
         setTimeout(() => {
           window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now()
         }, 1000)
@@ -167,15 +202,33 @@ export default function PerfilScreen() {
 
     setSalvandoApelido(true)
     try {
-      const q = query(collection(db, 'usuarios'), where('nickname', '==', apelidoFormatado))
-      const querySnap = await getDocs(q)
+      // Verifica unicidade no Firebase ('users' com fallback para 'usuarios')
+      let q = query(collection(db, 'users'), where('nickname', '==', apelidoFormatado))
+      let querySnap = await getDocs(q)
+
+      if (querySnap.empty) {
+        q = query(collection(db, 'usuarios'), where('nickname', '==', apelidoFormatado))
+        querySnap = await getDocs(q)
+      }
 
       if (!querySnap.empty) {
         setSalvandoApelido(false)
         return toast('Ops! Este apelido já está em uso.', 'error')
       }
 
-      await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { nickname: apelidoFormatado })
+      // Tenta salvar em ambas as referências para garantir consistência
+      try {
+        await updateDoc(doc(db, 'users', firebaseUser.uid), { nickname: apelidoFormatado })
+      } catch {
+        await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { nickname: apelidoFormatado })
+      }
+
+      try {
+        await supabase.from('profiles').update({ nickname: apelidoFormatado }).eq('id', firebaseUser.uid)
+      } catch (e) {
+        console.warn(e)
+      }
+
       if (atualizarUsuario) {
         await atualizarUsuario({ nickname: apelidoFormatado })
       }
@@ -222,7 +275,7 @@ export default function PerfilScreen() {
       {/* Card Principal */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
-          <Avatar photoURL={usuarioDados.photoURL} nome={usuarioDados.nome} size="lg" />
+          <Avatar photoURL={usuarioDados.photoURL || usuarioDados.foto} nome={usuarioDados.nome} size="lg" />
           
           <div className="absolute bottom-0 right-0 bg-brand text-black p-1.5 rounded-full text-xs shadow-lg hover:scale-110 transition-transform">
             {uploading ? '⏳' : '📷'}
