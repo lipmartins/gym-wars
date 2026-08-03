@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
-import { doc, getDoc, collection, addDocs, getDocs, query, orderBy } from 'firebase/firestore';
+import { doc, getDoc, collection, addDoc, getDocs, query, orderBy } from 'firebase/firestore';
 import { Users, Send, MessageSquare } from 'lucide-react';
 
 type Mensagem = {
@@ -63,7 +63,7 @@ export default function GroupScreen({ grupoId }: { grupoId: string }) {
         criadoEm: Date.now(),
       };
 
-      const docRef = await addDocs(collection(db, 'grupos', grupoId, 'mensagens'), msgObj);
+      const docRef = await addDoc(collection(db, 'grupos', grupoId, 'mensagens'), msgObj);
       setMensagens([...mensagens, { id: docRef.id, ...msgObj }]);
       setNovoTexto('');
     } catch (error) {
