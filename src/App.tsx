@@ -70,7 +70,7 @@ function AppContent() {
   const rpg = calcularProgressoRPG(usuarioDados.xp || 0);
 
   return (
-    <div className="min-h-screen bg-darkBg text-white">
+    <div className="min-h-screen bg-darkBg text-white flex flex-col justify-between">
       {!isChat && (
         <header className="p-4 bg-cardBg/95 backdrop-blur-md border-b border-gray-800 flex justify-between items-center sticky top-0 z-40">
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => navegar('sec-home')}>
@@ -94,7 +94,7 @@ function AppContent() {
         </header>
       )}
 
-      <main className="p-4 w-full max-w-4xl mx-auto pb-24">
+      <main className="p-4 w-full max-w-4xl mx-auto pb-24 flex-1">
         {section === 'sec-home'    && <HomeScreen onNavigate={navegar} />}
         {section === 'sec-perfil'    && <ProfileScreen />}
         {section === 'sec-calendario' && <CalendarScreen />}
