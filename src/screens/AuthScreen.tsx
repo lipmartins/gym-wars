@@ -40,7 +40,6 @@ export default function AuthScreen() {
     } catch (e) {
       console.error(e)
       setErroMsg(traduzirErroAuth(e))
-    } finally {
       setLoading(false)
     }
   }
