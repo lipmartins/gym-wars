@@ -2,52 +2,112 @@ import { useEffect, useState } from 'react';
 import { Bell, Check, X, UserPlus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
-import { supabase, type GroupInvite } from '@/lib/supabase';
+import { db } from '@/firebase';
+import { collection, query, where, getDocs, doc, deleteDoc, updateDoc, getDoc, arrayUnion } from 'firebase/firestore';
+import { supabase } from '@/lib/supabase';
+
+type GroupInvite = {
+  id: string;
+  invitee_uid: string;
+  group_id: string;
+  group_name: string;
+  sender_nickname: string;
+  source: 'firebase' | 'supabase';
+};
 
 export default function InvitesScreen() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { firebaseUser, usuarioDados, refreshUsuarioDados } = useAuth();
   const { show } = useToast();
   const [invites, setInvites] = useState<GroupInvite[]>([]);
 
   useEffect(() => {
-    if (!user) return;
-    loadInvites();
-  }, [user]);
+    if (!firebaseUser) return;
+    loadInvitesWithFallback();
+  }, [firebaseUser]);
 
-  async function loadInvites() {
-    if (!user) return;
-    const { data } = await supabase.from('group_invites').select('*').eq('invitee_uid', user.id);
-    setInvites((data as GroupInvite[]) ?? []);
+  async function loadInvitesWithFallback() {
+    if (!firebaseUser) return;
+    let lista: GroupInvite[] = [];
+
+    // 1. Tenta buscar no Firebase (Banco Principal)
+    try {
+      const q = query(collection(db, 'group_invites'), where('invitee_uid', '==', firebaseUser.uid));
+      const querySnapshot = await getDocs(q);
+      querySnapshot.forEach((docSnap) => {
+        lista.push({ id: docSnap.id, ...docSnap.data(), source: 'firebase' } as GroupInvite);
+      });
+    } catch (error) {
+      console.warn('Erro ao buscar convites no Firebase:', error);
+    }
+
+    // 2. Se não encontrou no Firebase, tenta buscar no Supabase (Banco Secundário / Fallback)
+    if (lista.length === 0) {
+      try {
+        const { data, error } = await supabase
+          .from('group_invites')
+          .select('*')
+          .eq('invitee_uid', firebaseUser.uid);
+
+        if (!error && data) {
+          const supabaseInvites = data.map((inv: any) => ({
+            ...inv,
+            source: 'supabase' as const
+          }));
+          lista = [...lista, ...supabaseInvites];
+        }
+      } catch (error) {
+        console.warn('Erro ao buscar convites no Supabase:', error);
+      }
+    }
+
+    setInvites(lista);
   }
 
   async function responder(invite: GroupInvite, aceito: boolean) {
-    if (!user || !profile) return;
-    // Remove invite
-    await supabase.from('group_invites').delete().eq('id', invite.id);
+    if (!firebaseUser || !usuarioDados) return;
 
-    if (aceito) {
-      // Add group to user's grupos
-      await supabase
-        .from('profiles')
-        .update({ grupos: [...profile.grupos, invite.group_id] })
-        .eq('id', user.id);
-      // Add user nickname to group membros
-      const { data: group } = await supabase.from('groups').select('membros').eq('id', invite.group_id).maybeSingle();
-      if (group) {
-        const membros = (group as { membros: string[] }).membros;
-        if (!membros.includes(profile.nickname)) {
-          await supabase
-            .from('groups')
-            .update({ membros: [...membros, profile.nickname] })
-            .eq('id', invite.group_id);
-        }
+    try {
+      // Remove o convite dependendo de onde ele veio
+      if (invite.source === 'firebase') {
+        await deleteDoc(doc(db, 'group_invites', invite.id));
+      } else {
+        await supabase.from('group_invites').delete().eq('id', invite.id);
       }
-      show('Você entrou no grupo!', 'success');
-    } else {
-      show('Convite recusado.', 'info');
+
+      if (aceito) {
+        // Adiciona o grupo na lista de grupos do usuário no Firebase
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        await updateDoc(userRef, {
+          grupos: arrayUnion(invite.group_id)
+        });
+
+        // Adiciona o usuário aos membros do grupo no Firebase
+        const groupRef = doc(db, 'groups', invite.group_id);
+        const groupSnap = await getDoc(groupRef);
+        
+        if (groupSnap.exists()) {
+          const groupData = groupSnap.data();
+          const membros = groupData.membros || [];
+          if (!membros.includes(usuarioDados.nickname)) {
+            await updateDoc(groupRef, {
+              membros: arrayUnion(usuarioDados.nickname)
+            });
+          }
+        }
+
+        show('Você entrou no grupo!', 'success');
+      } else {
+        show('Convite recusado.', 'info');
+      }
+
+      if (refreshUsuarioDados) {
+        await refreshUsuarioDados();
+      }
+      loadInvitesWithFallback();
+    } catch (error) {
+      console.error('Erro ao responder convite:', error);
+      show('Erro ao processar convite.', 'error');
     }
-    await refreshProfile();
-    loadInvites();
   }
 
   return (
