@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Shield, Power } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider } from './contexto/ToastContext';
+import { auth } from './firebase';
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
 import ProfileScreen from './screens/ProfileScreen';
@@ -15,46 +16,14 @@ import GroupsScreen from './screens/GroupsScreen';
 import InvitesScreen from './screens/InvitesScreen';
 import ChatScreen from './screens/ChatScreen';
 import BottomNav from './components/BottomNav';
-import { supabase } from './biblioteca/supabase';
-import { useProfileSubscription } from './hooks/useProfileSubscription';
 import { calcularProgressoRPG } from './lib/constants';
 
 type ChatContext = { tipo: 'grupo' | 'amigo'; id: string; title: string };
 
 function AppContent() {
-  const { user, profile, loading, signOut } = useAuth();
+  const { firebaseUser, usuarioDados, loading } = useAuth();
   const [section, setSection] = useState('sec-home');
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
-  const [inviteCount, setInviteCount] = useState(0);
-
-  useProfileSubscription();
-
-  useEffect(() => {
-    if (!user) {
-      setInviteCount(0);
-      return;
-    }
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    async function loadCount() {
-      const { count } = await supabase
-        .from('group_invites')
-        .select('*', { count: 'exact', head: true })
-        .eq('invitee_uid', user!.id);
-      setInviteCount(count ?? 0);
-    }
-    loadCount();
-    channel = supabase
-      .channel(`invites:${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'group_invites', filter: `invitee_uid=eq.${user.id}` },
-        () => loadCount(),
-      )
-      .subscribe();
-    return () => {
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, [user]);
 
   function navegar(target: string) {
     if (target.startsWith('chat:')) {
@@ -82,11 +51,11 @@ function AppContent() {
     );
   }
 
-  if (!user) {
+  if (!firebaseUser) {
     return <AuthScreen />;
   }
 
-  if (!profile) {
+  if (!usuarioDados) {
     return (
       <div className="min-h-screen bg-darkBg flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -98,7 +67,7 @@ function AppContent() {
   }
 
   const isChat = section === 'sec-chat';
-  const rpg = calcularProgressoRPG(profile.xp);
+  const rpg = calcularProgressoRPG(usuarioDados.xp || 0);
 
   return (
     <div className="min-h-screen bg-darkBg text-white">
@@ -112,11 +81,11 @@ function AppContent() {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-xs text-gray-400 flex items-center gap-2">
-              <span className="font-medium">@{profile.nickname}</span>
+              <span className="font-medium">@{usuarioDados.nickname}</span>
               <span className="text-brand font-bold">Lvl {rpg.nivel}</span>
             </div>
             <button
-              onClick={signOut}
+              onClick={() => auth.signOut()}
               className="text-xs bg-red-500/20 text-red-400 px-2.5 py-1.5 rounded-lg hover:bg-red-500/30 transition-colors flex items-center gap-1"
             >
               <Power className="w-3.5 h-3.5" />
