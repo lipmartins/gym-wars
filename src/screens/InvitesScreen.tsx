@@ -1,100 +1,179 @@
-import { useEffect, useState } from 'react';
-import { Bell, Check, X, UserPlus } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/components/Toast';
-import { supabase, type GroupInvite } from '@/lib/supabase';
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { db } from '../firebase';
+import { collection, getDocs, addDoc, query, where, deleteDoc, doc } from 'firebase/firestore';
+import { UserPlus, Check, X, Send } from 'lucide-react';
+
+type Convite = {
+  id: string;
+  remetenteUid: string;
+  remetenteNome?: string;
+  status: string;
+};
 
 export default function InvitesScreen() {
-  const { user, profile, refreshProfile } = useAuth();
-  const { show } = useToast();
-  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const { firebaseUser } = useAuth();
+  const [convites, setConvites] = useState<Convite[]>([]);
+  const [destinatarioNickname, setDestinatarioNickname] = useState('');
+  const [carregando, setCarregando] = useState(true);
+  const [enviando, setEnviando] = useState(false);
+  const [mensagem, setMensagem] = useState('');
 
   useEffect(() => {
-    if (!user) return;
-    loadInvites();
-  }, [user]);
-
-  async function loadInvites() {
-    if (!user) return;
-    const { data } = await supabase.from('group_invites').select('*').eq('invitee_uid', user.id);
-    setInvites((data as GroupInvite[]) ?? []);
-  }
-
-  async function responder(invite: GroupInvite, aceito: boolean) {
-    if (!user || !profile) return;
-    // Remove invite
-    await supabase.from('group_invites').delete().eq('id', invite.id);
-
-    if (aceito) {
-      // Add group to user's grupos
-      await supabase
-        .from('profiles')
-        .update({ grupos: [...profile.grupos, invite.group_id] })
-        .eq('id', user.id);
-      // Add user nickname to group membros
-      const { data: group } = await supabase.from('groups').select('membros').eq('id', invite.group_id).maybeSingle();
-      if (group) {
-        const membros = (group as { membros: string[] }).membros;
-        if (!membros.includes(profile.nickname)) {
-          await supabase
-            .from('groups')
-            .update({ membros: [...membros, profile.nickname] })
-            .eq('id', invite.group_id);
-        }
+    async function carregarConvites() {
+      if (!firebaseUser) return;
+      try {
+        const q = query(
+          collection(db, 'convites'),
+          where('destinatarioUid', '==', firebaseUser.uid),
+          where('status', '==', 'pendente')
+        );
+        const querySnapshot = await getDocs(q);
+        const lista: Convite[] = [];
+        querySnapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          lista.push({
+            id: docSnap.id,
+            remetenteUid: data.remetenteUid,
+            remetenteNome: data.remetenteNome || 'Atleta',
+            status: data.status,
+          });
+        });
+        setConvites(lista);
+      } catch (error) {
+        console.error('Erro ao carregar convites:', error);
+      } finally {
+        setCarregando(false);
       }
-      show('Você entrou no grupo!', 'success');
-    } else {
-      show('Convite recusado.', 'info');
     }
-    await refreshProfile();
-    loadInvites();
-  }
+    carregarConvites();
+  }, [firebaseUser]);
+
+  const handleEnviarConvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !destinatarioNickname.trim()) return;
+    setEnviando(true);
+    setMensagem('');
+
+    try {
+      // Buscar usuário pelo nickname
+      const q = query(collection(db, 'usuarios'), where('nickname', '==', destinatarioNickname.trim().toLowerCase()));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        setMensagem('Usuário não encontrado.');
+        setEnviando(false);
+        return;
+      }
+
+      const destinatarioDoc = querySnapshot.docs[0];
+      const destinatarioUid = destinatarioDoc.id;
+
+      if (destinatarioUid === firebaseUser.uid) {
+        setMensagem('Você não pode se convidar.');
+        setEnviando(false);
+        return;
+      }
+
+      await addDoc(collection(db, 'convites'), {
+        remetenteUid: firebaseUser.uid,
+        remetenteNome: firebaseUser.displayName || 'Atleta',
+        destinatarioUid,
+        status: 'pendente',
+        criadoEm: Date.now(),
+      });
+
+      setMensagem('Convite enviado com sucesso!');
+      setDestinatarioNickname('');
+    } catch (error) {
+      console.error('Erro ao enviar convite:', error);
+      setMensagem('Erro ao enviar convite.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const handleDeletarConvite = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'convites', id));
+      setConvites(convites.filter((c) => c.id !== id));
+    } catch (error) {
+      console.error('Erro ao remover convite:', error);
+    }
+  };
 
   return (
-    <div className="space-y-4 animate-fade-in">
+    <div className="space-y-6 pb-10">
       <div>
-        <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
-          <Bell className="w-6 h-6" /> Convites para Grupos
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <UserPlus className="w-5 h-5 text-brand" /> Convites de Amizade
         </h2>
-        <p className="text-xs text-gray-400 mt-1">Convites enviados por outros usuários para você participar.</p>
+        <p className="text-xs text-gray-400">Adicione amigos pelo nickname</p>
       </div>
 
-      {invites.length === 0 ? (
-        <div className="bg-cardBg p-8 rounded-2xl border border-gray-800 text-center">
-          <UserPlus className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className="text-xs text-gray-500">Nenhum convite pendente no momento.</p>
+      <form onSubmit={handleEnviarConvite} className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-3">
+        <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+          <Send className="w-4 h-4 text-brand" /> Enviar Convite
+        </h3>
+
+        {mensagem && (
+          <p className={`text-xs p-2 rounded-lg ${mensagem.includes('sucesso') ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+            {mensagem}
+          </p>
+        )}
+
+        <div>
+          <input
+            type="text"
+            placeholder="Nickname do atleta (ex: joao123)"
+            value={destinatarioNickname}
+            onChange={(e) => setDestinatarioNickname(e.target.value)}
+            className="w-full bg-darkBg border border-gray-800 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-brand"
+            required
+          />
         </div>
-      ) : (
-        <div className="space-y-2">
-          {invites.map((inv) => (
-            <div
-              key={inv.id}
-              className="bg-cardBg p-4 rounded-2xl border border-gray-800 flex justify-between items-center"
-            >
+        <button
+          type="submit"
+          disabled={enviando}
+          className="w-full bg-brand text-darkBg font-bold py-2 rounded-xl text-sm hover:opacity-90 transition-opacity"
+        >
+          {enviando ? 'Enviando...' : 'Enviar Convite'}
+        </button>
+      </form>
+
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-white">Convites Recebidos</h3>
+        {carregando ? (
+          <p className="text-center text-xs text-gray-400">Carregando convites...</p>
+        ) : convites.length === 0 ? (
+          <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center">
+            <p className="text-xs text-gray-400">Nenhum convite pendente.</p>
+          </div>
+        ) : (
+          convites.map((convite) => (
+            <div key={convite.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex items-center justify-between">
               <div>
-                <p className="text-sm font-bold text-white">{inv.group_name}</p>
-                <p className="text-xs text-gray-400">
-                  Convidado por: <span className="text-brand">@{inv.sender_nickname}</span>
-                </p>
+                <p className="text-sm font-bold text-white">{convite.remetenteNome}</p>
+                <p className="text-xs text-gray-400">Quer ser seu amigo no app</p>
               </div>
               <div className="flex gap-2">
                 <button
-                  onClick={() => responder(inv, true)}
-                  className="bg-brand text-black font-bold text-xs px-3 py-2 rounded-lg flex items-center gap-1 hover:opacity-90"
+                  onClick={() => handleDeletarConvite(convite.id)}
+                  className="bg-green-500/20 hover:bg-green-500/30 text-green-400 p-2 rounded-xl transition-colors"
                 >
-                  <Check className="w-3.5 h-3.5" /> Aceitar
+                  <Check className="w-4 h-4" />
                 </button>
                 <button
-                  onClick={() => responder(inv, false)}
-                  className="bg-red-500/20 text-red-400 font-bold text-xs px-3 py-2 rounded-lg flex items-center gap-1 hover:bg-red-500/30"
+                  onClick={() => handleDeletarConvite(convite.id)}
+                  className="bg-red-500/20 hover:bg-red-500/30 text-red-400 p-2 rounded-xl transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" /> Recusar
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          ))
+        )}
+      </div>
     </div>
   );
 }
