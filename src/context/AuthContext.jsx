@@ -9,6 +9,7 @@ import {
   updateProfile 
 } from 'firebase/auth'
 import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext({})
 
@@ -37,26 +38,24 @@ export function AuthProvider({ children }) {
       const nicknameConvidante = localStorage.getItem('pendente_convite_amigo')
       if (!nicknameConvidante) return
 
-      // Se a pessoa tentar se convidar a si mesma, cancela
       if (nicknameConvidante === usuarioDados.nickname) {
         localStorage.removeItem('pendente_convite_amigo')
         return
       }
 
       try {
-        // Busca o usuário que enviou o convite pelo nickname
-        const q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
-        const querySnap = await getDocs(q)
+        let q = query(collection(db, 'users'), where('nickname', '==', nicknameConvidante))
+        let querySnap = await getDocs(q)
+
+        if (querySnap.empty) {
+          q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
+          querySnap = await getDocs(q)
+        }
 
         if (querySnap.empty) {
           localStorage.removeItem('pendente_convite_amigo')
           return
         }
-
-        const docConvidante = querySnap.docs[0]
-        const idConvidante = docConvidante.id
-
-        // TODO: Insira aqui a lógica que o seu app usa para criar amizades no Firestore, se houver.
 
         localStorage.removeItem('pendente_convite_amigo')
       } catch (err) {
@@ -72,10 +71,27 @@ export function AuthProvider({ children }) {
       setFirebaseUser(user)
       if (user) {
         try {
-          const userRef = doc(db, 'usuarios', user.uid)
-          const userSnap = await getDoc(userRef)
+          // Tenta buscar primeiro na coleção 'users', depois em 'usuarios', depois no Supabase
+          let userSnap = await getDoc(doc(db, 'users', user.uid))
+          let dados = null
+          let colecaoUsada = 'users'
 
-          // Função local para pegar a data "AAAA-MM-DD" atual
+          if (userSnap.exists()) {
+            dados = userSnap.data()
+          } else {
+            const userSnapAlt = await getDoc(doc(db, 'usuarios', user.uid))
+            if (userSnapAlt.exists()) {
+              dados = userSnapAlt.data()
+              colecaoUsada = 'usuarios'
+            } else {
+              // Tenta buscar no Supabase como fallback
+              const { data: supData } = await supabase.from('profiles').select('*').eq('id', user.uid).single()
+              if (supData) {
+                dados = supData
+              }
+            }
+          }
+
           const getHojeStr = () => {
             const agora = new Date()
             const ano = agora.getFullYear()
@@ -84,7 +100,6 @@ export function AuthProvider({ children }) {
             return `${ano}-${mes}-${dia}`
           }
 
-          // Função para calcular o dia anterior "AAAA-MM-DD"
           const getOntemStr = () => {
             const agora = new Date()
             agora.setDate(agora.getDate() - 1)
@@ -97,19 +112,15 @@ export function AuthProvider({ children }) {
           const hojeStr = getHojeStr()
           const ontemStr = getOntemStr()
 
-          if (userSnap.exists()) {
-            let dados = userSnap.data()
+          if (dados) {
             let streak = dados.streak || 0
             let bestStreak = dados.bestStreak || 0
             let ultimaAtividade = dados.dataUltimaAtividade
 
-            // Só recalcula o streak se a última atividade registrada não for de hoje
             if (ultimaAtividade !== hojeStr) {
               if (ultimaAtividade === ontemStr) {
-                // Entrou ontem e entrou hoje: incrementa a sequência em 1!
                 streak += 1
               } else {
-                // Passou mais de um dia sem entrar (ou é a primeira vez): reseta a sequência para 1
                 streak = 1
               }
 
@@ -117,23 +128,24 @@ export function AuthProvider({ children }) {
                 bestStreak = streak
               }
 
-              // Atualiza os dados no Firestore com a nova data e o streak corrigido
               const atualizacoes = {
                 streak,
                 bestStreak,
                 dataUltimaAtividade: hojeStr
               }
               
-              await setDoc(userRef, atualizacoes, { merge: true })
+              const alvoRef = doc(db, colecaoUsada, user.uid)
+              await setDoc(alvoRef, atualizacoes, { merge: true })
               dados = { ...dados, ...atualizacoes }
             }
 
-            setUsuarioDados({ id: userSnap.id, ...dados })
+            setUsuarioDados({ id: user.uid, ...dados })
           } else {
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
               photoURL: user.photoURL || '',
+              foto: user.photoURL || '',
               xp: 0,
               streak: 1,
               bestStreak: 1,
@@ -142,7 +154,7 @@ export function AuthProvider({ children }) {
               treinosTotal: 0,
               nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
             }
-            await setDoc(userRef, dadosIniciais)
+            await setDoc(doc(db, 'users', user.uid), dadosIniciais)
             setUsuarioDados({ id: user.uid, ...dadosIniciais })
           }
         } catch (error) {
@@ -172,15 +184,15 @@ export function AuthProvider({ children }) {
 
     await updateProfile(user, { displayName: nome })
 
-    // Pega a data de hoje para o novo usuário cadastrado
     const agora = new Date()
     const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
 
-    const userRef = doc(db, 'usuarios', user.uid)
+    const userRef = doc(db, 'users', user.uid)
     const dadosIniciais = {
       nome: nome,
       email: email,
       photoURL: '',
+      foto: '',
       objetivo: objetivo || 'Emagrecer',
       xp: 0,
       streak: 1,
