@@ -54,9 +54,12 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // Função de Login com Google exatamente com o nome esperado pela tela
+  // Função de Login com Google forçando o popup para evitar erros de redirect no celular
   const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({
+      prompt: 'select_account'
+    })
     return await signInWithPopup(auth, provider)
   }
 
