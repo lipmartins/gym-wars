@@ -10,14 +10,19 @@ export default function Avatar({ photoURL, nome, size = 'md' }) {
   const dimensionClass = sizeClasses[size] || sizeClasses.md
   const inicial = nome ? nome.charAt(0).toUpperCase() : '?'
 
+  const temFotoValida = photoURL && typeof photoURL === 'string' && photoURL.trim() !== ''
+
   return (
     <div className={`${dimensionClass} rounded-full overflow-hidden border-2 border-brand bg-gray-800 flex items-center justify-center relative shadow-md shrink-0`}>
-      {photoURL ? (
+      {temFotoValida ? (
         <img
-          key={photoURL}
           src={photoURL}
           alt={nome || 'Avatar'}
           className="w-full h-full object-cover"
+          onError={(e) => {
+            // Se houver qualquer falha ao carregar a string Base64, oculta a imagem e mostra a inicial
+            e.currentTarget.style.display = 'none'
+          }}
         />
       ) : (
         <span className="font-bold text-brand">{inicial}</span>
