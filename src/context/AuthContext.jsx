@@ -68,24 +68,8 @@ export function AuthProvider({ children }) {
       setFirebaseUser(user)
       if (user) {
         try {
-          // Tenta buscar na coleção 'usuarios' (ou 'users' como fallback de leitura)
-          let userRef = doc(db, 'usuarios', user.uid)
-          let userSnap = getDoc(userRef)
-          let dados = null
-          let colecaoUsada = 'usuarios'
-
-          let snapRes = await userSnap
-          if (snapRes.exists()) {
-            dados = snapRes.data()
-          } else {
-            // Fallback para 'users' caso o banco use essa nomenclatura
-            userRef = doc(db, 'users', user.uid)
-            snapRes = await getDoc(userRef)
-            if (snapRes.exists()) {
-              dados = snapRes.data()
-              colecaoUsada = 'users'
-            }
-          }
+          const userRef = doc(db, 'usuarios', user.uid)
+          const userSnap = await getDoc(userRef)
 
           const getHojeStr = () => {
             const agora = new Date()
@@ -107,7 +91,8 @@ export function AuthProvider({ children }) {
           const hojeStr = getHojeStr()
           const ontemStr = getOntemStr()
 
-          if (dados) {
+          if (userSnap.exists()) {
+            let dados = userSnap.data()
             let streak = dados.streak || 0
             let bestStreak = dados.bestStreak || 0
             let ultimaAtividade = dados.dataUltimaAtividade
@@ -133,13 +118,12 @@ export function AuthProvider({ children }) {
               dados = { ...dados, ...atualizacoes }
             }
 
-            setUsuarioDados({ id: user.uid, ...dados })
+            setUsuarioDados({ id: userSnap.id, ...dados })
           } else {
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
               photoURL: user.photoURL || '',
-              foto: user.photoURL || '',
               xp: 0,
               streak: 1,
               bestStreak: 1,
@@ -186,7 +170,6 @@ export function AuthProvider({ children }) {
       nome: nome,
       email: email,
       photoURL: '',
-      foto: '',
       objetivo: objetivo || 'Emagrecer',
       xp: 0,
       streak: 1,
@@ -202,6 +185,7 @@ export function AuthProvider({ children }) {
     return userCredential
   }
 
+  // Função essencial para atualizar a foto na memória instantaneamente
   const atualizarUsuario = async (novosDados) => {
     setUsuarioDados((prev) => {
       if (!prev) return novosDados
