@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Shield, Power } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './contexto/ToastContext';
+import { ToastProvider } from './components/Toast';
 import { auth } from './firebase';
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
