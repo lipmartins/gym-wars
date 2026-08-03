@@ -92,7 +92,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com Fallback (Firebase -> Supabase)
+  // Botão Confirmar e Salvar o Recorte focado na coleção 'usuarios'
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -122,31 +122,21 @@ export default function PerfilScreen() {
         const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
         const urlComTimestamp = `${urlBase}&t=${Date.now()}`
         
-        let salvoComSucesso = false
-
-        // 1. Tenta atualizar no Firebase (coleção 'users', com fallback para 'usuarios')
+        // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
         try {
-          const userRef = doc(db, 'users', firebaseUser.uid)
-          const userSnap = await getDoc(userRef)
+          const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
+          const snapAlt = await getDoc(userRefAlt)
           
-          if (userSnap.exists()) {
-            await updateDoc(userRef, { photoURL: urlComTimestamp, foto: urlComTimestamp })
+          if (snapAlt.exists()) {
+            await updateDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp })
           } else {
-            // Tenta na coleção alternativa 'usuarios'
-            const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
-            const snapAlt = await getDoc(userRefAlt)
-            if (snapAlt.exists()) {
-              await updateDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp })
-            } else {
-              await setDoc(userRef, { photoURL: urlComTimestamp, foto: urlComTimestamp }, { merge: true })
-            }
+            await setDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp }, { merge: true })
           }
-          salvandoComSucesso = true
         } catch (fbErr) {
-          console.warn('Erro ao salvar no Firebase, tentando Supabase...', fbErr)
+          console.warn('Erro ao salvar no Firestore:', fbErr)
         }
 
-        // 2. Fallback: Se falhar ou complementar, atualiza no Supabase
+        // 2. Atualiza no Supabase se houver integração
         try {
           await supabase
             .from('profiles')
@@ -173,10 +163,10 @@ export default function PerfilScreen() {
         toast('Foto de perfil atualizada com sucesso!')
         setUploading(false)
 
-        // Força o aplicativo a recarregar a página limpando o cache visual após 1 segundo
+        // Força recarregamento visual para garantir aplicação do cache
         setTimeout(() => {
-          window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now()
-        }, 1000)
+          window.location.reload()
+        }, 800)
 
       }, 'image/jpeg', 0.9)
 
@@ -202,26 +192,22 @@ export default function PerfilScreen() {
 
     setSalvandoApelido(true)
     try {
-      // Verifica unicidade no Firebase ('users' com fallback para 'usuarios')
-      let q = query(collection(db, 'users'), where('nickname', '==', apelidoFormatado))
-      let querySnap = await getDocs(q)
-
-      if (querySnap.empty) {
-        q = query(collection(db, 'usuarios'), where('nickname', '==', apelidoFormatado))
-        querySnap = await getDocs(q)
-      }
+      // Verifica unicidade na coleção correta 'usuarios'
+      const q = query(collection(db, 'usuarios'), where('nickname', '==', apelidoFormatado))
+      const querySnap = await getDocs(q)
 
       if (!querySnap.empty) {
-        setSalvandoApelido(false)
-        return toast('Ops! Este apelido já está em uso.', 'error')
+        // Verifica se o documento encontrado não pertence ao próprio usuário logado
+        const jaExisteOutro = querySnap.docs.some(docSnap => docSnap.id !== firebaseUser.uid)
+        if (jaExisteOutro) {
+          setSalvandoApelido(false)
+          return toast('Ops! Este apelido já está em uso.', 'error')
+        }
       }
 
-      // Tenta salvar em ambas as referências para garantir consistência
-      try {
-        await updateDoc(doc(db, 'users', firebaseUser.uid), { nickname: apelidoFormatado })
-      } catch {
-        await updateDoc(doc(db, 'usuarios', firebaseUser.uid), { nickname: apelidoFormatado })
-      }
+      // Salva na coleção correta 'usuarios'
+      const userRef = doc(db, 'usuarios', firebaseUser.uid)
+      await updateDoc(userRef, { nickname: apelidoFormatado })
 
       try {
         await supabase.from('profiles').update({ nickname: apelidoFormatado }).eq('id', firebaseUser.uid)
@@ -235,6 +221,11 @@ export default function PerfilScreen() {
 
       toast('Apelido alterado com sucesso!', 'success')
       setModalAberto(false)
+      
+      // Recarrega para garantir sincronia completa dos estados globais
+      setTimeout(() => {
+        window.location.reload()
+      }, 800)
     } catch (err) {
       console.error(err)
       toast('Erro ao atualizar apelido.', 'error')
