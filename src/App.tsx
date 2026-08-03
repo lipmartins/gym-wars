@@ -82,8 +82,19 @@ function AppContent() {
     );
   }
 
-  if (!user || !profile) {
+  if (!user) {
     return <AuthScreen />;
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-darkBg flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Shield className="w-10 h-10 text-brand animate-pulse" />
+          <p className="text-sm text-gray-400">Preparando seu personagem...</p>
+        </div>
+      </div>
+    );
   }
 
   const isChat = section === 'sec-chat';
