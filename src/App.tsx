@@ -26,6 +26,7 @@ function AppContent() {
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
 
   function navegar(target: string) {
+    console.log("Navegando para:", target); // Ajuda a rastrear no console do navegador
     if (target.startsWith('chat:')) {
       const parts = target.split(':');
       if (parts[1] === 'grupo') {
@@ -95,18 +96,31 @@ function AppContent() {
       )}
 
       <main className="p-4 w-full max-w-4xl mx-auto pb-24 flex-1">
-        {section === 'sec-home'    && <HomeScreen onNavigate={navegar} />}
-        {section === 'sec-perfil'    && <ProfileScreen />}
-        {section === 'sec-calendario' && <CalendarScreen />}
-        {section === 'sec-fotos'     && <PhotosScreen />}
-        {section === 'sec-metas'     && <GoalsScreen />}
-        {section === 'sec-amigos'    && <FriendsScreen onNavigate={navegar} />}
-        {section === 'sec-treino'    && <WorkoutScreen onNavigate={navegar} />}
-        {section === 'sec-grupos'    && <GroupsScreen onNavigate={navegar} />}
-        {section === 'sec-grupo'     && <GroupScreen onNavigate={navegar} />}
-        {section === 'sec-pedidos'   && <InvitesScreen />}
+        {section === 'sec-home'      && <HomeScreen onNavigate={navegar} />}
+        {section === 'sec-perfil'      && <ProfileScreen />}
+        {section === 'sec-calendario'  && <CalendarScreen />}
+        {section === 'sec-fotos'       && <PhotosScreen />}
+        {section === 'sec-metas'       && <GoalsScreen />}
+        {section === 'sec-amigos'      && <FriendsScreen onNavigate={navegar} />}
+        {section === 'sec-treino'      && <WorkoutScreen onNavigate={navegar} />}
+        {section === 'sec-grupos'      && <GroupsScreen onNavigate={navegar} />}
+        {section === 'sec-grupo'       && <GroupScreen onNavigate={navegar} />}
+        {section === 'sec-pedidos'     && <InvitesScreen />}
         {section === 'sec-chat' && chatContext && (
           <ChatScreen context={chatContext} onBack={() => navegar(chatContext.tipo === 'amigo' ? 'sec-amigos' : 'sec-home')} />
+        )}
+        
+        {/* Fallback de segurança caso a seção ativa não seja nenhuma das acima */}
+        {!['sec-home', 'sec-perfil', 'sec-calendario', 'sec-fotos', 'sec-metas', 'sec-amigos', 'sec-treino', 'sec-grupos', 'sec-grupo', 'sec-pedidos', 'sec-chat'].includes(section) && (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <p className="text-gray-400 mb-4">Seção não encontrada ou em construção: <span className="text-brand font-bold">{section}</span></p>
+            <button 
+              onClick={() => navegar('sec-home')}
+              className="px-4 py-2 bg-brand text-darkBg font-bold rounded-lg"
+            >
+              Voltar para o Painel
+            </button>
+          </div>
         )}
       </main>
 
