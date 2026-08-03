@@ -92,7 +92,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte focado na coleção 'usuarios'
+  // Botão Confirmar e Salvar o Recorte otimizado para Base64 leve e coleção 'usuarios'
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -116,59 +116,61 @@ export default function PerfilScreen() {
       canvas.toBlob(async (blob) => {
         if (!blob) throw new Error('Falha ao gerar imagem.')
 
-        const fileRecortado = new File([blob], 'perfil.jpg', { type: 'image/jpeg' })
-
-        // Faz o upload e adiciona identificador único de tempo na URL para evitar cache
-        const urlBase = await uploadFotoUsuario(firebaseUser.uid, fileRecortado, 'avatar')
-        const urlComTimestamp = `${urlBase}&t=${Date.now()}`
+        // Converte diretamente para Base64 otimizado e leve (qualidade 0.7)
+        const reader = new FileReader()
+        reader.readAsDataURL(blob)
         
-        // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
-        try {
-          const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
-          const snapAlt = await getDoc(userRefAlt)
-          
-          if (snapAlt.exists()) {
-            await updateDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp })
-          } else {
-            await setDoc(userRefAlt, { photoURL: urlComTimestamp, foto: urlComTimestamp }, { merge: true })
-          }
-        } catch (fbErr) {
-          console.warn('Erro ao salvar no Firestore:', fbErr)
-        }
+        reader.onloadend = async () => {
+          const base64Otimizado = reader.result
 
-        // 2. Atualiza no Supabase se houver integração
-        try {
-          await supabase
-            .from('profiles')
-            .update({ photoURL: urlComTimestamp, foto: urlComTimestamp })
-            .eq('id', firebaseUser.uid)
-        } catch (supErr) {
-          console.warn('Erro no fallback do Supabase:', supErr)
-        }
-
-        // 3. Atualiza o perfil no Firebase Auth
-        if (firebaseUser) {
+          // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
           try {
-            await updateProfile(firebaseUser, { photoURL: urlComTimestamp })
-          } catch (e) {
-            console.warn(e)
+            const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
+            const snapAlt = await getDoc(userRefAlt)
+            
+            if (snapAlt.exists()) {
+              await updateDoc(userRefAlt, { photoURL: base64Otimizado, foto: base64Otimizado })
+            } else {
+              await setDoc(userRefAlt, { photoURL: base64Otimizado, foto: base64Otimizado }, { merge: true })
+            }
+          } catch (fbErr) {
+            console.warn('Erro ao salvar no Firestore:', fbErr)
           }
+
+          // 2. Atualiza no Supabase se houver integração
+          try {
+            await supabase
+              .from('profiles')
+              .update({ photoURL: base64Otimizado, foto: base64Otimizado })
+              .eq('id', firebaseUser.uid)
+          } catch (supErr) {
+            console.warn('Erro no fallback do Supabase:', supErr)
+          }
+
+          // 3. Atualiza o perfil no Firebase Auth
+          if (firebaseUser) {
+            try {
+              await updateProfile(firebaseUser, { photoURL: base64Otimizado })
+            } catch (e) {
+              console.warn(e)
+            }
+          }
+
+          // 4. Atualiza o estado global da aplicação imediatamente
+          if (atualizarUsuario) {
+            await atualizarUsuario({ photoURL: base64Otimizado, foto: base64Otimizado })
+          }
+
+          toast('Foto de perfil atualizada com sucesso!')
+          setUploading(false)
+
+          // Recarrega para aplicar a nova imagem
+          setTimeout(() => {
+            window.location.reload()
+          }, 800)
         }
 
-        // 4. Atualiza o estado global da aplicação imediatamente
-        if (atualizarUsuario) {
-          await atualizarUsuario({ photoURL: urlComTimestamp, foto: urlComTimestamp })
-        }
-
-        toast('Foto de perfil atualizada com sucesso!')
-        setUploading(false)
-
-        // Força recarregamento visual para garantir aplicação do cache
-        setTimeout(() => {
-          window.location.reload()
-        }, 800)
-
-      }, 'image/jpeg', 0.9)
+      }, 'image/jpeg', 0.7)
 
     } catch (err) {
       console.error(err)
@@ -192,12 +194,10 @@ export default function PerfilScreen() {
 
     setSalvandoApelido(true)
     try {
-      // Verifica unicidade na coleção correta 'usuarios'
       const q = query(collection(db, 'usuarios'), where('nickname', '==', apelidoFormatado))
       const querySnap = await getDocs(q)
 
       if (!querySnap.empty) {
-        // Verifica se o documento encontrado não pertence ao próprio usuário logado
         const jaExisteOutro = querySnap.docs.some(docSnap => docSnap.id !== firebaseUser.uid)
         if (jaExisteOutro) {
           setSalvandoApelido(false)
@@ -205,7 +205,6 @@ export default function PerfilScreen() {
         }
       }
 
-      // Salva na coleção correta 'usuarios'
       const userRef = doc(db, 'usuarios', firebaseUser.uid)
       await updateDoc(userRef, { nickname: apelidoFormatado })
 
@@ -222,7 +221,6 @@ export default function PerfilScreen() {
       toast('Apelido alterado com sucesso!', 'success')
       setModalAberto(false)
       
-      // Recarrega para garantir sincronia completa dos estados globais
       setTimeout(() => {
         window.location.reload()
       }, 800)
@@ -234,7 +232,6 @@ export default function PerfilScreen() {
     }
   }
 
-  // Função de Compartilhamento de Perfil
   const handleCompartilharPerfil = async () => {
     if (!usuarioDados?.nickname) return
 
@@ -263,7 +260,6 @@ export default function PerfilScreen() {
     <section className="space-y-5 pb-8 relative">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
 
-      {/* Card Principal */}
       <div className="bg-cardBg p-5 rounded-xl border border-gray-800 text-center space-y-3 relative">
         <div className="inline-block relative cursor-pointer" onClick={() => !uploading && fileRef.current?.click()}>
           <Avatar photoURL={usuarioDados.photoURL || usuarioDados.foto} nome={usuarioDados.nome} size="lg" />
@@ -300,7 +296,6 @@ export default function PerfilScreen() {
           </span>
         </div>
 
-        {/* Estatísticas */}
         <div className="grid grid-cols-2 gap-2 text-left pt-3 border-t border-gray-800 text-xs">
           <div>
             <span className="text-gray-400">🔥 Sequência:</span> <b className="text-white">{usuarioDados.streak || 0} dias</b>
@@ -317,7 +312,6 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* Botão de Compartilhar Perfil */}
       <button
         onClick={handleCompartilharPerfil}
         className="w-full bg-cardBg border border-gray-800 hover:border-brand/40 p-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-md active:scale-98"
@@ -326,7 +320,6 @@ export default function PerfilScreen() {
         {copiado ? 'Link Copiado!' : 'Convidar Amigo / Compartilhar Perfil'}
       </button>
 
-      {/* Galeria de Conquistas */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-gray-300 text-sm flex items-center gap-2">
           🏆 Galeria de Conquistas
@@ -350,7 +343,6 @@ export default function PerfilScreen() {
         </div>
       </div>
 
-      {/* MODAL DE RECORTE COM SCROLL E BOTÕES GARANTIDOS */}
       {modalFotoAberto && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-start p-4 overflow-y-auto">
           <div className="w-full max-w-sm flex justify-between items-center text-white pb-3 pt-2">
@@ -417,7 +409,6 @@ export default function PerfilScreen() {
         </div>
       )}
 
-      {/* MODAL: Editar Apelido */}
       {modalAberto && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-cardBg border border-gray-800 p-5 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
