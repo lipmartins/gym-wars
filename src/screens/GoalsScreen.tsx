@@ -1,92 +1,158 @@
-import { Droplet, Apple, Footprints, Dumbbell, Leaf, Check } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/components/Toast';
-import { supabase } from '@/lib/supabase';
-import { METAS, todayISO, type MetaAttrs } from '@/lib/constants';
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { db } from '../firebase';
+import { collection, getDocs, addDoc, query, where, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { Target, Plus, Trash2, CheckCircle2, Circle } from 'lucide-react';
 
-const ICONS: Record<string, React.ReactNode> = {
-  agua: <Droplet className="w-5 h-5 text-blue-400" />,
-  frutas: <Apple className="w-5 h-5 text-red-400" />,
-  esteira: <Footprints className="w-5 h-5 text-yellow-400" />,
-  abdomen: <Dumbbell className="w-5 h-5 text-purple-400" />,
-  salada: <Leaf className="w-5 h-5 text-green-400" />,
+type Meta = {
+  id: string;
+  titulo: string;
+  concluida: boolean;
 };
 
-function attrText(attrs: MetaAttrs): string {
-  const parts: string[] = [];
-  if (attrs.forca) parts.push(`+${attrs.forca} Força`);
-  if (attrs.resistencia) parts.push(`+${attrs.resistencia} Res`);
-  if (attrs.disciplina) parts.push(`+${attrs.disciplina} Disc`);
-  return parts.join(' | ');
-}
-
 export default function GoalsScreen() {
-  const { user, profile, refreshProfile } = useAuth();
-  const { show } = useToast();
-  const concluidas = profile?.metas_concluidas_hoje ?? [];
+  const { firebaseUser } = useAuth();
+  const [metas, setMetas] = useState<Meta[]>([]);
+  const [novaMeta, setNovaMeta] = useState('');
+  const [carregando, setCarregando] = useState(true);
+  const [enviando, setEnviando] = useState(false);
 
-  async function cumprirMeta(metaId: string, xp: number, attrs: MetaAttrs) {
-    if (!user || !profile) return;
-    if (concluidas.includes(metaId)) {
-      show('Você já cumpriu essa meta hoje!', 'error');
-      return;
+  useEffect(() => {
+    async function carregarMetas() {
+      if (!firebaseUser) return;
+      try {
+        const q = query(collection(db, 'metas'), where('uid', '==', firebaseUser.uid));
+        const querySnapshot = await getDocs(q);
+        const lista: Meta[] = [];
+        querySnapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          lista.push({
+            id: docSnap.id,
+            titulo: data.titulo,
+            concluida: data.concluida || false,
+          });
+        });
+        setMetas(lista);
+      } catch (error) {
+        console.error('Erro ao carregar metas:', error);
+      } finally {
+        setCarregando(false);
+      }
     }
-    const hoje = todayISO();
-    const historico = { ...(profile.historico_dias || {}) };
-    if (!historico[hoje]) historico[hoje] = 'metas';
+    carregarMetas();
+  }, [firebaseUser]);
 
-    const { error } = await supabase.from('profiles').update({
-      metas_concluidas_hoje: [...concluidas, metaId],
-      xp: (profile.xp || 0) + xp,
-      forca: (profile.forca || 0) + (attrs.forca || 0),
-      resistencia: (profile.resistencia || 0) + (attrs.resistencia || 0),
-      disciplina: (profile.disciplina || 0) + (attrs.disciplina || 0),
-      historico_dias: historico,
-    }).eq('id', user.id);
-    if (error) return show('Erro ao registrar meta.', 'error');
-    show(`Meta concluída! +${xp} XP`, 'success');
-    await refreshProfile();
-  }
+  const handleAddMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !novaMeta.trim()) return;
+    setEnviando(true);
+
+    try {
+      const metaObj = {
+        uid: firebaseUser.uid,
+        titulo: novaMeta.trim(),
+        concluida: false,
+        criadoEm: Date.now(),
+      };
+
+      const docRef = await addDoc(collection(db, 'metas'), metaObj);
+      setMetas([...metas, { id: docRef.id, titulo: metaObj.titulo, concluida: false }]);
+      setNovaMeta('');
+    } catch (error) {
+      console.error('Erro ao adicionar meta:', error);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const handleToggleConcluida = async (id: string, concluidaAtual: boolean) => {
+    try {
+      const metaRef = doc(db, 'metas', id);
+      await updateDoc(metaRef, { concluida: !concluidaAtual });
+      setMetas(metas.map((m) => (m.id === id ? { ...m, concluida: !concluidaAtual } : m)));
+    } catch (error) {
+      console.error('Erro ao atualizar meta:', error);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'metas', id));
+      setMetas(metas.filter((m) => m.id !== id));
+    } catch (error) {
+      console.error('Erro ao deletar meta:', error);
+    }
+  };
 
   return (
-    <div className="space-y-4 animate-fade-in">
+    <div className="space-y-6 pb-10">
       <div>
-        <h2 className="text-2xl font-bold text-brand">Metas Diárias</h2>
-        <p className="text-xs text-gray-400 mt-1">Complete suas missões diárias para ganhar XP e Atributos!</p>
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <Target className="w-5 h-5 text-brand" /> Metas e Desafios
+        </h2>
+        <p className="text-xs text-gray-400">Defina seus objetivos e conquiste-os um a um</p>
       </div>
 
-      <div className="space-y-3">
-        {METAS.map((m) => {
-          const feito = concluidas.includes(m.id);
-          return (
+      <form onSubmit={handleAddMeta} className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-3">
+        <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+          <Plus className="w-4 h-4 text-brand" /> Nova Meta
+        </h3>
+        <div>
+          <input
+            type="text"
+            placeholder="Ex: Treinar 4 vezes na semana"
+            value={novaMeta}
+            onChange={(e) => setNovaMeta(e.target.value)}
+            className="w-full bg-darkBg border border-gray-800 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-brand"
+            required
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={enviando}
+          className="w-full bg-brand text-darkBg font-bold py-2 rounded-xl text-sm hover:opacity-90 transition-opacity"
+        >
+          {enviando ? 'Adicionando...' : 'Adicionar Meta'}
+        </button>
+      </form>
+
+      {carregando ? (
+        <p className="text-center text-xs text-gray-400">Carregando metas...</p>
+      ) : metas.length === 0 ? (
+        <div className="bg-cardBg p-8 rounded-2xl border border-gray-800 text-center space-y-2">
+          <Target className="w-10 h-10 text-gray-600 mx-auto" />
+          <p className="text-sm text-gray-400">Nenhuma meta cadastrada.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {metas.map((meta) => (
             <div
-              key={m.id}
-              className={`bg-cardBg p-4 rounded-2xl border flex justify-between items-center transition-colors ${
-                feito ? 'border-brand/30' : 'border-gray-800'
-              }`}
+              key={meta.id}
+              className="bg-cardBg p-4 rounded-xl border border-gray-800 flex items-center justify-between"
             >
-              <div className="space-y-1.5">
-                <p className="text-sm font-bold text-white flex items-center gap-2">
-                  {ICONS[m.id]} {m.nome}
-                </p>
-                <p className="text-xs text-brand font-semibold">
-                  +{m.xp} XP | {attrText(m.attrs)}
-                </p>
+              <div
+                onClick={() => handleToggleConcluida(meta.id, meta.concluida)}
+                className="flex items-center gap-3 cursor-pointer flex-1"
+              >
+                {meta.concluida ? (
+                  <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
+                ) : (
+                  <Circle className="w-5 h-5 text-gray-500 shrink-0" />
+                )}
+                <span className={`text-sm ${meta.concluida ? 'line-through text-gray-500' : 'text-white'}`}>
+                  {meta.titulo}
+                </span>
               </div>
               <button
-                onClick={() => cumprirMeta(m.id, m.xp, m.attrs)}
-                disabled={feito}
-                className={`font-bold px-4 py-2 rounded-lg text-xs transition-all flex items-center gap-1.5 ${
-                  feito ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : 'bg-brand text-black hover:opacity-90'
-                }`}
+                onClick={() => handleDelete(meta.id)}
+                className="text-gray-500 hover:text-red-400 p-1 transition-colors"
               >
-                {feito && <Check className="w-3.5 h-3.5" />}
-                {feito ? 'Feito' : 'Concluir'}
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
