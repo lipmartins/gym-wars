@@ -2,8 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react'
 import { auth, db } from '../firebase'
 import { 
   onAuthStateChanged, 
-  signInWithRedirect, 
-  getRedirectResult,
+  signInWithPopup, 
   GoogleAuthProvider, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword,
@@ -19,11 +18,6 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Captura o resultado quando a página retorna do redirecionamento do Google
-    getRedirectResult(auth).catch((error) => {
-      console.error('Erro no redirecionamento do Google:', error)
-    })
-
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user)
       if (user) {
@@ -60,13 +54,13 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // Função de Login com Google usando Redirecionamento (Ideal para Vercel e celulares)
+  // Função de Login com Google usando Pop-up (Muito mais estável na Vercel)
   const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
     provider.setCustomParameters({
       prompt: 'select_account'
     })
-    return await signInWithRedirect(auth, provider)
+    return await signInWithPopup(auth, provider)
   }
 
   // Função de Login com E-mail e Senha
