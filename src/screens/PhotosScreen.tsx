@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Images, Plus, Clock } from 'lucide-react';
+import { Image, Plus, Clock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { supabase, type FotoHistorico } from '@/lib/supabase';
@@ -45,7 +45,7 @@ export default function PhotosScreen() {
     <div className="space-y-4 animate-fade-in">
       <div>
         <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
-          <Images className="w-6 h-6" /> Evolução Corporal
+          <Image className="w-6 h-6" /> Evolução Corporal
         </h2>
         <p className="text-xs text-gray-400 mt-1">
           Registre fotos de Frente, Lado e Costas. Cada foto é salva com data sem apagar o histórico anterior!
