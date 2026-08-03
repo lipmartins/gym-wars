@@ -25,22 +25,25 @@ export function AuthProvider({ children }) {
           const userRef = doc(db, 'usuarios', user.uid)
           const userSnap = await getDoc(userRef)
 
+          const dadosPadrao = {
+            nome: user.displayName || 'Atleta',
+            email: user.email || '',
+            photoURL: user.photoURL || '',
+            objetivo: 'Emagrecer',
+            xp: 0,
+            streak: 0,
+            bestStreak: 0,
+            checkinsTotal: 0,
+            treinosTotal: 0,
+            nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
+          }
+
           if (userSnap.exists()) {
-            setUsuarioDados({ id: userSnap.id, ...userSnap.data() })
+            // Garante que se faltar algum campo novo em contas antigas, ele mescla com o padrão
+            setUsuarioDados({ id: userSnap.id, ...dadosPadrao, ...userSnap.data() })
           } else {
-            const dadosIniciais = {
-              nome: user.displayName || 'Atleta',
-              email: user.email,
-              photoURL: user.photoURL || '',
-              xp: 0,
-              streak: 0,
-              bestStreak: 0,
-              checkinsTotal: 0,
-              treinosTotal: 0,
-              nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
-            }
-            await setDoc(userRef, dadosIniciais)
-            setUsuarioDados({ id: user.uid, ...dadosIniciais })
+            await setDoc(userRef, dadosPadrao)
+            setUsuarioDados({ id: user.uid, ...dadosPadrao })
           }
         } catch (error) {
           console.error('Erro ao buscar dados do usuário:', error)
@@ -54,12 +57,9 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // Função de Login com Google com captura detalhada de erro
   const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
-    provider.setCustomParameters({
-      prompt: 'select_account'
-    })
+    provider.setCustomParameters({ prompt: 'select_account' })
     try {
       return await signInWithPopup(auth, provider)
     } catch (error) {
@@ -69,12 +69,10 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Função de Login com E-mail e Senha
   const loginEmail = async (email, senha) => {
     return await signInWithEmailAndPassword(auth, email, senha)
   }
 
-  // Função de Cadastro com E-mail e Senha
   const cadastrarEmail = async (nome, email, senha, objetivo) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, senha)
     const user = userCredential.user
