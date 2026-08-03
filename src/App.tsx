@@ -94,7 +94,6 @@ function AppContent() {
         </header>
       )}
 
-      {/* Alterado de max-w-md para w-full max-w-4xl para evitar sumir conteúdo nas abas */}
       <main className="p-4 w-full max-w-4xl mx-auto pb-24">
         {section === 'sec-home'    && <HomeScreen onNavigate={navegar} />}
         {section === 'sec-perfil'    && <ProfileScreen />}
