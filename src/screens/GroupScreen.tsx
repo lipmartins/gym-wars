@@ -1,120 +1,143 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { db } from '../firebase';
-import { doc, getDoc, collection, addDoc, getDocs, query, orderBy } from 'firebase/firestore';
-import { Users, Send, MessageSquare } from 'lucide-react';
+import { useState } from 'react';
+import { PlusCircle, X, Plus, Users } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/components/Toast';
+import { supabase } from '@/lib/supabase';
 
-type Mensagem = {
-  id: string;
-  autorNome: string;
-  texto: string;
-  criadoEm: number;
-};
+export default function GroupScreen({ onNavigate }: { onNavigate: (s: string) => void }) {
+  const { user, profile, refreshProfile } = useAuth();
+  const { show } = useToast();
+  const [nomeGrupo, setNomeGrupo] = useState('');
+  const [conviteNick, setConviteNick] = useState('');
+  const [convidados, setConvidados] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
 
-export default function GroupScreen({ grupoId }: { grupoId: string }) {
-  const { firebaseUser } = useAuth();
-  const [mensagens, setMensagens] = useState<Mensagem[]>([]);
-  const [novoTexto, setNovoTexto] = useState('');
-  const [grupoNome, setGrupoNome] = useState('Guilda');
-  const [carregando, setCarregando] = useState(true);
-  const [enviando, setEnviando] = useState(false);
+  function adicionarConvidado() {
+    const val = conviteNick.trim().toLowerCase().replace('@', '');
+    if (!val) return;
+    if (val === profile?.nickname) return show('Você não pode convidar a si mesmo!', 'error');
+    if (convidados.includes(val)) return show('Esse usuário já está na lista.', 'error');
+    setConvidados((c) => [...c, val]);
+    setConviteNick('');
+  }
 
-  useEffect(() => {
-    async function carregarDadosGrupo() {
-      try {
-        const docRef = doc(db, 'grupos', grupoId);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          setGrupoNome(docSnap.data().nome || 'Guilda');
-        }
+  function removerConvidado(idx: number) {
+    setConvidados((c) => c.filter((_, i) => i !== idx));
+  }
 
-        const q = query(collection(db, 'grupos', grupoId, 'mensagens'), orderBy('criadoEm', 'asc'));
-        const querySnapshot = await getDocs(q);
-        const lista: Mensagem[] = [];
-        querySnapshot.forEach((d) => {
-          const data = d.data();
-          lista.push({
-            id: d.id,
-            autorNome: data.autorNome || 'Atleta',
-            texto: data.texto,
-            criadoEm: data.criadoEm || Date.now(),
-          });
-        });
-        setMensagens(lista);
-      } catch (error) {
-        console.error('Erro ao carregar chat do grupo:', error);
-      } finally {
-        setCarregando(false);
+  async function criarGrupo() {
+    if (!user || !profile) return;
+    if (!nomeGrupo.trim()) return show('Digite o nome do grupo!', 'error');
+    setBusy(true);
+
+    // 1. Create group
+    const { data: groupData, error: groupErr } = await supabase
+      .from('groups')
+      .insert({ nome: nomeGrupo.trim(), adm: profile.nickname, membros: [profile.nickname] })
+      .select()
+      .single();
+    if (groupErr || !groupData) {
+      setBusy(false);
+      return show('Erro ao criar grupo.', 'error');
+    }
+    const gId = groupData.id;
+
+    // 2. Add group id to user's profile
+    await supabase
+      .from('profiles')
+      .update({ grupos: [...profile.grupos, gId] })
+      .eq('id', user.id);
+
+    // 3. Send invites
+    if (convidados.length > 0) {
+      const { data: convidadosData } = await supabase
+        .from('profiles')
+        .select('id')
+        .in('nickname', convidados);
+      if (convidadosData && convidadosData.length > 0) {
+        const invites = convidadosData.map((c) => ({
+          group_id: gId,
+          group_name: nomeGrupo.trim(),
+          sender_nickname: profile.nickname,
+          invitee_uid: (c as { id: string }).id,
+        }));
+        await supabase.from('group_invites').insert(invites);
       }
     }
-    carregarDadosGrupo();
-  }, [grupoId]);
 
-  const handleEnviarMensagem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser || !novoTexto.trim()) return;
-    setEnviando(true);
-
-    try {
-      const msgObj = {
-        autorUid: firebaseUser.uid,
-        autorNome: firebaseUser.displayName || 'Atleta',
-        texto: novoTexto.trim(),
-        criadoEm: Date.now(),
-      };
-
-      const docRef = await addDoc(collection(db, 'grupos', grupoId, 'mensagens'), msgObj);
-      setMensagens([...mensagens, { id: docRef.id, ...msgObj }]);
-      setNovoTexto('');
-    } catch (error) {
-      console.error('Erro ao enviar mensagem:', error);
-    } finally {
-      setEnviando(false);
-    }
-  };
+    setBusy(false);
+    show('Grupo criado com sucesso!', 'success');
+    setNomeGrupo('');
+    setConvidados([]);
+    await refreshProfile();
+    onNavigate('sec-home');
+  }
 
   return (
-    <div className="space-y-4 pb-10 flex flex-col h-[calc(100vh-120px)]">
-      <div className="flex items-center gap-2 border-b border-gray-800 pb-3">
-        <Users className="w-5 h-5 text-brand" />
-        <h2 className="text-lg font-bold text-white">{grupoNome}</h2>
+    <div className="space-y-4 animate-fade-in">
+      <div>
+        <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
+          <PlusCircle className="w-6 h-6" /> Criar Grupo
+        </h2>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-3 pr-2">
-        {carregando ? (
-          <p className="text-center text-xs text-gray-400">Carregando mensagens...</p>
-        ) : mensagens.length === 0 ? (
-          <div className="text-center py-10 space-y-2">
-            <MessageSquare className="w-8 h-8 text-gray-600 mx-auto" />
-            <p className="text-xs text-gray-400">Nenhuma mensagem ainda. Inicie a conversa!</p>
+      <div className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-4">
+        <div className="space-y-1.5">
+          <label className="text-xs text-gray-400">Nome do Grupo</label>
+          <input
+            type="text"
+            value={nomeGrupo}
+            onChange={(e) => setNomeGrupo(e.target.value)}
+            placeholder="Ex: Monstrões do Treino"
+            className="w-full bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs text-gray-400">Convidar Amigo por Nickname (opcional)</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={conviteNick}
+              onChange={(e) => setConviteNick(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && adicionarConvidado()}
+              placeholder="Ex: carlos_12a"
+              className="flex-1 bg-darkBg border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand transition-colors"
+            />
+            <button
+              onClick={adicionarConvidado}
+              className="bg-gray-800 text-brand px-4 py-2 rounded-lg text-xs font-bold border border-gray-700 hover:bg-gray-700 transition-colors flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add
+            </button>
           </div>
-        ) : (
-          mensagens.map((msg) => (
-            <div key={msg.id} className="bg-cardBg p-3 rounded-xl border border-gray-800 space-y-1">
-              <span className="text-[10px] font-bold text-brand">{msg.autorNome}</span>
-              <p className="text-xs text-white">{msg.texto}</p>
-            </div>
-          ))
-        )}
-      </div>
+        </div>
 
-      <form onSubmit={handleEnviarMensagem} className="flex gap-2 pt-2">
-        <input
-          type="text"
-          placeholder="Digite sua mensagem..."
-          value={novoTexto}
-          onChange={(e) => setNovoTexto(e.target.value)}
-          className="flex-1 bg-cardBg border border-gray-800 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-brand"
-          required
-        />
+        {convidados.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {convidados.map((nick, idx) => (
+              <span
+                key={nick}
+                className="bg-gray-800 text-brand text-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-gray-700"
+              >
+                @{nick}
+                <button onClick={() => removerConvidado(idx)} className="text-red-400 hover:text-red-300">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
         <button
-          type="submit"
-          disabled={enviando}
-          className="bg-brand text-darkBg px-4 py-2 rounded-xl font-bold text-sm hover:opacity-90 transition-opacity flex items-center justify-center"
+          onClick={criarGrupo}
+          disabled={busy}
+          className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
         >
-          <Send className="w-4 h-4" />
+          <Users className="w-4 h-4" />
+          {busy ? 'Criando...' : 'Criar Grupo'}
         </button>
-      </form>
+      </div>
     </div>
   );
 }
