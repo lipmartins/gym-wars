@@ -1,29 +1,54 @@
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react'
 
-const ToastContext = createContext(null)
+type ToastType = 'success' | 'error' | 'info'
 
-export function useToast() {
-  return useContext(ToastContext)
+interface Toast {
+  id: number
+  message: string
+  type: ToastType
 }
 
-export function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([])
+interface ToastContextData {
+  showToast: (message: string, type?: ToastType) => void
+}
 
-  const showToast = useCallback((message, type = 'success') => {
+const ToastContext = createContext<ToastContextData | null>(null)
+
+export function useToast() {
+  const context = useContext(ToastContext)
+  if (!context) {
+    throw new Error('useToast deve ser usado dentro de um ToastProvider')
+  }
+  return context.showToast
+}
+
+interface ToastProviderProps {
+  children: ReactNode
+}
+
+export function ToastProvider({ children }: ToastProviderProps) {
+  const [toasts, setToasts] = useState<Toast[]>([])
+
+  const showToast = useCallback((message: string, type: ToastType = 'success') => {
     const id = Date.now() + Math.random()
     setToasts((prev) => [...prev, { id, message, type }])
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3000)
   }, [])
 
-  const styles = {
+  const styles: Record<ToastType, string> = {
     success: 'bg-brand text-black',
     error: 'bg-red-500 text-white',
     info: 'bg-blue-500 text-white',
   }
-  const icons = { success: 'fa-circle-check', error: 'fa-circle-xmark', info: 'fa-circle-info' }
+  
+  const icons: Record<ToastType, string> = { 
+    success: 'fa-circle-check', 
+    error: 'fa-circle-xmark', 
+    info: 'fa-circle-info' 
+  }
 
   return (
-    <ToastContext.Provider value={showToast}>
+    <ToastContext.Provider value={{ showToast }}>
       {children}
       <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-xs">
         {toasts.map((t) => (
