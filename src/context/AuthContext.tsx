@@ -54,13 +54,19 @@ export function AuthProvider({ children }) {
     return () => unsubscribe()
   }, [])
 
-  // Função de Login com Google usando Pop-up (Muito mais estável na Vercel)
+  // Função de Login com Google com captura detalhada de erro
   const loginGoogle = async () => {
     const provider = new GoogleAuthProvider()
     provider.setCustomParameters({
       prompt: 'select_account'
     })
-    return await signInWithPopup(auth, provider)
+    try {
+      return await signInWithPopup(auth, provider)
+    } catch (error) {
+      console.error("ERRO COMPLETO DO GOOGLE:", error)
+      alert(`Erro: ${error.code} - ${error.message}`)
+      throw error
+    }
   }
 
   // Função de Login com E-mail e Senha
