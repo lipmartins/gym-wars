@@ -15,7 +15,7 @@ import GroupsScreen from './screens/GroupsScreen';
 import InvitesScreen from './screens/InvitesScreen';
 import ChatScreen from './screens/ChatScreen';
 import BottomNav from './components/BottomNav';
-import { supabase } from './lib/supabase';
+import { supabase } from './biblioteca/supabase';
 import { useProfileSubscription } from './hooks/useProfileSubscription';
 import { calcularProgressoRPG } from './lib/constants';
 
