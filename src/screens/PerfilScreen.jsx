@@ -91,7 +91,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com proporção e zoom corrigidos
+  // Botão Confirmar e Salvar o Recorte com mapeamento perfeito baseado no DOM
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -99,29 +99,42 @@ export default function PerfilScreen() {
 
     try {
       const canvas = document.createElement('canvas')
-      const size = 400
-      canvas.width = size
-      canvas.height = size
+      const outputSize = 400
+      canvas.width = outputSize
+      canvas.height = outputSize
       const ctx = canvas.getContext('2d')
       const img = imageRef.current
 
-      ctx.clearRect(0, 0, size, size)
+      const containerSize = 192 // w-48 do Tailwind (192px)
+      const scaleFactor = outputSize / containerSize
+
+      ctx.clearRect(0, 0, outputSize, outputSize)
       ctx.save()
 
-      // Mapeia exatamente a proporção do preview de 192px para o canvas de 400px
-      const scaleFactor = size / 192
-      
-      ctx.translate(size / 2, size / 2)
+      // Centro do canvas
+      ctx.translate(outputSize / 2, outputSize / 2)
       ctx.scale(zoom, zoom)
-      ctx.translate(
-        (offsetX - (img.width - 192) / 2) * scaleFactor, 
-        (offsetY - (img.height - 192) / 2) * scaleFactor
+
+      // Traduz considerando o deslocamento do usuário e o tamanho renderizado atual da imagem
+      const currentDisplayWidth = img.clientWidth || containerSize
+      const currentDisplayHeight = img.clientHeight || containerSize
+
+      const drawX = (offsetX - (currentDisplayWidth - containerSize) / 2) * scaleFactor
+      const drawY = (offsetY - (currentDisplayHeight - containerSize) / 2) * scaleFactor
+
+      ctx.translate(drawX, drawY)
+
+      const sourceWidth = img.naturalWidth
+      const sourceHeight = img.naturalHeight
+
+      ctx.drawImage(
+        img,
+        -sourceWidth / 2,
+        -sourceHeight / 2,
+        sourceWidth,
+        sourceHeight
       )
 
-      const renderW = img.naturalWidth * (192 / img.width) * scaleFactor
-      const renderH = img.naturalHeight * (192 / img.height) * scaleFactor
-
-      ctx.drawImage(img, -renderW / 2, -renderH / 2, renderW, renderH)
       ctx.restore()
 
       canvas.toBlob(async (blob) => {
@@ -133,7 +146,6 @@ export default function PerfilScreen() {
         reader.onloadend = async () => {
           const base64Otimizado = reader.result
 
-          // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
           try {
             const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
             const snapAlt = await getDoc(userRefAlt)
@@ -147,7 +159,6 @@ export default function PerfilScreen() {
             console.warn('Erro ao salvar no Firestore:', fbErr)
           }
 
-          // 2. Atualiza no Supabase se houver integração
           try {
             await supabase
               .from('profiles')
@@ -157,7 +168,6 @@ export default function PerfilScreen() {
             console.warn('Erro no fallback do Supabase:', supErr)
           }
 
-          // 3. Atualiza o perfil no Firebase Auth
           if (firebaseUser) {
             try {
               await updateProfile(firebaseUser, { photoURL: base64Otimizado })
@@ -166,7 +176,6 @@ export default function PerfilScreen() {
             }
           }
 
-          // 4. Atualiza o estado global da aplicação imediatamente
           if (atualizarUsuario) {
             await atualizarUsuario({ photoURL: base64Otimizado, foto: base64Otimizado })
           }
@@ -373,12 +382,17 @@ export default function PerfilScreen() {
                 alt="Recorte"
                 onLoad={(e) => {
                   const target = e.currentTarget
-                  const minDim = Math.min(target.naturalWidth, target.naturalHeight)
-                  const displayScale = 192 / minDim
-                  target.width = target.naturalWidth * displayScale
-                  target.height = target.naturalHeight * displayScale
+                  // Ajusta a proporção inicial da imagem para preencher de forma ideal o container de 192px
+                  const ratio = target.naturalWidth / target.naturalHeight
+                  if (ratio > 1) {
+                    target.style.height = '192px'
+                    target.style.width = 'auto'
+                  } else {
+                    target.style.width = '192px'
+                    target.style.height = 'auto'
+                  }
                 }}
-                className="absolute max-none pointer-events-none"
+                className="absolute max-none pointer-events-none object-cover"
                 style={{
                   transform: `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`,
                   transformOrigin: 'center center'
