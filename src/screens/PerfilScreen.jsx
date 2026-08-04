@@ -4,7 +4,6 @@ import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import { calcularProgressoRPG, gerarIdConquistas } from '../utils/rpg'
 import { CONQUISTAS } from '../constants'
-import { uploadFotoUsuario } from '../utils/photoStorage'
 import { db } from '../firebase'
 import { collection, query, where, getDocs, doc, updateDoc, getDoc, setDoc } from 'firebase/firestore'
 import { updateProfile } from 'firebase/auth'
@@ -92,7 +91,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com zoom corrigido e proporção exata
+  // Botão Confirmar e Salvar o Recorte com proporção e zoom corrigidos
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -108,23 +107,21 @@ export default function PerfilScreen() {
 
       ctx.clearRect(0, 0, size, size)
       ctx.save()
+
+      // Mapeia exatamente a proporção do preview de 192px para o canvas de 400px
+      const scaleFactor = size / 192
       
       ctx.translate(size / 2, size / 2)
       ctx.scale(zoom, zoom)
-      ctx.translate(-size / 2 + offsetX, -size / 2 + offsetY)
-      
-      const fatorEscala = size / 192
-      const imgWidth = img.naturalWidth * fatorEscala
-      const imgHeight = img.naturalHeight * fatorEscala
-      
-      ctx.drawImage(
-        img,
-        -offsetX * fatorEscala - (imgWidth - size) / 2,
-        -offsetY * fatorEscala - (imgHeight - size) / 2,
-        imgWidth,
-        imgHeight
+      ctx.translate(
+        (offsetX - (img.width - 192) / 2) * scaleFactor, 
+        (offsetY - (img.height - 192) / 2) * scaleFactor
       )
-      
+
+      const renderW = img.naturalWidth * (192 / img.width) * scaleFactor
+      const renderH = img.naturalHeight * (192 / img.height) * scaleFactor
+
+      ctx.drawImage(img, -renderW / 2, -renderH / 2, renderW, renderH)
       ctx.restore()
 
       canvas.toBlob(async (blob) => {
@@ -136,7 +133,7 @@ export default function PerfilScreen() {
         reader.onloadend = async () => {
           const base64Otimizado = reader.result
 
-          // 1. Atualiza diretamente na coleção 'usuarios' do Firestore
+          // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
           try {
             const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
             const snapAlt = await getDoc(userRefAlt)
@@ -374,6 +371,13 @@ export default function PerfilScreen() {
                 ref={imageRef}
                 src={imagemTempSrc}
                 alt="Recorte"
+                onLoad={(e) => {
+                  const target = e.currentTarget
+                  const minDim = Math.min(target.naturalWidth, target.naturalHeight)
+                  const displayScale = 192 / minDim
+                  target.width = target.naturalWidth * displayScale
+                  target.height = target.naturalHeight * displayScale
+                }}
                 className="absolute max-none pointer-events-none"
                 style={{
                   transform: `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`,
