@@ -92,7 +92,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte otimizado para Base64 leve e coleção 'usuarios'
+  // Botão Confirmar e Salvar o Recorte com zoom corrigido e proporção exata
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -108,22 +108,35 @@ export default function PerfilScreen() {
 
       ctx.clearRect(0, 0, size, size)
       ctx.save()
-      ctx.translate(size / 2 + offsetX, size / 2 + offsetY)
+      
+      ctx.translate(size / 2, size / 2)
       ctx.scale(zoom, zoom)
-      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
+      ctx.translate(-size / 2 + offsetX, -size / 2 + offsetY)
+      
+      const fatorEscala = size / 192
+      const imgWidth = img.naturalWidth * fatorEscala
+      const imgHeight = img.naturalHeight * fatorEscala
+      
+      ctx.drawImage(
+        img,
+        -offsetX * fatorEscala - (imgWidth - size) / 2,
+        -offsetY * fatorEscala - (imgHeight - size) / 2,
+        imgWidth,
+        imgHeight
+      )
+      
       ctx.restore()
 
       canvas.toBlob(async (blob) => {
         if (!blob) throw new Error('Falha ao gerar imagem.')
 
-        // Converte diretamente para Base64 otimizado e leve (qualidade 0.7)
         const reader = new FileReader()
         reader.readAsDataURL(blob)
         
         reader.onloadend = async () => {
           const base64Otimizado = reader.result
 
-          // 1. Atualiza diretamente na coleção correta 'usuarios' do Firestore
+          // 1. Atualiza diretamente na coleção 'usuarios' do Firestore
           try {
             const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
             const snapAlt = await getDoc(userRefAlt)
@@ -164,7 +177,6 @@ export default function PerfilScreen() {
           toast('Foto de perfil atualizada com sucesso!')
           setUploading(false)
 
-          // Recarrega para aplicar a nova imagem
           setTimeout(() => {
             window.location.reload()
           }, 800)
