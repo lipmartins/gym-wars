@@ -25,19 +25,27 @@ export default function MetasScreen() {
   const mesAtualStr = hojeStr.substring(0, 7)
   const verificadoRef = useRef(false)
 
-  // Reset Diário de Metas (sem interferir na aba ou dados da evolução corporal)
+  // Correção definitiva do reset diário: Só limpa se a última atividade salva for ANTERIOR a hoje.
   useEffect(() => {
     if (!usuarioDados || verificadoRef.current) return
 
     let updates = {}
     let precisaAtualizar = false
 
-    if (usuarioDados.dataUltimaAtividade !== hojeStr) {
+    const ultimaAtividade = usuarioDados.dataUltimaAtividade
+
+    // Se existe uma data registrada e ela é DIFERENTE de hoje (ou seja, virou o dia)
+    if (ultimaAtividade && ultimaAtividade !== hojeStr) {
       updates.metasConcluidasHoje = []
+      updates.dataUltimaAtividade = hojeStr
+      precisaAtualizar = true
+    } else if (!ultimaAtividade) {
+      // Se por acaso estiver vazio, inicializa com hoje sem limpar se já houver algo
       updates.dataUltimaAtividade = hojeStr
       precisaAtualizar = true
     }
 
+    // Reset Mensal do Ranking da Temporada (No 1º dia do mês)
     if (usuarioDados.mesTemporada !== mesAtualStr) {
       updates.xpTemporada = 0
       updates.mesTemporada = mesAtualStr
@@ -51,7 +59,13 @@ export default function MetasScreen() {
   }, [hojeStr, mesAtualStr, usuarioDados])
 
   if (!usuarioDados) return null
-  const concluidas = usuarioDados.metasConcluidasHoje || []
+
+  // Garante que se a última atividade NÃO for de hoje, as metas visuais apareçam limpas, 
+  // mas se for o mesmo dia, preserva rigorosamente o que já foi concluído.
+  const concluidas = (usuarioDados.dataUltimaAtividade === hojeStr) 
+    ? (usuarioDados.metasConcluidasHoje || []) 
+    : []
+
   const registrosCorporais = usuarioDados.evolucao_corporal || []
 
   const cumprirMeta = async (meta) => {
