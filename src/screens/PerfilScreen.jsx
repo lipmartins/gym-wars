@@ -99,13 +99,13 @@ export default function PerfilScreen() {
 
     try {
       const canvas = document.createElement('canvas')
-      const outputSize = 100 // Alterado para 100x100 pixels
+      const outputSize = 100
       canvas.width = outputSize
       canvas.height = outputSize
       const ctx = canvas.getContext('2d')
       const img = imageRef.current
 
-      const containerSize = 192 // w-48 do Tailwind (192px)
+      const containerSize = 192
       
       const natW = img.naturalWidth
       const natH = img.naturalHeight
@@ -185,10 +185,7 @@ export default function PerfilScreen() {
 
           toast('Foto de perfil atualizada com sucesso!')
           setUploading(false)
-
-          setTimeout(() => {
-            window.location.reload()
-          }, 400)
+          // Removido o window.location.reload() bruto que causava perda de estado
         }
 
       }, 'image/jpeg', 0.8)
@@ -241,10 +238,7 @@ export default function PerfilScreen() {
 
       toast('Apelido alterado com sucesso!', 'success')
       setModalAberto(false)
-      
-      setTimeout(() => {
-        window.location.reload()
-      }, 800)
+      // Removido o window.location.reload() bruto para manter a estabilidade do app
     } catch (err) {
       console.error(err)
       toast('Erro ao atualizar apelido.', 'error')
