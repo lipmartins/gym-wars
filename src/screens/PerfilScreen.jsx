@@ -91,7 +91,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com persistência e refresh forçado garantidos
+  // Recorte configurado para 100x100 mantendo a proporção correta
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -99,38 +99,43 @@ export default function PerfilScreen() {
 
     try {
       const canvas = document.createElement('canvas')
-      const outputSize = 400
+      const outputSize = 100 // Alterado para 100x100 pixels
       canvas.width = outputSize
       canvas.height = outputSize
       const ctx = canvas.getContext('2d')
       const img = imageRef.current
 
-      const containerSize = 192 
-      const scaleFactor = outputSize / containerSize
+      const containerSize = 192 // w-48 do Tailwind (192px)
+      
+      const natW = img.naturalWidth
+      const natH = img.naturalHeight
+      
+      let renderedWidth, renderedHeight
+      const natRatio = natW / natH
+      if (natRatio > 1) {
+        renderedHeight = containerSize
+        renderedWidth = containerSize * natRatio
+      } else {
+        renderedWidth = containerSize
+        renderedHeight = containerSize / natRatio
+      }
 
       ctx.clearRect(0, 0, outputSize, outputSize)
       ctx.save()
 
+      const factor = outputSize / containerSize
+
       ctx.translate(outputSize / 2, outputSize / 2)
       ctx.scale(zoom, zoom)
 
-      const currentDisplayWidth = img.clientWidth || containerSize
-      const currentDisplayHeight = img.clientHeight || containerSize
-
-      const drawX = (offsetX - (currentDisplayWidth - containerSize) / 2) * scaleFactor
-      const drawY = (offsetY - (currentDisplayHeight - containerSize) / 2) * scaleFactor
-
-      ctx.translate(drawX, drawY)
-
-      const sourceWidth = img.naturalWidth
-      const sourceHeight = img.naturalHeight
+      ctx.translate(offsetX * factor, offsetY * factor)
 
       ctx.drawImage(
         img,
-        -sourceWidth / 2,
-        -sourceHeight / 2,
-        sourceWidth,
-        sourceHeight
+        -renderedWidth * factor / 2,
+        -renderedHeight * factor / 2,
+        renderedWidth * factor,
+        renderedHeight * factor
       )
 
       ctx.restore()
@@ -144,7 +149,6 @@ export default function PerfilScreen() {
         reader.onloadend = async () => {
           const base64Otimizado = reader.result
 
-          // 1. Salva no Firestore
           try {
             const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
             const snapAlt = await getDoc(userRefAlt)
@@ -158,7 +162,6 @@ export default function PerfilScreen() {
             console.warn('Erro ao salvar no Firestore:', fbErr)
           }
 
-          // 2. Salva no Supabase
           try {
             await supabase
               .from('profiles')
@@ -168,7 +171,6 @@ export default function PerfilScreen() {
             console.warn('Erro no fallback do Supabase:', supErr)
           }
 
-          // 3. Atualiza no Auth
           if (firebaseUser) {
             try {
               await updateProfile(firebaseUser, { photoURL: base64Otimizado })
@@ -177,7 +179,6 @@ export default function PerfilScreen() {
             }
           }
 
-          // 4. Atualiza o contexto global e força a recarga imediata para limpar o cache da imagem antiga
           if (atualizarUsuario) {
             await atualizarUsuario({ photoURL: base64Otimizado, foto: base64Otimizado })
           }
@@ -190,7 +191,7 @@ export default function PerfilScreen() {
           }, 400)
         }
 
-      }, 'image/jpeg', 0.7)
+      }, 'image/jpeg', 0.8)
 
     } catch (err) {
       console.error(err)
