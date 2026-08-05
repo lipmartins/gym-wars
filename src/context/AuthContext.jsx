@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile 
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore'
 
 const AuthContext = createContext({})
 
@@ -108,7 +108,11 @@ export function AuthProvider({ children }) {
             let streak = dados.streak || 0
             let bestStreak = dados.bestStreak || 0
             let ultimaAtividade = dados.dataUltimaAtividade
+            let metasConcluidasHoje = dados.metasConcluidasHoje || []
 
+            const atualizacoes = {}
+
+            // Se mudou o dia, reseta as metas diárias e atualiza o streak com segurança
             if (ultimaAtividade !== hojeStr) {
               if (ultimaAtividade === ontemStr) {
                 streak += 1
@@ -120,17 +124,19 @@ export function AuthProvider({ children }) {
                 bestStreak = streak
               }
 
-              const atualizacoes = {
-                streak,
-                bestStreak,
-                dataUltimaAtividade: hojeStr
-              }
-              
+              atualizacoes.streak = streak
+              atualizacoes.bestStreak = bestStreak
+              atualizacoes.dataUltimaAtividade = hojeStr
+              atualizacoes.metasConcluidasHoje = [] // Reseta apenas se for um novo dia real
+              metasConcluidasHoje = []
+            }
+
+            if (Object.keys(atualizacoes).length > 0) {
               await setDoc(userRef, atualizacoes, { merge: true })
               dados = { ...dados, ...atualizacoes }
             }
 
-            setUsuarioDados({ id: userSnap.id, ...dados })
+            setUsuarioDados({ id: userSnap.id, colecao: colecaoAtiva, ...dados })
           } else {
             // Se não existe em nenhuma das duas, cria na padrão 'usuarios'
             const dadosIniciais = {
@@ -142,12 +148,13 @@ export function AuthProvider({ children }) {
               streak: 1,
               bestStreak: 1,
               dataUltimaAtividade: hojeStr,
+              metasConcluidasHoje: [],
               checkinsTotal: 0,
               treinosTotal: 0,
               nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
             }
             await setDoc(userRef, dadosIniciais)
-            setUsuarioDados({ id: user.uid, ...dadosIniciais })
+            setUsuarioDados({ id: user.uid, colecao: 'usuarios', ...dadosIniciais })
           }
         } catch (error) {
           console.error('Erro ao buscar dados do usuário:', error)
@@ -190,21 +197,33 @@ export function AuthProvider({ children }) {
       streak: 1,
       bestStreak: 1,
       dataUltimaAtividade: hojeStr,
+      metasConcluidasHoje: [],
       checkinsTotal: 0,
       treinosTotal: 0,
       nickname: email.split('@')[0].toLowerCase()
     }
 
     await setDoc(userRef, dadosIniciais)
-    setUsuarioDados({ id: user.uid, ...dadosIniciais })
+    setUsuarioDados({ id: user.uid, colecao: 'usuarios', ...dadosIniciais })
     return userCredential
   }
 
+  // AGORA ATUALIZA O ESTADO E PERSISTE DIRETAMENTE NO FIRESTORE AUTOMATICAMENTE!
   const atualizarUsuario = async (novosDados) => {
+    if (!firebaseUser) return
+
     setUsuarioDados((prev) => {
       if (!prev) return novosDados
       return { ...prev, ...novosDados }
     })
+
+    try {
+      const colecao = usuarioDados?.colecao || 'usuarios'
+      const userRef = doc(db, colecao, firebaseUser.uid)
+      await updateDoc(userRef, novosDados)
+    } catch (err) {
+      console.error('Erro ao salvar atualização no Firestore:', err)
+    }
   }
 
   return (
