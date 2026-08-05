@@ -25,25 +25,19 @@ export default function MetasScreen() {
   const mesAtualStr = hojeStr.substring(0, 7)
   const verificadoRef = useRef(false)
 
-  // Correção: Adicionado usuarioDados nas dependências e validação correta de virada de dia
+  // Reset Diário de Metas (sem interferir na aba ou dados da evolução corporal)
   useEffect(() => {
     if (!usuarioDados || verificadoRef.current) return
 
     let updates = {}
     let precisaAtualizar = false
 
-    // 1. Reset Diário de Metas apenas se a última atividade foi em um dia anterior ao atual
-    if (usuarioDados.dataUltimaAtividade && usuarioDados.dataUltimaAtividade !== hojeStr) {
-      updates.metasConcluidasHoje = []
-      updates.dataUltimaAtividade = hojeStr
-      precisaAtualizar = true
-    } else if (!usuarioDados.dataUltimaAtividade) {
+    if (usuarioDados.dataUltimaAtividade !== hojeStr) {
       updates.metasConcluidasHoje = []
       updates.dataUltimaAtividade = hojeStr
       precisaAtualizar = true
     }
 
-    // 2. Reset Mensal do Ranking da Temporada (No 1º dia do mês)
     if (usuarioDados.mesTemporada !== mesAtualStr) {
       updates.xpTemporada = 0
       updates.mesTemporada = mesAtualStr
@@ -65,7 +59,6 @@ export default function MetasScreen() {
 
     const novasConcluidas = [...concluidas, meta.id]
     
-    // Soma o XP tanto no total geral quanto no XP da Temporada atual
     const novoXpTotal = (usuarioDados.xp || 0) + meta.xp
     const novoXpTemporada = (usuarioDados.xpTemporada || 0) + meta.xp
 
@@ -74,6 +67,7 @@ export default function MetasScreen() {
       xp: novoXpTotal,
       xpTemporada: novoXpTemporada,
       mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
+      dataUltimaAtividade: hojeStr,
     }
 
     if (meta.atributos.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
@@ -81,8 +75,9 @@ export default function MetasScreen() {
     if (meta.atributos.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
 
     const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
+    updates.historicoDias = historicoDias
 
-    await atualizarUsuario({ ...updates, historicoDias, dataUltimaAtividade: hojeStr })
+    await atualizarUsuario(updates)
     toast(`Meta concluída! +${meta.xp} XP`)
   }
 
@@ -127,7 +122,6 @@ export default function MetasScreen() {
 
     const atualizado = [novoRegistro, ...registrosCorporais]
 
-    // Salva no Supabase mantendo o array acumulado de fotos privadas do usuário
     const { error } = await supabase
       .from('profiles')
       .update({ evolucao_corporal: atualizado })
