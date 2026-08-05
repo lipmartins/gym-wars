@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile 
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, increment } from 'firebase/firestore'
 
 const AuthContext = createContext({})
 
@@ -127,7 +127,7 @@ export function AuthProvider({ children }) {
               atualizacoes.streak = streak
               atualizacoes.bestStreak = bestStreak
               atualizacoes.dataUltimaAtividade = hojeStr
-              atualizacoes.metasConcluidasHoje = [] // Reseta apenas se for um novo dia real
+              atualizacoes.metasConcluidasHoje = [] 
               metasConcluidasHoje = []
             }
 
@@ -136,9 +136,9 @@ export function AuthProvider({ children }) {
               dados = { ...dados, ...atualizacoes }
             }
 
+            // Garante que o XP carregado venha diretamente do Firestore, evitando reset visual
             setUsuarioDados({ id: userSnap.id, colecao: colecaoAtiva, ...dados })
           } else {
-            // Se não existe em nenhuma das duas, cria na padrão 'usuarios'
             const dadosIniciais = {
               nome: user.displayName || 'Atleta',
               email: user.email,
@@ -148,6 +148,7 @@ export function AuthProvider({ children }) {
               streak: 1,
               bestStreak: 1,
               dataUltimaAtividade: hojeStr,
+              dataUltimoCheckin: '',
               metasConcluidasHoje: [],
               checkinsTotal: 0,
               treinosTotal: 0,
@@ -197,6 +198,7 @@ export function AuthProvider({ children }) {
       streak: 1,
       bestStreak: 1,
       dataUltimaAtividade: hojeStr,
+      dataUltimoCheckin: '',
       metasConcluidasHoje: [],
       checkinsTotal: 0,
       treinosTotal: 0,
@@ -208,7 +210,6 @@ export function AuthProvider({ children }) {
     return userCredential
   }
 
-  // AGORA ATUALIZA O ESTADO E PERSISTE DIRETAMENTE NO FIRESTORE AUTOMATICAMENTE!
   const atualizarUsuario = async (novosDados) => {
     if (!firebaseUser) return
 
@@ -226,8 +227,78 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // NOVA FUNÇÃO: Adiciona XP acumulativo com segurança usando o 'increment' do Firestore
+  const adicionarXp = async (quantidade) => {
+    if (!firebaseUser) return
+    try {
+      const colecao = usuarioDados?.colecao || 'usuarios'
+      const userRef = doc(db, colecao, firebaseUser.uid)
+      
+      await updateDoc(userRef, {
+        xp: increment(quantidade)
+      })
+
+      setUsuarioDados((prev) => ({
+        ...prev,
+        xp: (prev?.xp || 0) + quantidade
+      }))
+    } catch (err) {
+      console.error('Erro ao adicionar XP:', err)
+    }
+  }
+
+  // NOVA FUNÇÃO: Registra o check-in do dia e impede duplicatas
+  const realizarCheckinDiario = async (urlFoto) => {
+    if (!firebaseUser) return { sucesso: false, erro: 'Usuário não autenticado' }
+
+    const agora = new Date()
+    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
+
+    if (usuarioDados?.dataUltimoCheckin === hojeStr) {
+      return { sucesso: false, erro: 'Você já realizou o check-in com foto hoje!' }
+    }
+
+    try {
+      const colecao = usuarioDados?.colecao || 'usuarios'
+      const userRef = doc(db, colecao, firebaseUser.uid)
+
+      const atualizacoes = {
+        dataUltimoCheckin: hojeStr,
+        fotoCheckinHoje: urlFoto,
+        checkinsTotal: increment(1)
+      }
+
+      await updateDoc(userRef, atualizacoes)
+
+      // Adiciona bônus de XP por fazer check-in (ex: 50 XP) e acumula treinosTotal se aplicável
+      await adicionarXp(50)
+
+      setUsuarioDados((prev) => ({
+        ...prev,
+        dataUltimoCheckin: hojeStr,
+        fotoCheckinHoje: urlFoto,
+        checkinsTotal: (prev?.checkinsTotal || 0) + 1
+      }))
+
+      return { sucesso: true }
+    } catch (err) {
+      console.error('Erro ao salvar check-in:', err)
+      return { sucesso: false, erro: 'Erro ao salvar no banco de dados.' }
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ firebaseUser, usuarioDados, loading, atualizarUsuario, loginGoogle, loginEmail, cadastrarEmail }}>
+    <AuthContext.Provider value={{ 
+      firebaseUser, 
+      usuarioDados, 
+      loading, 
+      atualizarUsuario, 
+      adicionarXp, 
+      realizarCheckinDiario, 
+      loginGoogle, 
+      loginEmail, 
+      cadastrarEmail 
+    }}>
       {!loading && children}
     </AuthContext.Provider>
   )
