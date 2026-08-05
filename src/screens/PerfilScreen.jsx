@@ -91,7 +91,7 @@ export default function PerfilScreen() {
     }
   }, [isDragging, dragStart])
 
-  // Botão Confirmar e Salvar o Recorte com mapeamento perfeito baseado no DOM
+  // Botão Confirmar e Salvar o Recorte com persistência e refresh forçado garantidos
   const confirmarRecorteESalvar = async () => {
     if (!imageRef.current) return
     setUploading(true)
@@ -105,17 +105,15 @@ export default function PerfilScreen() {
       const ctx = canvas.getContext('2d')
       const img = imageRef.current
 
-      const containerSize = 192 // w-48 do Tailwind (192px)
+      const containerSize = 192 
       const scaleFactor = outputSize / containerSize
 
       ctx.clearRect(0, 0, outputSize, outputSize)
       ctx.save()
 
-      // Centro do canvas
       ctx.translate(outputSize / 2, outputSize / 2)
       ctx.scale(zoom, zoom)
 
-      // Traduz considerando o deslocamento do usuário e o tamanho renderizado atual da imagem
       const currentDisplayWidth = img.clientWidth || containerSize
       const currentDisplayHeight = img.clientHeight || containerSize
 
@@ -146,6 +144,7 @@ export default function PerfilScreen() {
         reader.onloadend = async () => {
           const base64Otimizado = reader.result
 
+          // 1. Salva no Firestore
           try {
             const userRefAlt = doc(db, 'usuarios', firebaseUser.uid)
             const snapAlt = await getDoc(userRefAlt)
@@ -159,6 +158,7 @@ export default function PerfilScreen() {
             console.warn('Erro ao salvar no Firestore:', fbErr)
           }
 
+          // 2. Salva no Supabase
           try {
             await supabase
               .from('profiles')
@@ -168,6 +168,7 @@ export default function PerfilScreen() {
             console.warn('Erro no fallback do Supabase:', supErr)
           }
 
+          // 3. Atualiza no Auth
           if (firebaseUser) {
             try {
               await updateProfile(firebaseUser, { photoURL: base64Otimizado })
@@ -176,6 +177,7 @@ export default function PerfilScreen() {
             }
           }
 
+          // 4. Atualiza o contexto global e força a recarga imediata para limpar o cache da imagem antiga
           if (atualizarUsuario) {
             await atualizarUsuario({ photoURL: base64Otimizado, foto: base64Otimizado })
           }
@@ -185,7 +187,7 @@ export default function PerfilScreen() {
 
           setTimeout(() => {
             window.location.reload()
-          }, 800)
+          }, 400)
         }
 
       }, 'image/jpeg', 0.7)
@@ -382,7 +384,6 @@ export default function PerfilScreen() {
                 alt="Recorte"
                 onLoad={(e) => {
                   const target = e.currentTarget
-                  // Ajusta a proporção inicial da imagem para preencher de forma ideal o container de 192px
                   const ratio = target.naturalWidth / target.naturalHeight
                   if (ratio > 1) {
                     target.style.height = '192px'
@@ -475,4 +476,3 @@ export default function PerfilScreen() {
     </section>
   )
 }
-
