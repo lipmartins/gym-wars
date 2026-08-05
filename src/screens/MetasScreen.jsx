@@ -23,55 +23,48 @@ export default function MetasScreen() {
 
   const hojeStr = dataLocalKey()
   const mesAtualStr = hojeStr.substring(0, 7)
-  const verificadoRef = useRef(false)
 
-  // Correção definitiva do reset diário: Só limpa se a última atividade salva for ANTERIOR a hoje.
+  // Gerenciamento seguro das metas concluídas hoje (usando localStorage como cache de segurança do dia)
+  const [concluidasLocal, setConcluidasLocal] = useState(() => {
+    try {
+      const salvo = localStorage.getItem(`metas_concluidas_${hojeStr}`)
+      return salvo ? JSON.parse(salvo) : []
+    } catch {
+      return []
+    }
+  })
+
+  // Sincroniza com os dados do usuário na primeira carga ou se o banco trouxer dados válidos de hoje
   useEffect(() => {
-    if (!usuarioDados || verificadoRef.current) return
+    if (!usuarioDados) return
 
-    let updates = {}
-    let precisaAtualizar = false
-
-    const ultimaAtividade = usuarioDados.dataUltimaAtividade
-
-    // Se existe uma data registrada e ela é DIFERENTE de hoje (ou seja, virou o dia)
-    if (ultimaAtividade && ultimaAtividade !== hojeStr) {
-      updates.metasConcluidasHoje = []
-      updates.dataUltimaAtividade = hojeStr
-      precisaAtualizar = true
-    } else if (!ultimaAtividade) {
-      // Se por acaso estiver vazio, inicializa com hoje sem limpar se já houver algo
-      updates.dataUltimaAtividade = hojeStr
-      precisaAtualizar = true
+    const dadosBanco = usuarioDados.dataUltimaAtividade === hojeStr ? (usuarioDados.metasConcluidasHoje || []) : []
+    
+    // Se o banco tem dados de hoje e o local está vazio ou menor, prioriza o banco
+    if (dadosBanco.length > 0) {
+      setConcluidasLocal(dadosBanco)
+      localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(dadosBanco))
+    } else if (concluidasLocal.length > 0 && usuarioDados.dataUltimaAtividade === hojeStr) {
+      // Se o local tem dados e o banco perdeu, atualiza o banco silenciosamente
+      atualizarUsuario({ metasConcluidasHoje: concluidasLocal, dataUltimaAtividade: hojeStr })
     }
 
-    // Reset Mensal do Ranking da Temporada (No 1º dia do mês)
+    // Reset mensal da temporada
     if (usuarioDados.mesTemporada !== mesAtualStr) {
-      updates.xpTemporada = 0
-      updates.mesTemporada = mesAtualStr
-      precisaAtualizar = true
+      atualizarUsuario({ xpTemporada: 0, mesTemporada: mesAtualStr })
     }
-
-    if (precisaAtualizar) {
-      atualizarUsuario(updates)
-      verificadoRef.current = true
-    }
-  }, [hojeStr, mesAtualStr, usuarioDados])
+  }, [usuarioDados, hojeStr, mesAtualStr])
 
   if (!usuarioDados) return null
-
-  // Garante que se a última atividade NÃO for de hoje, as metas visuais apareçam limpas, 
-  // mas se for o mesmo dia, preserva rigorosamente o que já foi concluído.
-  const concluidas = (usuarioDados.dataUltimaAtividade === hojeStr) 
-    ? (usuarioDados.metasConcluidasHoje || []) 
-    : []
 
   const registrosCorporais = usuarioDados.evolucao_corporal || []
 
   const cumprirMeta = async (meta) => {
-    if (concluidas.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
+    if (concluidasLocal.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
 
-    const novasConcluidas = [...concluidas, meta.id]
+    const novasConcluidas = [...concluidasLocal, meta.id]
+    setConcluidasLocal(novasConcluidas)
+    localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(novasConcluidas))
     
     const novoXpTotal = (usuarioDados.xp || 0) + meta.xp
     const novoXpTemporada = (usuarioDados.xpTemporada || 0) + meta.xp
@@ -95,7 +88,7 @@ export default function MetasScreen() {
     toast(`Meta concluída! +${meta.xp} XP`)
   }
 
-  // Funções da Evolução Corporal
+  // Funções da Evolução Corporal (Intactas e isoladas)
   function abrirSeletor(tipo) {
     setTipoAtual(tipo)
     fileRef.current?.click()
@@ -212,7 +205,7 @@ export default function MetasScreen() {
 
           <div className="space-y-3">
             {METAS_DIARIAS.map((meta) => {
-              const feito = concluidas.includes(meta.id)
+              const feito = concluidasLocal.includes(meta.id)
               return (
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
                   <div>
