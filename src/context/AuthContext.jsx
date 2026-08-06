@@ -17,6 +17,15 @@ export function AuthProvider({ children }) {
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  // Função centralizada para pegar a data atual limpa (YYYY-MM-DD)
+  const getHojeStr = () => {
+    const agora = new Date()
+    const ano = agora.getFullYear()
+    const mes = String(agora.getMonth() + 1).padStart(2, '0')
+    const dia = String(agora.getDate()).padStart(2, '0')
+    return `${ano}-${mes}-${dia}`
+  }
+
   // 1. Captura o link de convite da URL assim que o app abre
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -29,7 +38,7 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  // 2. Processa o convite automaticamente após o usuário estar logado e com os dados carregados
+  // 2. Processa o convite automaticamente
   useEffect(() => {
     async function processarConvitePendente() {
       if (!usuarioDados || !usuarioDados.nickname || !firebaseUser) return
@@ -49,11 +58,6 @@ export function AuthProvider({ children }) {
         if (querySnap.empty) {
           q = query(collection(db, 'users'), where('nickname', '==', nicknameConvidante))
           querySnap = await getDocs(q)
-        }
-
-        if (querySnap.empty) {
-          localStorage.removeItem('pendente_convite_amigo')
-          return
         }
 
         localStorage.removeItem('pendente_convite_amigo')
@@ -82,14 +86,7 @@ export function AuthProvider({ children }) {
             }
           }
 
-          const getHojeStr = () => {
-            const agora = new Date()
-            const ano = agora.getFullYear()
-            const mes = String(agora.getMonth() + 1).padStart(2, '0')
-            const dia = String(agora.getDate()).padStart(2, '0')
-            return `${ano}-${mes}-${dia}`
-          }
-
+          const hojeStr = getHojeStr()
           const getOntemStr = () => {
             const agora = new Date()
             agora.setDate(agora.getDate() - 1)
@@ -98,8 +95,6 @@ export function AuthProvider({ children }) {
             const dia = String(agora.getDate()).padStart(2, '0')
             return `${ano}-${mes}-${dia}`
           }
-
-          const hojeStr = getHojeStr()
           const ontemStr = getOntemStr()
 
           if (userSnap.exists()) {
@@ -107,10 +102,11 @@ export function AuthProvider({ children }) {
             let streak = dados.streak || 0
             let bestStreak = dados.bestStreak || 0
             let ultimaAtividade = dados.dataUltimaAtividade
+            
+            const atualizacoes = {}
             let metasConcluidasHoje = dados.metasConcluidasHoje || []
 
-            const atualizacoes = {}
-
+            // VERIFICAÇÃO RIGOROSA DA VIRADA DO DIA
             if (ultimaAtividade !== hojeStr) {
               if (ultimaAtividade === ontemStr) {
                 streak += 1
@@ -125,7 +121,7 @@ export function AuthProvider({ children }) {
               atualizacoes.streak = streak
               atualizacoes.bestStreak = bestStreak
               atualizacoes.dataUltimaAtividade = hojeStr
-              atualizacoes.metasConcluidasHoje = [] 
+              atualizacoes.metasConcluidasHoje = [] // Zera obrigatoriamente as metas do dia anterior
               metasConcluidasHoje = []
             }
 
@@ -181,9 +177,7 @@ export function AuthProvider({ children }) {
 
     await updateProfile(user, { displayName: nome })
 
-    const agora = new Date()
-    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
-
+    const hojeStr = getHojeStr()
     const userRef = doc(db, 'usuarios', user.uid)
     const dadosIniciais = {
       nome: nome,
@@ -243,14 +237,15 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // BLINDAGEM ABSOLUTA CONTRA MÚLTIPLOS CHECK-INS NO MESMO DIA
   const realizarCheckinDiario = async (urlFoto) => {
     if (!firebaseUser) return { sucesso: false, erro: 'Usuário não autenticado' }
 
-    const agora = new Date()
-    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
+    const hojeStr = getHojeStr()
 
+    // Validação rígida local antes de qualquer coisa
     if (usuarioDados?.dataUltimoCheckin === hojeStr) {
-      return { sucesso: false, erro: 'Você já realizou o check-in com foto hoje!' }
+      return { sucesso: false, erro: 'Você já realizou o check-in com foto hoje! Apenas 1 por dia.' }
     }
 
     try {
@@ -298,5 +293,4 @@ export function AuthProvider({ children }) {
   )
 }
 
-// EXPORTAÇÃO ESSENCIAL QUE ESTAVA FALTANDO PARA O HEADER E OUTROS COMPONENTES:
 export const useAuth = () => useContext(AuthContext)
