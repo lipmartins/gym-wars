@@ -29,10 +29,18 @@ export default function HomeScreen({ onNavigate }) {
   const handleCheckin = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+
+    // Trava de segurança: impede o upload caso já tenha feito check-in hoje
+    const hojeStr = dataLocalKey()
+    if (usuarioDados?.dataUltimaAtividade === hojeStr) {
+      toast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
+
     setUploading(true)
     try {
       const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
-      const hojeStr = dataLocalKey()
       const mesAtualStr = hojeStr.substring(0, 7)
       const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'treinou' }
       
@@ -62,6 +70,7 @@ export default function HomeScreen({ onNavigate }) {
   }
 
   const metasConcluidas = usuarioDados?.metasConcluidasHoje || []
+  const jaFezCheckinHoje = usuarioDados?.dataUltimaAtividade === dataLocalKey()
 
   return (
     <section className="space-y-5">
@@ -126,17 +135,27 @@ export default function HomeScreen({ onNavigate }) {
           <span className="text-xs text-gray-400">{nomeDiaHoje()}</span>
         </div>
         <input type="file" ref={fileInputRef} accept="image/*" capture="environment" className="hidden" onChange={handleCheckin} />
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50"
-        >
-          {uploading ? (
-            <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
-          ) : (
-            <><i className="fa-solid fa-camera"></i> Foto na Academia (+50 XP | +10 Força | +5 Res | +3 Disc)</>
-          )}
-        </button>
+        
+        {jaFezCheckinHoje ? (
+          <button
+            disabled
+            className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+          >
+            <i className="fa-solid fa-circle-check text-brand"></i> Check-in de Hoje Concluído!
+          </button>
+        ) : (
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50"
+          >
+            {uploading ? (
+              <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
+            ) : (
+              <><i className="fa-solid fa-camera"></i> Foto na Academia (+50 XP | +10 Força | +5 Res | +3 Disc)</>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Resumo treino + metas */}
@@ -194,7 +213,6 @@ export default function HomeScreen({ onNavigate }) {
                     #{i + 1} {d.nome} <span className="text-[10px] text-gray-500">(@{d.nickname})</span>
                     {isMe && <span className="text-brand ml-1">(Você)</span>}
                   </span>
-                  {/* Exibe corretamente o XP acumulado da temporada mensal */}
                   <span className="text-brand font-bold">{d.xpTemporada || 0} XP</span>
                 </div>
               )
