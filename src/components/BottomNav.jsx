@@ -7,7 +7,7 @@ const NAV_ITEMS = [
   { id: 'treino', label: 'Treino', icon: 'fa-clipboard-list' },
   { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
   { id: 'grupos', label: 'Clãs', icon: 'fa-shield-cat' },
-  { id: 'spotify', label: 'Música', icon: 'fa-music' }, // <--- Aba do Spotify adicionada
+  { id: 'assistente', label: 'Assistente', icon: 'fa-wand-magic-sparkles' }, // Aba do Assistente de IA
 ];
 
 export default function BottomNav({ current, onNavigate }) {
