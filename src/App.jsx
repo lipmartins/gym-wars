@@ -13,7 +13,7 @@ import TreinoScreen from './screens/TreinoScreen'
 import AmigosScreen from './screens/AmigosScreen'
 import GruposScreen from './screens/GruposScreen'
 import ChatScreen from './screens/ChatScreen'
-import SpotifyScreen from './screens/SpotifyScreen' // <--- 1. Importe a tela do Spotify
+import AssistenteScreen from './screens/AssistenteScreen' // Import do Assistente
 
 function Shell() {
   const { firebaseUser, usuarioDados, carregando } = useAuth()
@@ -66,8 +66,8 @@ function Shell() {
         return <GruposScreen onNavigate={navigate} />
       case 'chat':
         return <ChatScreen context={chatContext} onNavigate={navigate} />
-      case 'spotify':
-        return <SpotifyScreen /> // <--- 2. Adicione o case para renderizar a tela
+      case 'assistente':
+        return <AssistenteScreen onNavigate={navigate} /> // Renderiza o Assistente
       default:
         return <HomeScreen onNavigate={navigate} />
     }
