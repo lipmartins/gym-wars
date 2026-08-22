@@ -8,7 +8,7 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  // Modelo atualizado para a API do Gemini
+  // Modelo atualizado para a versão 2.5-flash
   const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
 
   const promptSistema = `
