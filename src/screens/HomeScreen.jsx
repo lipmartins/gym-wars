@@ -14,7 +14,17 @@ export default function HomeScreen({ onNavigate }) {
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
 
+  // Estado local para garantir o bloqueio instantâneo do check-in na interface
+  const [checkinFeitoHoje, setCheckinFeitoHoje] = useState(false)
+
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
+
+  // Sincroniza o bloqueio com os dados vindos do banco de dados/AuthContext
+  useEffect(() => {
+    if (usuarioDados?.dataUltimaAtividade === dataLocalKey()) {
+      setCheckinFeitoHoje(true)
+    }
+  }, [usuarioDados?.dataUltimaAtividade])
 
   // Atualiza o ranking observando o xpTemporada
   useEffect(() => {
@@ -30,9 +40,10 @@ export default function HomeScreen({ onNavigate }) {
     const file = e.target.files?.[0]
     if (!file) return
 
-    // Trava de segurança: impede o upload caso já tenha feito check-in hoje
     const hojeStr = dataLocalKey()
-    if (usuarioDados?.dataUltimaAtividade === hojeStr) {
+
+    // Validação dupla de segurança (Estado local + Dados salvos)
+    if (checkinFeitoHoje || usuarioDados?.dataUltimaAtividade === hojeStr) {
       toast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
@@ -42,24 +53,28 @@ export default function HomeScreen({ onNavigate }) {
     try {
       const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
       const mesAtualStr = hojeStr.substring(0, 7)
-      const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'treinou' }
+      const historicoDias = { ...(usuarioDados?.historicoDias || {}), [hojeStr]: 'treinou' }
       
       const xpGanho = 50
-      const novoXpTotal = (usuarioDados.xp || 0) + xpGanho
-      const novoXpTemporada = (usuarioDados.xpTemporada || 0) + xpGanho
+      const novoXpTotal = (usuarioDados?.xp || 0) + xpGanho
+      const novoXpTemporada = (usuarioDados?.xpTemporada || 0) + xpGanho
 
+      // 1. Atualiza no banco de dados / AuthContext
       await atualizarUsuario({
         xp: novoXpTotal,
         xpTemporada: novoXpTemporada,
-        mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
-        forca: (usuarioDados.forca || 0) + 10,
-        resistencia: (usuarioDados.resistencia || 0) + 5,
-        disciplina: (usuarioDados.disciplina || 0) + 3,
-        checkinsTotal: (usuarioDados.checkinsTotal || 0) + 1,
+        mesTemporada: usuarioDados?.mesTemporada || mesAtualStr,
+        forca: (usuarioDados?.forca || 0) + 10,
+        resistencia: (usuarioDados?.resistencia || 0) + 5,
+        disciplina: (usuarioDados?.disciplina || 0) + 3,
+        checkinsTotal: (usuarioDados?.checkinsTotal || 0) + 1,
         photoCheckinURL: url,
         historicoDias,
         dataUltimaAtividade: hojeStr,
       })
+
+      // 2. Trava o botão imediatamente na tela
+      setCheckinFeitoHoje(true)
       toast('Check-in realizado! +50 XP')
     } catch (err) {
       toast('Erro ao enviar foto: ' + (err.message || ''), 'error')
@@ -70,7 +85,6 @@ export default function HomeScreen({ onNavigate }) {
   }
 
   const metasConcluidas = usuarioDados?.metasConcluidasHoje || []
-  const jaFezCheckinHoje = usuarioDados?.dataUltimaAtividade === dataLocalKey()
 
   return (
     <section className="space-y-5">
@@ -136,7 +150,7 @@ export default function HomeScreen({ onNavigate }) {
         </div>
         <input type="file" ref={fileInputRef} accept="image/*" capture="environment" className="hidden" onChange={handleCheckin} />
         
-        {jaFezCheckinHoje ? (
+        {checkinFeitoHoje ? (
           <button
             disabled
             className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
