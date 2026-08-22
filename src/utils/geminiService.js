@@ -8,7 +8,8 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+  // Modelo atualizado para a API do Gemini
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
 
   const promptSistema = `
 Você é o Mestre da IA, um assistente virtual especialista em personal training e nutrição esportiva.
