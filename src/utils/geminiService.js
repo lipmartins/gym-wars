@@ -1,9 +1,6 @@
-import { GoogleGenAI } from '@google/genai'
-
-const apiKey = import.meta.env.VITE_GEMINI_API_KEY || 'SUA_CHAVE_GEMINI_AQUI'
-const ai = new GoogleGenAI({ apiKey })
-
 export async function gerarTreinoEDietaComIA(usuarioDados) {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY || 'SUA_CHAVE_GEMINI_AQUI'
+
   const prompt = `
 Você é um Personal Trainer e Nutricionista de RPG de Academia.
 Gere um plano de treino semanal e um plano alimentar simples para o seguinte usuário:
@@ -15,7 +12,7 @@ Força: ${usuarioDados?.forca || 0}
 Resistência: ${usuarioDados?.resistencia || 0}
 
 Instruções para a resposta:
-Responda EXCLUSIVAMENTE em formato JSON puro, sem formatação markdown, contendo o seguinte formato exato:
+Responda EXCLUSIVAMENTE em formato JSON puro, sem formatação markdown (sem \`\`\`json), contendo o seguinte formato exato:
 
 {
   "treinoMensal": {
@@ -38,14 +35,27 @@ Responda EXCLUSIVAMENTE em formato JSON puro, sem formatação markdown, contend
 `
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    })
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+        }),
+      }
+    )
 
-    const textoResposta = response.text.trim()
+    if (!response.ok) {
+      throw new Error(`Erro HTTP! status: ${response.status}`)
+    }
+
+    const data = await response.json()
+    const textoResposta = data.candidates[0].content.parts[0].text.trim()
     const jsonLimpo = textoResposta.replace(/```json/g, '').replace(/```/g, '').trim()
-    
+
     return JSON.parse(jsonLimpo)
   } catch (error) {
     console.error('Erro ao chamar Gemini API:', error)
