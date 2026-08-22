@@ -1,12 +1,14 @@
-import { GoogleGenAI } from '@google/genai'
+import { GoogleGenerativeAI } from '@google/generative-ai'
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
-const ai = new GoogleGenAI({ apiKey: API_KEY })
+const genAI = new GoogleGenerativeAI(API_KEY)
 
 export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
   if (!API_KEY) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
+
+  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
 
   const promptSistema = `
 Você é o Mestre da IA, um assistente virtual especialista em personal training e nutrição esportiva.
@@ -49,12 +51,8 @@ Formato do JSON (quando for gerar ou atualizar o treino):
   const conversacao = historicoMensagens.map(m => `${m.sender === 'user' ? 'Usuário' : 'Mestre'}: ${m.text}`).join('\n')
   const promptFinal = `${promptSistema}\n\nHistórico da Conversa:\n${conversacao}\n\nMestre:`
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: promptFinal,
-  })
-
-  const responseText = response.text || ''
+  const result = await model.generateContent(promptFinal)
+  const responseText = result.response.text()
 
   const matchJson = responseText.match(/```json\n([\s\S]*?)\n```/) || responseText.match(/```([\s\S]*?)```/)
   
