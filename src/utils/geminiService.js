@@ -1,12 +1,16 @@
 export async function gerarTreinoEDietaComIA(usuarioDados) {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY || 'SUA_CHAVE_GEMINI_AQUI'
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY || ''
+
+  if (!apiKey) {
+    throw new Error('Chave da API não encontrada nas variáveis de ambiente.')
+  }
 
   const prompt = `
 Você é um Personal Trainer e Nutricionista de RPG de Academia.
 Gere um plano de treino semanal e um plano alimentar simples para o seguinte usuário:
 
 Nome: ${usuarioDados?.nome || 'Atleta'}
-Objetivo: ${usuarioDados?.objetivo || 'Ganho de massa muscular e saúde'}
+Objetivo: ${usuarioDados?.objetivo || 'Emagrecer'}
 Nível XP: ${usuarioDados?.xp || 0}
 Força: ${usuarioDados?.forca || 0}
 Resistência: ${usuarioDados?.resistencia || 0}
@@ -36,7 +40,7 @@ Responda EXCLUSIVAMENTE em formato JSON puro, sem formatação markdown (sem \`\
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: {
@@ -49,7 +53,9 @@ Responda EXCLUSIVAMENTE em formato JSON puro, sem formatação markdown (sem \`\
     )
 
     if (!response.ok) {
-      throw new Error(`Erro HTTP! status: ${response.status}`)
+      const errorData = await response.json().catch(() => ({}))
+      console.error('Detalhes do Erro da API:', errorData)
+      throw new Error(errorData?.error?.message || `Erro HTTP! status: ${response.status}`)
     }
 
     const data = await response.json()
