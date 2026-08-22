@@ -1,4 +1,7 @@
+import { GoogleGenAI } from '@google/genai'
+
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
+const ai = new GoogleGenAI({ apiKey: API_KEY })
 
 export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
   if (!API_KEY) {
@@ -19,7 +22,7 @@ Regras de Resposta:
 2. Se o usuário estiver fornecendo informações suficientes para gerar um plano (ou pedindo explicitamente o treino/dieta), inclua no FINAL da sua resposta o bloco JSON com o novo plano.
 3. Se você for gerar o plano, o formato do JSON DEVE ser estritamente no formato abaixo envelopado em \`\`\`json ... \`\`\`.
 
-Formato do JSON:
+Formato do JSON (quando for gerar ou atualizar o treino):
 \`\`\`json
 {
   "gerarPlano": true,
@@ -46,23 +49,12 @@ Formato do JSON:
   const conversacao = historicoMensagens.map(m => `${m.sender === 'user' ? 'Usuário' : 'Mestre'}: ${m.text}`).join('\n')
   const promptFinal = `${promptSistema}\n\nHistórico da Conversa:\n${conversacao}\n\nMestre:`
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptFinal }] }]
-      })
-    }
-  )
+  const response = await ai.models.generateContent({
+    model: 'gemini-2.5-flash',
+    contents: promptFinal,
+  })
 
-  if (!response.ok) {
-    throw new Error('Falha ao comunicar com a API do Gemini.')
-  }
-
-  const data = await response.json()
-  const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
+  const responseText = response.text || ''
 
   const matchJson = responseText.match(/```json\n([\s\S]*?)\n```/) || responseText.match(/```([\s\S]*?)```/)
   
