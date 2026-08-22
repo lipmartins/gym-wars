@@ -1,88 +1,78 @@
-export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY || ''
+import { GoogleGenerativeAI } from '@google/generative-ai'
 
-  if (!apiKey) {
-    throw new Error('Chave da API não encontrada nas variáveis de ambiente.')
+const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
+const genAI = new GoogleGenerativeAI(API_KEY)
+
+export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
+  if (!API_KEY) {
+    throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  const systemInstruction = `
-Você é o Mestre da IA, um Personal Trainer e Nutricionista em um RPG de Academia.
-Seu objetivo é conversar amigavelmente com o atleta, entender sua rotina, dores, preferências alimentares e objetivos de treino.
+  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
 
-Nome do Atleta: ${usuarioDados?.nome || 'Atleta'}
-Objetivo Atual: ${usuarioDados?.objetivo || 'Geral'}
+  const promptSistema = `
+Você é o Mestre da IA, um assistente virtual especialista em personal training e nutrição esportiva.
+Seu objetivo é conversar de forma amigável e motivadora com o usuário para entender a rotina, restrições e objetivos dele.
 
-INSTRUÇÕES IMPORTANTES:
-1. Converse normalmente com o usuário tirando dúvidas e fazendo perguntas relevantes.
-2. QUANDO e SOMENTE QUANDO o usuário concordar com a proposta ou pedir para gerar/atualizar o treino e dieta, adicione no final da sua resposta o bloco de dados exatamente nesta estrutura:
+Dados do usuário atual:
+- Nome: ${usuarioDados?.nome || 'Atleta'}
+- Objetivo: ${usuarioDados?.objetivo || 'Ganho de massa / Saúde'}
+- Nível: ${usuarioDados?.nivel || 'Iniciante'}
 
----PLANO_JSON---
+Regras de Resposta:
+1. Responda em tom conversacional curto e direto (máximo 3 parágrafos).
+2. Se o usuário estiver fornecendo informações suficientes para gerar um plano (ou pedindo explicitamente o treino/dieta), inclua no FINAL da sua resposta o bloco JSON com o novo plano.
+3. Se você for gerar o plano, o formato do JSON DEVE ser estritamente no formato abaixo envelopado em \`\`\`json ... \`\`\`.
+
+Formato do JSON (quando for gerar ou atualizar o treino):
+\`\`\`json
 {
+  "gerarPlano": true,
   "treinoMensal": {
-    "seg": ["Exercício 1 (Séries x Reps)", "Exercício 2"],
+    "seg": ["Exercício 1", "Exercício 2"],
     "ter": ["Exercício 1", "Exercício 2"],
     "qua": ["Exercício 1", "Exercício 2"],
     "qui": ["Exercício 1", "Exercício 2"],
     "sex": ["Exercício 1", "Exercício 2"],
-    "sab": ["Descanso Ativo"],
-    "dom": ["Descanso"]
+    "sab": [],
+    "dom": []
   },
   "planoAlimentar": {
-    "cafeDaManha": "Opção rica em proteínas",
-    "almoco": "Refeição equilibrada",
-    "lanche": "Lanche pré-treino",
-    "jantar": "Refeição pós-treino",
-    "dicaEspecial": "Dica estilo RPG"
+    "cafeDaManha": "Descrição das opções",
+    "almoco": "Descrição das opções",
+    "lanche": "Descrição das opções",
+    "jantar": "Descrição das opções",
+    "dicaEspecial": "Uma dica chave para o objetivo dele"
   }
 }
----FIM_PLANO_JSON---
-`
+\`\`\`
+  `
 
-  // Prepara as mensagens no formato da API Gemini
-  const contents = [
-    { role: 'user', parts: [{ text: systemInstruction }] },
-    ...historicoMensagens.map(msg => ({
-      role: msg.sender === 'user' ? 'user' : 'model',
-      parts: [{ text: msg.text }]
-    }))
-  ]
+  const conversacao = historicoMensagens.map(m => `${m.sender === 'user' ? 'Usuário' : 'Mestre'}: ${m.text}`).join('\n')
+  const promptFinal = `${promptSistema}\n\nHistórico da Conversa:\n${conversacao}\n\nMestre:`
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents }),
+  const result = await model.generateContent(promptFinal)
+  const responseText = result.response.text()
+
+  const matchJson = responseText.match(/```json\n([\s\S]*?)\n```/) || responseText.match(/```([\s\S]*?)```/)
+  
+  let novoPlano = null
+  let textoLimpo = responseText
+
+  if (matchJson) {
+    try {
+      const conteudoJson = JSON.parse(matchJson[1].trim())
+      if (conteudoJson.gerarPlano) {
+        novoPlano = conteudoJson
       }
-    )
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}))
-      throw new Error(errorData?.error?.message || `Erro HTTP! status: ${response.status}`)
+      textoLimpo = responseText.replace(/```json\n[\s\S]*?\n```/g, '').replace(/```[\s\S]*?```/g, '').trim()
+    } catch (e) {
+      console.warn('Erro ao parsear JSON da IA:', e)
     }
+  }
 
-    const data = await response.json()
-    const textoResposta = data.candidates[0].content.parts[0].text
-
-    // Verifica se a resposta contém um plano montado
-    let novoPlano = null
-    let textoExibicao = textoResposta
-
-    if (textoResposta.includes('---PLANO_JSON---')) {
-      const partes = textoResposta.split('---PLANO_JSON---')
-      textoExibicao = partes[0].trim()
-      const jsonParte = partes[1].split('---FIM_PLANO_JSON---')[0].trim()
-      try {
-        novoPlano = JSON.parse(jsonParte)
-      } catch (e) {
-        console.error('Erro ao processar JSON retornado:', e)
-      }
-    }
-
-    return { texto: textoExibicao, novoPlano }
-  } catch (error) {
-    console.error('Erro no Chat IA:', error)
-    throw error
+  return {
+    texto: textoLimpo,
+    novoPlano
   }
 }
