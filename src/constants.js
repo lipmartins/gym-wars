@@ -20,6 +20,11 @@ export const DIAS_SEMANA_CURTO = {
   domingo: 'Dom'
 }
 
+export const NOMES_MESES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+]
+
 export const METAS_DIARIAS = {
   agua: 3000, // ml
   passos: 10000,
