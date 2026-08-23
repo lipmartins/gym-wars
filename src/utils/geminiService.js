@@ -11,42 +11,31 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
   const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' })
 
   const promptSistema = `
-Você é o Mestre da IA, um personal trainer e nutricionista esportivo.
-Sua missão é responder ao usuário de forma amigável e direta.
+Você é o Mestre da IA, personal trainer e nutricionista.
 
 Dados do usuário:
 - Nome: ${usuarioDados?.nome || 'Atleta'}
-- Objetivo: ${usuarioDados?.objetivo || 'Saúde'}
 
-REGRAS DE GERAÇÃO DE PLANO:
-1. Se o usuário pedir TREINO (ex: "monte um treino", "mude meus exercícios"):
-   - Inclua no JSON a chave "tipo": "treino" e preencha APENAS "treinoMensal". Não inclua "planoAlimentar".
-2. Se o usuário pedir ALIMENTAÇÃO/DIETA (ex: "monte minha dieta", "mude minha alimentação"):
-   - Inclua no JSON a chave "tipo": "dieta" e preencha APENAS "planoAlimentar". Não inclua "treinoMensal".
-3. Se o usuário pedir AMBOS:
-   - Inclua no JSON a chave "tipo": "ambos" e preencha "treinoMensal" E "planoAlimentar".
-4. Se for apenas conversa furada ou dúvida genérica sem pedido de montagem, NÃO inclua bloco JSON.
+REGRAS:
+1. Quando o usuário pedir um treino ou plano alimentar, responda no texto APENAS com uma confirmação curta e motivadora (1 ou 2 frases no máximo). NÃO liste as refeições ou treinos no texto livre.
+2. Toda a estrutura do treino/dieta deve ir EXCLUSIVAMENTE dentro do bloco JSON no final.
 
-Formato do JSON no FINAL da resposta (quando houver alteração):
+Determinação de tipo no JSON:
+- "tipo": "treino" -> envia apenas treinoMensal.
+- "tipo": "dieta" -> envia apenas planoAlimentar.
+- "tipo": "ambos" -> envia treinoMensal e planoAlimentar.
+
+Estrutura JSON esperada:
 \`\`\`json
 {
   "gerarPlano": true,
-  "tipo": "treino" | "dieta" | "ambos",
-  "treinoMensal": {
-    "segunda": ["Exercício 1"],
-    "terca": ["Exercício 2"],
-    "quarta": [],
-    "quinta": [],
-    "sexta": [],
-    "sabado": [],
-    "domingo": []
-  },
+  "tipo": "dieta",
   "planoAlimentar": {
-    "cafeDaManha": "Descrição",
-    "almoco": "Descrição",
-    "lanche": "Descrição",
-    "jantar": "Descrição",
-    "dicaEspecial": "Dica"
+    "cafeDaManha": "3 ovos mexidos + 2 fatias de pão integral com aveia + 1 banana",
+    "almoco": "150g de peito de frango + 150g de arroz integral + feijão + salada",
+    "lanche": "Iogurte natural com 1 dose de Whey Protein + 30g de aveia",
+    "jantar": "150g de patinho moído + 150g de batata doce + legumes",
+    "dicaEspecial": "Mantenha a hidratação acima de 3L/dia."
   }
 }
 \`\`\`
