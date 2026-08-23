@@ -6,6 +6,50 @@ import { METAS_DIARIAS } from '../constants'
 import { dataLocalKey } from '../utils/rpg'
 import { supabase } from '../lib/supabase'
 
+// LISTA DE FALLBACK CASO O ARQUIVO DE CONSTANTES ESTEJA VAZIO OU COM ERRO
+const LISTA_METAS_PADRAO = [
+  {
+    id: 'agua_2l',
+    nome: 'Beber 2 litros de água',
+    xp: 20,
+    icon: 'fa-droplet',
+    iconColor: 'text-blue-400',
+    atributos: { resistencia: 1 }
+  },
+  {
+    id: 'duas_frutas',
+    nome: 'Comer duas frutas',
+    xp: 20,
+    icon: 'fa-apple-whole',
+    iconColor: 'text-red-400',
+    atributos: { resistencia: 1 }
+  },
+  {
+    id: 'alongar',
+    nome: 'Alongar',
+    xp: 10,
+    icon: 'fa-child-reaching',
+    iconColor: 'text-green-400',
+    atributos: { forca: 1 }
+  },
+  {
+    id: 'meditar_5min',
+    nome: 'Meditar por 5 min',
+    xp: 5,
+    icon: 'fa-brain',
+    iconColor: 'text-purple-400',
+    atributos: { disciplina: 1 }
+  },
+  {
+    id: 'planejar_dia',
+    nome: 'Planejar as tarefas diárias',
+    xp: 5,
+    icon: 'fa-list-check',
+    iconColor: 'text-yellow-400',
+    atributos: { disciplina: 1 }
+  }
+]
+
 export default function MetasScreen() {
   const { usuarioDados, atualizarUsuario } = useAuth()
   const toast = useToast()
@@ -55,10 +99,12 @@ export default function MetasScreen() {
 
   if (!usuarioDados) return null
 
-  // TRAVA DE SEGURANÇA CONTRA ERROS DE .map
+  // GARANTE QUE AS METAS VÃO APARECER MESMO SE O IMPORT DE CONSTANTS ESTIVER VAZIO
   const rawRegistros = usuarioDados.evolucao_corporal
   const registrosCorporais = Array.isArray(rawRegistros) ? rawRegistros : []
-  const metasLista = Array.isArray(METAS_DIARIAS) ? METAS_DIARIAS : []
+  const metasLista = Array.isArray(METAS_DIARIAS) && METAS_DIARIAS.length > 0 
+    ? METAS_DIARIAS 
+    : LISTA_METAS_PADRAO
 
   const cumprirMeta = async (meta) => {
     if (concluidasLocal.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
@@ -211,7 +257,7 @@ export default function MetasScreen() {
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
                   <div>
                     <p className="text-sm font-bold text-white flex items-center gap-2">
-                      <i className={`fa-solid ${meta.icon} ${meta.iconColor}`}></i> {meta.nome}
+                      <i className={`fa-solid ${meta.icon || 'fa-check'} ${meta.iconColor || 'text-brand'}`}></i> {meta.nome}
                     </p>
                     <p className="text-xs text-brand font-semibold mt-0.5">
                       +{meta.xp} XP
