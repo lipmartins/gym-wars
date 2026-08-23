@@ -1,7 +1,7 @@
 import React from 'react'
 import { useAuth } from '../context/AuthContext'
 import Avatar from '../components/Avatar'
-import { calcularProgressoRPG, dataLocalKeyFromDate, nomeDiaHoje } from '../utils/rpg'
+import { calcularProgressoRPG, nomeDiaHoje } from '../utils/rpg'
 import { METAS_DIARIAS, DIAS_SEMANA_CURTO } from '../constants'
 
 export default function HomeScreen() {
@@ -12,14 +12,17 @@ export default function HomeScreen() {
   const rpg = calcularProgressoRPG(usuarioDados.xp || 0)
   const diaChave = nomeDiaHoje()
 
-  // Tratamento de segurança para não quebrar com .map
+  // Tratamento de segurança contra erros de objeto no .map
   const rawTreinoHoje = usuarioDados.treinoMensal?.[diaChave]
   const exerciciosHoje = Array.isArray(rawTreinoHoje) ? rawTreinoHoje : []
 
-  const conquistas = Array.isArray(usuarioDados.conquistas) ? usuarioDados.conquistas : []
+  // Formatação nativa de data local YYYY-MM-DD
+  const hoje = new Date()
+  const hojeKey = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
+
+  const aguaHoje = usuarioDados.registrosAgua?.[hojeKey] || 0
 
   const registrarAgua = async (quantidade) => {
-    const hojeKey = dataLocalKeyFromDate(new Date())
     const registrosAgua = usuarioDados.registrosAgua || {}
     const atual = registrosAgua[hojeKey] || 0
     const novoValor = atual + quantidade
@@ -32,9 +35,6 @@ export default function HomeScreen() {
       xp: (usuarioDados.xp || 0) + 10
     })
   }
-
-  const hojeKey = dataLocalKeyFromDate(new Date())
-  const aguaHoje = usuarioDados.registrosAgua?.[hojeKey] || 0
 
   return (
     <section className="space-y-4">
