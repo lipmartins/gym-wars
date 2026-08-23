@@ -17,6 +17,19 @@ export default function AssistenteScreen() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
 
+  const normalizarTreino = (rawTreino) => {
+    if (!rawTreino) return {}
+    return {
+      segunda: rawTreino.segunda || rawTreino.seg || [],
+      terca: rawTreino.terca || rawTreino.ter || [],
+      quarta: rawTreino.quarta || rawTreino.qua || [],
+      quinta: rawTreino.quinta || rawTreino.qui || [],
+      sexta: rawTreino.sexta || rawTreino.sex || [],
+      sabado: rawTreino.sabado || rawTreino.sab || [],
+      domingo: rawTreino.domingo || rawTreino.dom || []
+    }
+  }
+
   const handleSend = async () => {
     if (!input.trim() || loading) return
 
@@ -36,18 +49,17 @@ export default function AssistenteScreen() {
         const dadosParaAtualizar = {}
 
         if (novoPlano.treinoMensal) {
-          dadosParaAtualizar.treinoMensal = novoPlano.treinoMensal
+          dadosParaAtualizar.treinoMensal = normalizarTreino(novoPlano.treinoMensal)
         }
 
         if (novoPlano.planoAlimentar) {
           dadosParaAtualizar.planoAlimentar = novoPlano.planoAlimentar
         }
 
-        // Salva os treinos/dietas no banco em segundo plano sem mudar de tela
         await atualizarUsuario(dadosParaAtualizar)
         
-        toast('Treino e dieta salvos na aba Treino!')
-        iaMsg.text += '\n\n⚡ **Seu treino e plano alimentar foram sincronizados! Acesse a aba Treino quando quiser conferir.**'
+        toast('Treino e dieta salvos com sucesso!')
+        iaMsg.text += '\n\n⚡ **Seu treino e plano alimentar foram sincronizados! Acesse a aba Treino para conferir.**'
       }
 
       setMessages((prev) => [...prev, iaMsg])
