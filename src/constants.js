@@ -43,3 +43,10 @@ export const BANCO_EXERCICIOS = {
   ombros: ['Desenvolvimento com Halteres', 'Elevação Lateral', 'Elevação Frontal'],
   braços: ['Rosca Direta', 'Rosca Martelo', 'Tríceps Testa', 'Tríceps Corda']
 }
+
+export const CONQUISTAS = [
+  { id: 'primeiro_treino', nome: 'Primeiro Passo', desc: 'Conclua o seu primeiro treino', icone: 'fa-award' },
+  { id: 'foco_dieta', nome: 'Nutrição de Elite', desc: 'Siga a alimentação por 3 dias seguidos', icone: 'fa-apple-whole' },
+  { id: 'mestre_frequencia', nome: 'Guerreiro Imparável', desc: 'Conclua 5 treinos em uma semana', icone: 'fa-fire' },
+  { id: 'hidratado', nome: 'Tanque Cheio', desc: 'Bata a meta diária de água', icone: 'fa-droplet' }
+]
