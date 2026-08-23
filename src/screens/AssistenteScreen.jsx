@@ -20,13 +20,13 @@ export default function AssistenteScreen() {
   const normalizarTreino = (rawTreino) => {
     if (!rawTreino) return {}
     return {
-      segunda: rawTreino.segunda || rawTreino.seg || [],
-      terca: rawTreino.terca || rawTreino.ter || [],
-      quarta: rawTreino.quarta || rawTreino.qua || [],
-      quinta: rawTreino.quinta || rawTreino.qui || [],
-      sexta: rawTreino.sexta || rawTreino.sex || [],
-      sabado: rawTreino.sabado || rawTreino.sab || [],
-      domingo: rawTreino.domingo || rawTreino.dom || []
+      segunda: Array.isArray(rawTreino.segunda) ? rawTreino.segunda : (rawTreino.seg || []),
+      terca: Array.isArray(rawTreino.terca) ? rawTreino.terca : (rawTreino.ter || []),
+      quarta: Array.isArray(rawTreino.quarta) ? rawTreino.quarta : (rawTreino.qua || []),
+      quinta: Array.isArray(rawTreino.quinta) ? rawTreino.quinta : (rawTreino.qui || []),
+      sexta: Array.isArray(rawTreino.sexta) ? rawTreino.sexta : (rawTreino.sex || []),
+      sabado: Array.isArray(rawTreino.sabado) ? rawTreino.sabado : (rawTreino.sab || []),
+      domingo: Array.isArray(rawTreino.domingo) ? rawTreino.domingo : (rawTreino.dom || [])
     }
   }
 
@@ -48,12 +48,10 @@ export default function AssistenteScreen() {
       if (novoPlano) {
         const dadosParaAtualizar = {}
 
-        // Atualiza apenas Treino
         if ((novoPlano.tipo === 'treino' || novoPlano.tipo === 'ambos') && novoPlano.treinoMensal) {
           dadosParaAtualizar.treinoMensal = normalizarTreino(novoPlano.treinoMensal)
         }
 
-        // Atualiza apenas Dieta
         if ((novoPlano.tipo === 'dieta' || novoPlano.tipo === 'ambos') && novoPlano.planoAlimentar) {
           dadosParaAtualizar.planoAlimentar = novoPlano.planoAlimentar
         }
@@ -62,14 +60,14 @@ export default function AssistenteScreen() {
           await atualizarUsuario(dadosParaAtualizar)
           
           if (novoPlano.tipo === 'treino') {
-            toast('Novo treino salvo na aba Treino!')
-            iaMsg.text += '\n\n⚡ **Seu treino foi atualizado com sucesso!**'
+            toast('Novo treino salvo com sucesso!')
+            iaMsg.text += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
           } else if (novoPlano.tipo === 'dieta') {
-            toast('Nova dieta salva na aba Alimentação!')
-            iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado com sucesso!**'
+            toast('Nova dieta salva com sucesso!')
+            iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado!**'
           } else {
-            toast('Treino e alimentação sincronizados!')
-            iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
+            toast('Treino e alimentação atualizados!')
+            iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados!**'
           }
         }
       }
@@ -114,7 +112,7 @@ export default function AssistenteScreen() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Ex: Monte uma dieta para ganho de massa..."
+          placeholder="Ex: Monte um treino focado em hipertrofia..."
           className="flex-1 bg-transparent text-xs text-white focus:outline-none px-2"
         />
         <button
