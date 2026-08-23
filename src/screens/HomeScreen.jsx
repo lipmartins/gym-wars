@@ -1,11 +1,46 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import Avatar from '../components/Avatar'
 import { calcularProgressoRPG, nomeDiaHoje } from '../utils/rpg'
 import { METAS_DIARIAS, DIAS_SEMANA_CURTO } from '../constants'
+import { carregarRanking } from '../utils/firestoreHelpers'
 
 export default function HomeScreen() {
   const { usuarioDados, atualizarUsuario } = useAuth()
+  const [ranking, setRanking] = useState([])
+  const [loadingRanking, setLoadingRanking] = useState(true)
+
+  const hoje = new Date()
+  const mesAtualKey = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`
+  const hojeKey = `${mesAtualKey}-${String(hoje.getDate()).padStart(2, '0')}`
+
+  useEffect(() => {
+    async function buscarRanking() {
+      try {
+        setLoadingRanking(true)
+        const listaUsuarios = await carregarRanking()
+        
+        // Garante array válido e calcula XP mensal
+        const listaFormatada = (Array.isArray(listaUsuarios) ? listaUsuarios : []).map(u => {
+          const xpMensal = u.historicoXpMensal?.[mesAtualKey] || u.xp || 0
+          return {
+            ...u,
+            xpMensal
+          }
+        })
+
+        // Ordena do maior XP mensal para o menor
+        listaFormatada.sort((a, b) => b.xpMensal - a.xpMensal)
+        setRanking(listaFormatada)
+      } catch (err) {
+        console.error("Erro ao carregar ranking:", err)
+      } finally {
+        setLoadingRanking(false)
+      }
+    }
+
+    buscarRanking()
+  }, [mesAtualKey])
 
   if (!usuarioDados) return null
 
@@ -16,10 +51,6 @@ export default function HomeScreen() {
   const rawTreinoHoje = usuarioDados.treinoMensal?.[diaChave]
   const exerciciosHoje = Array.isArray(rawTreinoHoje) ? rawTreinoHoje : []
 
-  // Formatação nativa de data local YYYY-MM-DD
-  const hoje = new Date()
-  const hojeKey = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
-
   const aguaHoje = usuarioDados.registrosAgua?.[hojeKey] || 0
 
   const registrarAgua = async (quantidade) => {
@@ -27,14 +58,25 @@ export default function HomeScreen() {
     const atual = registrosAgua[hojeKey] || 0
     const novoValor = atual + quantidade
 
+    // Atualiza o XP total e o XP mensal do mês vigente
+    const xpAtual = usuarioDados.xp || 0
+    const historicoXp = usuarioDados.historicoXpMensal || {}
+    const xpMensalAtual = historicoXp[mesAtualKey] || xpAtual
+
     await atualizarUsuario({
       registrosAgua: {
         ...registrosAgua,
         [hojeKey]: novoValor
       },
-      xp: (usuarioDados.xp || 0) + 10
+      xp: xpAtual + 10,
+      historicoXpMensal: {
+        ...historicoXp,
+        [mesAtualKey]: xpMensalAtual + 10
+      }
     })
   }
+
+  const top3 = ranking.slice(0, 3)
 
   return (
     <section className="space-y-4">
@@ -63,6 +105,84 @@ export default function HomeScreen() {
               ></div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Top 3 do Mês */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+        <div className="flex justify-between items-center">
+          <h3 className="font-bold text-sm text-yellow-400 flex items-center gap-2">
+            <i className="fa-solid fa-trophy"></i> Top 3 do Mês
+          </h3>
+          <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Reseta Mensalmente</span>
+        </div>
+
+        {loadingRanking ? (
+          <p className="text-xs text-gray-500 animate-pulse">Carregando pódio...</p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 pt-2">
+            {/* 2º Lugar */}
+            <div className="flex flex-col items-center bg-gray-900/60 p-2.5 rounded-xl border border-gray-800/80">
+              <span className="text-lg">🥈</span>
+              <span className="text-xs font-bold text-gray-200 truncate w-full text-center mt-1">
+                {top3[1]?.nome || '---'}
+              </span>
+              <span className="text-[10px] text-brand font-semibold">{top3[1] ? `${top3[1].xpMensal} XP` : '0 XP'}</span>
+            </div>
+
+            {/* 1º Lugar */}
+            <div className="flex flex-col items-center bg-brand/10 p-2.5 rounded-xl border border-brand/30 -translate-y-1 shadow-lg shadow-brand/5">
+              <span className="text-xl">🥇</span>
+              <span className="text-xs font-bold text-brand truncate w-full text-center mt-1">
+                {top3[0]?.nome || '---'}
+              </span>
+              <span className="text-[10px] text-brand font-bold">{top3[0] ? `${top3[0].xpMensal} XP` : '0 XP'}</span>
+            </div>
+
+            {/* 3º Lugar */}
+            <div className="flex flex-col items-center bg-gray-900/60 p-2.5 rounded-xl border border-gray-800/80">
+              <span className="text-lg">🥉</span>
+              <span className="text-xs font-bold text-gray-200 truncate w-full text-center mt-1">
+                {top3[2]?.nome || '---'}
+              </span>
+              <span className="text-[10px] text-brand font-semibold">{top3[2] ? `${top3[2].xpMensal} XP` : '0 XP'}</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Ranking Mensal Geral */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+        <h3 className="font-bold text-sm text-brand flex items-center gap-2">
+          <i className="fa-solid fa-ranking-star"></i> Ranking Mensal de Amigos
+        </h3>
+
+        <div className="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+          {ranking.length === 0 ? (
+            <p className="text-gray-500 italic py-2">Nenhum jogador registrado no ranking ainda.</p>
+          ) : (
+            ranking.map((user, idx) => {
+              const eEU = user.uid === usuarioDados.uid
+              return (
+                <div
+                  key={user.uid || idx}
+                  className={`flex justify-between items-center p-2.5 rounded-lg border transition-all ${
+                    eEU
+                      ? 'bg-brand/10 border-brand/40 font-bold text-white'
+                      : 'bg-gray-900/60 border-gray-800 text-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-5 text-center text-xs font-extrabold ${idx < 3 ? 'text-brand' : 'text-gray-500'}`}>
+                      #{idx + 1}
+                    </span>
+                    <span className="truncate max-w-[130px]">{user.nome || 'Atleta'} {eEU && '(Você)'}</span>
+                  </div>
+                  <span className="text-brand text-xs font-semibold">{user.xpMensal} XP</span>
+                </div>
+              )
+            })
+          )}
         </div>
       </div>
 
