@@ -17,16 +17,26 @@ export default function AssistenteScreen() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // FUNÇÃO CORRIGIDA: Grava tanto no formato abreviado (seg) quanto extenso (segunda)
   const normalizarTreino = (rawTreino) => {
     if (!rawTreino) return {}
+
+    const seg = Array.isArray(rawTreino.seg) ? rawTreino.seg : (Array.isArray(rawTreino.segunda) ? rawTreino.segunda : [])
+    const ter = Array.isArray(rawTreino.ter) ? rawTreino.ter : (Array.isArray(rawTreino.terca) ? rawTreino.terca : [])
+    const qua = Array.isArray(rawTreino.qua) ? rawTreino.qua : (Array.isArray(rawTreino.quarta) ? rawTreino.quarta : [])
+    const qui = Array.isArray(rawTreino.qui) ? rawTreino.qui : (Array.isArray(rawTreino.quinta) ? rawTreino.quinta : [])
+    const sex = Array.isArray(rawTreino.sex) ? rawTreino.sex : (Array.isArray(rawTreino.sexta) ? rawTreino.sexta : [])
+    const sab = Array.isArray(rawTreino.sab) ? rawTreino.sab : (Array.isArray(rawTreino.sabado) ? rawTreino.sabado : [])
+    const dom = Array.isArray(rawTreino.dom) ? rawTreino.dom : (Array.isArray(rawTreino.domingo) ? rawTreino.domingo : [])
+
     return {
-      segunda: Array.isArray(rawTreino.segunda) ? rawTreino.segunda : (rawTreino.seg || []),
-      terca: Array.isArray(rawTreino.terca) ? rawTreino.terca : (rawTreino.ter || []),
-      quarta: Array.isArray(rawTreino.quarta) ? rawTreino.quarta : (rawTreino.qua || []),
-      quinta: Array.isArray(rawTreino.quinta) ? rawTreino.quinta : (rawTreino.qui || []),
-      sexta: Array.isArray(rawTreino.sexta) ? rawTreino.sexta : (rawTreino.sex || []),
-      sabado: Array.isArray(rawTreino.sabado) ? rawTreino.sabado : (rawTreino.sab || []),
-      domingo: Array.isArray(rawTreino.domingo) ? rawTreino.domingo : (rawTreino.dom || [])
+      seg, segunda: seg,
+      ter, terca: ter,
+      qua, quarta: qua,
+      qui, quinta: qui,
+      sex, sexta: sex,
+      sab, sabado: sab,
+      dom, domingo: dom
     }
   }
 
@@ -49,7 +59,9 @@ export default function AssistenteScreen() {
         const dadosParaAtualizar = {}
 
         if ((novoPlano.tipo === 'treino' || novoPlano.tipo === 'ambos') && novoPlano.treinoMensal) {
-          dadosParaAtualizar.treinoMensal = normalizarTreino(novoPlano.treinoMensal)
+          const treinoNormalizado = normalizarTreino(novoPlano.treinoMensal)
+          dadosParaAtualizar.treinoMensal = treinoNormalizado
+          dadosParaAtualizar.treinoAtual = treinoNormalizado
         }
 
         if ((novoPlano.tipo === 'dieta' || novoPlano.tipo === 'ambos') && novoPlano.planoAlimentar) {
@@ -58,7 +70,7 @@ export default function AssistenteScreen() {
 
         if (Object.keys(dadosParaAtualizar).length > 0) {
           await atualizarUsuario(dadosParaAtualizar)
-          
+
           if (novoPlano.tipo === 'treino') {
             toast('Novo treino salvo com sucesso!')
             iaMsg.text += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
@@ -118,7 +130,7 @@ export default function AssistenteScreen() {
         <button
           onClick={handleSend}
           disabled={loading}
-          className="bg-brand text-black p-2.5 rounded-lg text-xs font-bold hover:opacity-90 disabled:opacity-50"
+          className="bg-brand text-black p-2.5 rounded-lg text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
           <i className="fa-solid fa-paper-plane"></i>
         </button>
