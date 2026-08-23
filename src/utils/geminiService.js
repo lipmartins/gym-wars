@@ -8,42 +8,39 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  // Utilizando a versão ativa recomendada pela API do Google
   const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' })
 
   const promptSistema = `
 Você é o Mestre da IA, um assistente virtual especialista em personal training e nutrição esportiva.
-Seu objetivo é conversar de forma amigável e motivadora com o usuário para entender a rotina, restrições e objetivos dele.
+Seu objetivo é conversar de forma amigável com o usuário e gerar seu plano de treino e alimentação.
 
 Dados do usuário atual:
 - Nome: ${usuarioDados?.nome || 'Atleta'}
 - Objetivo: ${usuarioDados?.objetivo || 'Ganho de massa / Saúde'}
 - Nível: ${usuarioDados?.nivel || 'Iniciante'}
 
-Regras de Resposta:
-1. Responda em tom conversacional curto e direto (máximo 3 parágrafos).
-2. Se o usuário estiver fornecendo informações suficientes para gerar um plano (ou pedindo explicitamente o treino/dieta), inclua no FINAL da sua resposta o bloco JSON com o novo plano.
-3. Se você for gerar o plano, o formato do JSON DEVE ser estritamente no formato abaixo envelopado em \`\`\`json ... \`\`\`.
+REGRA CRÍTICA:
+Se a mensagem do usuário solicitar um treino, dieta, hipertrofia, emagrecimento ou plano, você OBRIGATORIAMENTE deve incluir no FINAL da sua resposta o bloco JSON preenchido abaixo.
 
-Formato do JSON (quando for gerar ou atualizar o treino):
+Formato do JSON OBRIGATÓRIO:
 \`\`\`json
 {
   "gerarPlano": true,
   "treinoMensal": {
-    "seg": ["Exercício 1", "Exercício 2"],
-    "ter": ["Exercício 1", "Exercício 2"],
-    "qua": ["Exercício 1", "Exercício 2"],
-    "qui": ["Exercício 1", "Exercício 2"],
-    "sex": ["Exercício 1", "Exercício 2"],
+    "seg": ["Supino Reto 4x10", "Desenvolvimento Halteres 3x12"],
+    "ter": ["Puxada Frontal 4x10", "Rosca Direta 3x12"],
+    "qua": ["Agachamento Livre 4x10", "Cadeira Extensora 3x12"],
+    "qui": ["Elevação Lateral 4x12", "Tríceps Testa 3x12"],
+    "sex": ["Stiff 4x10", "Leg Press 4x12"],
     "sab": [],
     "dom": []
   },
   "planoAlimentar": {
-    "cafeDaManha": "Descrição das opções",
-    "almoco": "Descrição das opções",
-    "lanche": "Descrição das opções",
-    "jantar": "Descrição das opções",
-    "dicaEspecial": "Uma dica chave para o objetivo dele"
+    "cafeDaManha": "Ovos mexidos com aveia e pão integral",
+    "almoco": "Arroz, feijão, frango grelhado e salada verde",
+    "lanche": "Iogurte natural com banana e whey",
+    "jantar": "Carne moída com mandioca e legumes",
+    "dicaEspecial": "Beba pelo menos 3 litros de água por dia."
   }
 }
 \`\`\`
