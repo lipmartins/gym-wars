@@ -13,6 +13,7 @@ export default function TreinoScreen() {
   const [categoriaSel, setCategoriaSel] = useState('cardio')
 
   if (!usuarioDados) return null
+  
   const treinoMensal = usuarioDados.treinoMensal || {}
   const planoAlimentar = usuarioDados.planoAlimentar || {
     cafeDaManha: '',
@@ -24,24 +25,23 @@ export default function TreinoScreen() {
 
   const adicionarExercicio = async (ex) => {
     const novo = { ...treinoMensal }
-    if (!novo[diaSelecionado]) novo[diaSelecionado] = []
-    novo[diaSelecionado] = [...novo[diaSelecionado], ex]
+    const listaDia = Array.isArray(novo[diaSelecionado]) ? novo[diaSelecionado] : []
+    novo[diaSelecionado] = [...listaDia, ex]
     await atualizarUsuario({ treinoMensal: novo })
     toast('Exercício adicionado!')
   }
 
   const removerExercicio = async (diaKey, idx) => {
     const novo = { ...treinoMensal }
-    if (novo[diaKey]) {
+    if (Array.isArray(novo[diaKey])) {
       novo[diaKey] = novo[diaKey].filter((_, i) => i !== idx)
       await atualizarUsuario({ treinoMensal: novo })
       toast('Exercício removido', 'info')
     }
   }
 
-  // Permite editar o plano alimentar diretamente na tela
   const editarRefeicao = async (campo, valorAtual) => {
-    const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual)
+    const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual || '')
     if (novoTexto !== null) {
       const novaDieta = {
         ...planoAlimentar,
@@ -90,7 +90,9 @@ export default function TreinoScreen() {
       {abaAtiva === 'treino' && (
         <div className="space-y-4">
           {DIAS_SEMANA_CHAVES.map((diaKey) => {
-            const lista = treinoMensal[diaKey] || []
+            const rawLista = treinoMensal[diaKey]
+            const lista = Array.isArray(rawLista) ? rawLista : []
+
             return (
               <div key={diaKey} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
                 <h3 className="font-bold text-sm text-brand">{DIAS_SEMANA_NOMES[diaKey]}</h3>
