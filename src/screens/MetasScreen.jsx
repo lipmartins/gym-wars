@@ -213,7 +213,7 @@ export default function MetasScreen() {
                     <p className="text-sm font-bold text-white flex items-center gap-2">
                       <i className={`fa-solid ${meta.icon} ${meta.iconColor}`}></i> {meta.nome}
                     </p>
-                    <p className="text-xs text-brand font-semibold">
+                    <p className="text-xs text-brand font-semibold mt-0.5">
                       +{meta.xp} XP
                       {meta.atributos?.forca ? ` | +${meta.atributos.forca} Força` : ''}
                       {meta.atributos?.resistencia ? ` | +${meta.atributos.resistencia} Resistência` : ''}
