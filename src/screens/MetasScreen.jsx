@@ -24,7 +24,7 @@ export default function MetasScreen() {
   const hojeStr = dataLocalKey()
   const mesAtualStr = hojeStr.substring(0, 7)
 
-  // Gerenciamento seguro das metas concluídas hoje (usando localStorage como cache de segurança do dia)
+  // Gerenciamento seguro das metas concluídas hoje
   const [concluidasLocal, setConcluidasLocal] = useState(() => {
     try {
       const salvo = localStorage.getItem(`metas_concluidas_${hojeStr}`)
@@ -34,22 +34,20 @@ export default function MetasScreen() {
     }
   })
 
-  // Sincroniza com os dados do usuário na primeira carga ou se o banco trouxer dados válidos de hoje
+  // Sincroniza com os dados do usuário
   useEffect(() => {
     if (!usuarioDados) return
 
-    const dadosBanco = usuarioDados.dataUltimaAtividade === hojeStr ? (usuarioDados.metasConcluidasHoje || []) : []
-    
-    // Se o banco tem dados de hoje e o local está vazio ou menor, prioriza o banco
+    const rawMetas = usuarioDados.dataUltimaAtividade === hojeStr ? usuarioDados.metasConcluidasHoje : []
+    const dadosBanco = Array.isArray(rawMetas) ? rawMetas : []
+
     if (dadosBanco.length > 0) {
       setConcluidasLocal(dadosBanco)
       localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(dadosBanco))
     } else if (concluidasLocal.length > 0 && usuarioDados.dataUltimaAtividade === hojeStr) {
-      // Se o local tem dados e o banco perdeu, atualiza o banco silenciosamente
       atualizarUsuario({ metasConcluidasHoje: concluidasLocal, dataUltimaAtividade: hojeStr })
     }
 
-    // Reset mensal da temporada
     if (usuarioDados.mesTemporada !== mesAtualStr) {
       atualizarUsuario({ xpTemporada: 0, mesTemporada: mesAtualStr })
     }
@@ -57,7 +55,10 @@ export default function MetasScreen() {
 
   if (!usuarioDados) return null
 
-  const registrosCorporais = usuarioDados.evolucao_corporal || []
+  // TRAVA DE SEGURANÇA CONTRA ERROS DE .map
+  const rawRegistros = usuarioDados.evolucao_corporal
+  const registrosCorporais = Array.isArray(rawRegistros) ? rawRegistros : []
+  const metasLista = Array.isArray(METAS_DIARIAS) ? METAS_DIARIAS : []
 
   const cumprirMeta = async (meta) => {
     if (concluidasLocal.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
@@ -65,7 +66,7 @@ export default function MetasScreen() {
     const novasConcluidas = [...concluidasLocal, meta.id]
     setConcluidasLocal(novasConcluidas)
     localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(novasConcluidas))
-    
+
     const novoXpTotal = (usuarioDados.xp || 0) + meta.xp
     const novoXpTemporada = (usuarioDados.xpTemporada || 0) + meta.xp
 
@@ -77,9 +78,9 @@ export default function MetasScreen() {
       dataUltimaAtividade: hojeStr,
     }
 
-    if (meta.atributos.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
-    if (meta.atributos.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
-    if (meta.atributos.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
+    if (meta.atributos?.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
+    if (meta.atributos?.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
+    if (meta.atributos?.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
 
     const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
     updates.historicoDias = historicoDias
@@ -88,7 +89,7 @@ export default function MetasScreen() {
     toast(`Meta concluída! +${meta.xp} XP`)
   }
 
-  // Funções da Evolução Corporal (Intactas e isoladas)
+  // Funções da Evolução Corporal
   function abrirSeletor(tipo) {
     setTipoAtual(tipo)
     fileRef.current?.click()
@@ -204,7 +205,7 @@ export default function MetasScreen() {
           </div>
 
           <div className="space-y-3">
-            {METAS_DIARIAS.map((meta) => {
+            {metasLista.map((meta) => {
               const feito = concluidasLocal.includes(meta.id)
               return (
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
@@ -214,9 +215,9 @@ export default function MetasScreen() {
                     </p>
                     <p className="text-xs text-brand font-semibold">
                       +{meta.xp} XP
-                      {meta.atributos.forca ? ` | +${meta.atributos.forca} Força` : ''}
-                      {meta.atributos.resistencia ? ` | +${meta.atributos.resistencia} Resistência` : ''}
-                      {meta.atributos.disciplina ? ` | +${meta.atributos.disciplina} Disciplina` : ''}
+                      {meta.atributos?.forca ? ` | +${meta.atributos.forca} Força` : ''}
+                      {meta.atributos?.resistencia ? ` | +${meta.atributos.resistencia} Resistência` : ''}
+                      {meta.atributos?.disciplina ? ` | +${meta.atributos.disciplina} Disciplina` : ''}
                     </p>
                   </div>
                   <button
@@ -319,7 +320,7 @@ export default function MetasScreen() {
                   <div key={reg.id} className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-3">
                     <div className="flex justify-between items-center border-b border-gray-800/80 pb-2">
                       <span className="text-xs font-bold text-brand flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5" /> Data: {reg.data.split('-').reverse().join('/')}
+                        <Calendar className="w-3.5 h-3.5" /> Data: {reg.data ? reg.data.split('-').reverse().join('/') : ''}
                       </span>
                       <button
                         onClick={() => excluirRegistroCorporal(reg.id)}
