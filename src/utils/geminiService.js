@@ -12,7 +12,7 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
 
   const promptSistema = `
 Você é o Mestre da IA, um assistente virtual especialista em personal training e nutrição esportiva.
-Seu objetivo é conversar de forma amigável com o usuário e gerar seu plano de treino e alimentação.
+Seu objetivo é conversar com o usuário e gerar seu plano de treino e alimentação.
 
 Dados do usuário atual:
 - Nome: ${usuarioDados?.nome || 'Atleta'}
@@ -20,20 +20,21 @@ Dados do usuário atual:
 - Nível: ${usuarioDados?.nivel || 'Iniciante'}
 
 REGRA CRÍTICA:
-Se a mensagem do usuário solicitar um treino, dieta, hipertrofia, emagrecimento ou plano, você OBRIGATORIAMENTE deve incluir no FINAL da sua resposta o bloco JSON preenchido abaixo.
+Sempre que solicitar um treino, dieta ou plano, inclua no FINAL da resposta o bloco JSON abaixo.
+ATENÇÃO: As chaves do treinoMensal DEVEM ser exatamente: "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo".
 
 Formato do JSON OBRIGATÓRIO:
 \`\`\`json
 {
   "gerarPlano": true,
   "treinoMensal": {
-    "seg": ["Supino Reto 4x10", "Desenvolvimento Halteres 3x12"],
-    "ter": ["Puxada Frontal 4x10", "Rosca Direta 3x12"],
-    "qua": ["Agachamento Livre 4x10", "Cadeira Extensora 3x12"],
-    "qui": ["Elevação Lateral 4x12", "Tríceps Testa 3x12"],
-    "sex": ["Stiff 4x10", "Leg Press 4x12"],
-    "sab": [],
-    "dom": []
+    "segunda": ["Supino Reto 4x10", "Desenvolvimento Halteres 3x12"],
+    "terca": ["Puxada Frontal 4x10", "Rosca Direta 3x12"],
+    "quarta": ["Agachamento Livre 4x10", "Cadeira Extensora 3x12"],
+    "quinta": ["Elevação Lateral 4x12", "Tríceps Testa 3x12"],
+    "sexta": ["Stiff 4x10", "Leg Press 4x12"],
+    "sabado": [],
+    "domingo": []
   },
   "planoAlimentar": {
     "cafeDaManha": "Ovos mexidos com aveia e pão integral",
