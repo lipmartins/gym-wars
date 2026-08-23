@@ -11,7 +11,7 @@ export default function AssistenteScreen() {
     {
       id: 1,
       sender: 'ia',
-      text: `Saudações, ${usuarioDados?.nome || 'Atleta'}! Sou o Mestre da IA. Me conte como é sua rotina e qual é seu foco atual para forjarmos seu plano perfeito!`
+      text: `Saudações, ${usuarioDados?.nome || 'Atleta'}! Sou o Mestre da IA. Me diga: prefere ajustar seu treino ou seu plano de alimentação hoje?`
     }
   ])
   const [input, setInput] = useState('')
@@ -48,18 +48,30 @@ export default function AssistenteScreen() {
       if (novoPlano) {
         const dadosParaAtualizar = {}
 
-        if (novoPlano.treinoMensal) {
+        // Atualiza apenas Treino
+        if ((novoPlano.tipo === 'treino' || novoPlano.tipo === 'ambos') && novoPlano.treinoMensal) {
           dadosParaAtualizar.treinoMensal = normalizarTreino(novoPlano.treinoMensal)
         }
 
-        if (novoPlano.planoAlimentar) {
+        // Atualiza apenas Dieta
+        if ((novoPlano.tipo === 'dieta' || novoPlano.tipo === 'ambos') && novoPlano.planoAlimentar) {
           dadosParaAtualizar.planoAlimentar = novoPlano.planoAlimentar
         }
 
-        await atualizarUsuario(dadosParaAtualizar)
-        
-        toast('Treino e dieta salvos com sucesso!')
-        iaMsg.text += '\n\n⚡ **Seu treino e plano alimentar foram sincronizados! Acesse a aba Treino para conferir.**'
+        if (Object.keys(dadosParaAtualizar).length > 0) {
+          await atualizarUsuario(dadosParaAtualizar)
+          
+          if (novoPlano.tipo === 'treino') {
+            toast('Novo treino salvo na aba Treino!')
+            iaMsg.text += '\n\n⚡ **Seu treino foi atualizado com sucesso!**'
+          } else if (novoPlano.tipo === 'dieta') {
+            toast('Nova dieta salva na aba Alimentação!')
+            iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado com sucesso!**'
+          } else {
+            toast('Treino e alimentação sincronizados!')
+            iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
+          }
+        }
       }
 
       setMessages((prev) => [...prev, iaMsg])
@@ -91,7 +103,7 @@ export default function AssistenteScreen() {
         ))}
         {loading && (
           <div className="bg-cardBg text-gray-400 p-3 rounded-xl text-xs border border-gray-800 w-fit animate-pulse">
-            <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> Forjando seu plano...
+            <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> Processando seu pedido...
           </div>
         )}
       </div>
@@ -102,7 +114,7 @@ export default function AssistenteScreen() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Fale com o Mestre da IA..."
+          placeholder="Ex: Monte uma dieta para ganho de massa..."
           className="flex-1 bg-transparent text-xs text-white focus:outline-none px-2"
         />
         <button
