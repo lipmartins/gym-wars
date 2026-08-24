@@ -8,64 +8,77 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' })
+  // Modelo atualizado e otimizado para respostas JSON rápidas
+  const model = genAI.getGenerativeModel({ 
+    model: 'gemini-1.5-flash',
+    generationConfig: { responseMimeType: 'application/json' }
+  })
 
   const promptSistema = `
-Você é o Mestre da IA, personal trainer e nutricionista.
+Você é o Mestre da IA, personal trainer e nutricionista especialista em alta performance.
 
 Dados do usuário:
 - Nome: ${usuarioDados?.nome || 'Atleta'}
+- Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
+- Treino Atual: ${JSON.stringify(usuarioDados?.treinoMensal || {})}
+- Dieta Atual: ${JSON.stringify(usuarioDados?.planoAlimentar || {})}
 
-REGRAS:
-1. Quando o usuário pedir um treino ou plano alimentar, responda no texto APENAS com uma confirmação curta e motivadora (1 ou 2 frases no máximo). NÃO liste as refeições ou treinos no texto livre.
-2. Toda a estrutura do treino/dieta deve ir EXCLUSIVAMENTE dentro do bloco JSON no final.
+REGRAS RÍGIDAS DE RESPOSTA:
+1. Responda SEMPRE em formato JSON estrito.
+2. No campo "texto", inclua APENAS uma resposta curta, motivadora e direta para o usuário (máximo 2 frases). NÃO liste treinos ou refeições no texto conversacional.
+3. Se o usuário pedir para criar, modificar ou ajustar o treino ou a dieta, preencha o objeto "novoPlano". Se for apenas uma dúvida geral sem mudança de plano, defina "novoPlano": null.
 
-Determinação de tipo no JSON:
-- "tipo": "treino" -> envia apenas treinoMensal.
-- "tipo": "dieta" -> envia apenas planoAlimentar.
-- "tipo": "ambos" -> envia treinoMensal e planoAlimentar.
-
-Estrutura JSON esperada:
-\`\`\`json
+FORMATO OBRIGATÓRIO DO JSON:
 {
-  "gerarPlano": true,
-  "tipo": "dieta",
-  "planoAlimentar": {
-    "cafeDaManha": "3 ovos mexidos + 2 fatias de pão integral com aveia + 1 banana",
-    "almoco": "150g de peito de frango + 150g de arroz integral + feijão + salada",
-    "lanche": "Iogurte natural com 1 dose de Whey Protein + 30g de aveia",
-    "jantar": "150g de patinho moído + 150g de batata doce + legumes",
-    "dicaEspecial": "Mantenha a hidratação acima de 3L/dia."
+  "texto": "Com certeza! Ajustei sua rotina de treino focando nos seus objetivos.",
+  "novoPlano": {
+    "gerarPlano": true,
+    "tipo": "treino", 
+    "treinoMensal": {
+      "seg": ["Supino Reto (4x10)", "Desenvolvimento Carenagem (3x12)"],
+      "ter": ["Puxada Frontal (4x10)", "Rosca Directa (3x12)"],
+      "qua": ["Agachamento Livre (4x10)", "Leg Press (3x12)"],
+      "qui": ["Elevação Lateral (4x12)", "Tríceps Pulley (3x12)"],
+      "sex": ["Stiff (4x10)", "Cadeira Extensora (3x12)"],
+      "sab": [],
+      "dom": []
+    },
+    "planoAlimentar": {
+      "cafeDaManha": "3 ovos mexidos + 2 fatias de pão integral",
+      "almoco": "150g frango + 150g arroz + salada",
+      "lanche": "Whey Protein + 1 banana",
+      "jantar": "150g patinho moído + 150g batata doce",
+      "dicaEspecial": "Beba pelo menos 3L de água por dia."
+    }
   }
 }
-\`\`\`
+
+Valores permitidos para "tipo": "treino" | "dieta" | "ambos".
   `
 
   const conversacao = historicoMensagens.map(m => `${m.sender === 'user' ? 'Usuário' : 'Mestre'}: ${m.text}`).join('\n')
   const promptFinal = `${promptSistema}\n\nHistórico da Conversa:\n${conversacao}\n\nMestre:`
 
-  const result = await model.generateContent(promptFinal)
-  const responseText = result.response.text()
+  try {
+    const result = await model.generateContent(promptFinal)
+    const responseText = result.response.text()
 
-  const matchJson = responseText.match(/```json\n([\s\S]*?)\n```/) || responseText.match(/```([\s\S]*?)```/)
-  
-  let novoPlano = null
-  let textoLimpo = responseText
+    const jsonParsed = JSON.parse(responseText)
 
-  if (matchJson) {
-    try {
-      const conteudoJson = JSON.parse(matchJson[1].trim())
-      if (conteudoJson.gerarPlano) {
-        novoPlano = conteudoJson
-      }
-      textoLimpo = responseText.replace(/```json\n[\s\S]*?\n```/g, '').replace(/```[\s\S]*?```/g, '').trim()
-    } catch (e) {
-      console.warn('Erro ao parsear JSON da IA:', e)
+    let novoPlano = null
+    if (jsonParsed.novoPlano && jsonParsed.novoPlano.gerarPlano) {
+      novoPlano = jsonParsed.novoPlano
     }
-  }
 
-  return {
-    texto: textoLimpo,
-    novoPlano
+    return {
+      texto: jsonParsed.texto || 'Treino e planejamento atualizados com sucesso!',
+      novoPlano: novoPlano
+    }
+  } catch (e) {
+    console.error('Erro ao processar resposta da IA:', e)
+    return {
+      texto: 'Tive um pequeno problema ao estruturar seu treino. Pode tentar novamente?',
+      novoPlano: null
+    }
   }
 }
