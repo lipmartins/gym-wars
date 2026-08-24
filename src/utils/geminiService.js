@@ -42,14 +42,15 @@ Se for apenas uma dúvida ou conversa simples sem pedir mudança de treino/dieta
   const ultimaMensagem = historicoMensagens[historicoMensagens.length - 1]?.text || ''
   const promptFinal = `${promptSistema}\n\nSolicitação do Usuário: "${ultimaMensagem}"`
 
-  // Endpoint direto da API REST do Gemini (compatível com qualquer versão do SDK)
-  const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`
+  // Endpoint atualizado utilizando gemini-2.5-flash e header x-goog-api-key
+  const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
 
   try {
     const response = await fetch(URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'x-goog-api-key': API_KEY
       },
       body: JSON.stringify({
         contents: [
