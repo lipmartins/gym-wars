@@ -8,21 +8,19 @@ export async function enviarMensagemChatIA(historicoMensagens, usuarioDados) {
     throw new Error('Chave VITE_GEMINI_API_KEY não configurada no ambiente.')
   }
 
-  // Configuração nativa que FORÇA o Gemini a retornar APENAS JSON puro
-  const model = genAI.getGenerativeModel({ 
-    model: 'gemini-1.5-flash',
-    generationConfig: {
-      responseMimeType: 'application/json'
-    }
-  })
+  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
 
   const promptSistema = `
 Você é o Mestre da IA, personal trainer e nutricionista.
 Atleta: ${usuarioDados?.nome || 'Atleta'} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
 
-ESQUEMA OBRIGATÓRIO DE RESPOSTA (Retorne APENAS o JSON):
+REGRAS RÍGIDAS DE RESPOSTA:
+1. Responda ESTRITAMENTE em formato JSON.
+2. Não adicione nenhum texto conversacional fora da estrutura JSON.
+
+ESQUEMA JSON DE RESPOSTA:
 {
-  "texto": "Sua mensagem curta de confirmação aqui (máximo 2 frases).",
+  "texto": "Mensagem curta de confirmação (máximo 2 frases).",
   "novoPlano": {
     "gerarPlano": true,
     "tipo": "treino",
@@ -38,28 +36,31 @@ ESQUEMA OBRIGATÓRIO DE RESPOSTA (Retorne APENAS o JSON):
   }
 }
 
-REGRAS:
-1. Se o usuário solicitar treino ou alteração na rotina, monte a estrutura no campo "treinoMensal" com as chaves "seg", "ter", "qua", "qui", "sex", "sab", "dom".
-2. No campo "texto", diga apenas que o treino foi atualizado. NÃO liste os exercícios em texto.
-3. Se for apenas conversa formal sem alteração de treino, defina "novoPlano": null.
+Se o usuário não pediu alterações na rotina de treino ou dieta, defina "novoPlano": null.
 `
 
-  // Pega apenas as últimas mensagens para não poluir o prompt
-  const ultimasMensagens = historicoMensagens.slice(-4)
-  const conversacao = ultimasMensagens.map(m => `${m.sender === 'user' ? 'Usuário' : 'Mestre'}: ${m.text}`).join('\n')
-  
-  const promptFinal = `${promptSistema}\n\nConversa Recente:\n${conversacao}\n\nMestre:`
+  const ultimaMensagem = historicoMensagens[historicoMensagens.length - 1]?.text || ''
+  const promptFinal = `${promptSistema}\n\nPedido do Usuário: ${ultimaMensagem}`
 
   try {
     const result = await model.generateContent(promptFinal)
-    const responseText = result.response.text()
+    const responseText = result.response.text() || ''
 
-    // Como o responseMimeType está ativo, o retorno já é garantido como JSON
-    const jsonParsed = JSON.parse(responseText)
+    // Extrai com segurança o bloco JSON ignorando crases ou texto ao redor
+    const matchJson = responseText.match(/\{[\s\S]*\}/)
 
+    if (matchJson) {
+      const jsonParsed = JSON.parse(matchJson[0])
+      return {
+        texto: jsonParsed.texto || 'Treino atualizado com sucesso!',
+        novoPlano: jsonParsed.novoPlano || null
+      }
+    }
+
+    // Retorno fallback caso a IA responda em texto puro
     return {
-      texto: jsonParsed.texto || 'Treino atualizado com sucesso!',
-      novoPlano: jsonParsed.novoPlano || null
+      texto: responseText.replace(/```[a-z]*/g, '').trim(),
+      novoPlano: null
     }
   } catch (e) {
     console.error('Erro no geminiService:', e)
