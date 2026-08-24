@@ -17,9 +17,9 @@ export default function AssistenteScreen() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // FUNÇÃO CORRIGIDA: Grava tanto no formato abreviado (seg) quanto extenso (segunda)
+  // Normaliza garantindo que chaves abreviadas e extensas existam
   const normalizarTreino = (rawTreino) => {
-    if (!rawTreino) return {}
+    if (!rawTreino || typeof rawTreino !== 'object') return {}
 
     const seg = Array.isArray(rawTreino.seg) ? rawTreino.seg : (Array.isArray(rawTreino.segunda) ? rawTreino.segunda : [])
     const ter = Array.isArray(rawTreino.ter) ? rawTreino.ter : (Array.isArray(rawTreino.terca) ? rawTreino.terca : [])
@@ -69,24 +69,28 @@ export default function AssistenteScreen() {
         }
 
         if (Object.keys(dadosParaAtualizar).length > 0) {
-          await atualizarUsuario(dadosParaAtualizar)
+          try {
+            await atualizarUsuario(dadosParaAtualizar)
 
-          if (novoPlano.tipo === 'treino') {
-            toast('Novo treino salvo com sucesso!')
-            iaMsg.text += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
-          } else if (novoPlano.tipo === 'dieta') {
-            toast('Nova dieta salva com sucesso!')
-            iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado!**'
-          } else {
-            toast('Treino e alimentação atualizados!')
-            iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados!**'
+            if (novoPlano.tipo === 'treino') {
+              toast('Novo treino salvo com sucesso!')
+              iaMsg.text += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
+            } else if (novoPlano.tipo === 'dieta') {
+              toast('Nova dieta salva com sucesso!')
+              iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado!**'
+            } else {
+              toast('Treino e alimentação atualizados!')
+              iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados!**'
+            }
+          } catch (updateErr) {
+            console.error('Erro ao salvar no banco:', updateErr)
           }
         }
       }
 
       setMessages((prev) => [...prev, iaMsg])
     } catch (error) {
-      console.error(error)
+      console.error('Erro no envio da mensagem:', error)
       setMessages((prev) => [
         ...prev,
         { id: Date.now(), sender: 'ia', text: 'Erro ao processar mensagem. Tente novamente.' }
