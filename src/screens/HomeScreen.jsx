@@ -14,39 +14,60 @@ export default function HomeScreen({ onNavigate }) {
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
 
-  // Estado local para garantir o bloqueio instantâneo do check-in na interface
+  const hojeStr = dataLocalKey() // Formato YYYY-MM-DD
   const [checkinFeitoHoje, setCheckinFeitoHoje] = useState(false)
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
-  // Sincroniza o bloqueio com os dados vindos do banco de dados/AuthContext
+  // 1. SINCRONIZAÇÃO E TRAVA DIÁRIA
+  // Se a data de hoje for igual à data do último check-in, bloqueia. Virou o dia, libera!
   useEffect(() => {
-    if (usuarioDados?.dataUltimaAtividade === dataLocalKey()) {
+    if (usuarioDados?.dataUltimaAtividade === hojeStr) {
       setCheckinFeitoHoje(true)
+    } else {
+      setCheckinFeitoHoje(false)
     }
-  }, [usuarioDados?.dataUltimaAtividade])
+  }, [usuarioDados?.dataUltimaAtividade, hojeStr])
 
-  // Atualiza o ranking observando o xpTemporada
+  // 2. ATUALIZAÇÃO DO RANKING
   useEffect(() => {
     carregarRanking()
       ? carregarRanking().then(res => setRanking(Array.isArray(res) ? res : [])).catch(() => {})
       : setRanking([])
   }, [usuarioDados?.xpTemporada])
 
-  // Tratamento de segurança para o treino não quebrar a tela se for objeto
+  // 3. EXTRAÇÃO INTELIGENTE DO TREINO DO DIA
   const treinoHoje = () => {
-    const hojeChave = DIAS_SEMANA_CURTO[new Date().getDay()]
-    const rawTreino = (usuarioDados?.treinoMensal || {})[hojeChave]
-    return Array.isArray(rawTreino) ? rawTreino : []
+    const hojeChaveCurta = DIAS_SEMANA_CURTO[new Date().getDay()] // ex: 'seg'
+    const fonteTreino = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual || usuarioDados?.treino || {}
+
+    if (typeof fonteTreino !== 'object' || !fonteTreino) return []
+
+    // Procura por variações de chave (ex: 'seg' ou 'segunda')
+    let lista = fonteTreino[hojeChaveCurta]
+    if (!lista) {
+      const chaveExtensa = Object.keys(fonteTreino).find(k => k.toLowerCase().startsWith(hojeChaveCurta))
+      if (chaveExtensa) lista = fonteTreino[chaveExtensa]
+    }
+
+    if (Array.isArray(lista)) {
+      return lista.map(item => {
+        if (typeof item === 'string') return item
+        if (typeof item === 'object' && item !== null) {
+          return `${item.nome || 'Exercício'} ${item.series ? `(${item.series}x${item.repeticoes || ''})` : ''}`
+        }
+        return String(item)
+      })
+    }
+
+    return []
   }
 
   const handleCheckin = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    const hojeStr = dataLocalKey()
-
-    // Validação dupla de segurança (Estado local + Dados salvos)
+    // Validação de segurança antes do upload
     if (checkinFeitoHoje || usuarioDados?.dataUltimaAtividade === hojeStr) {
       toast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -63,7 +84,7 @@ export default function HomeScreen({ onNavigate }) {
       const novoXpTotal = (usuarioDados?.xp || 0) + xpGanho
       const novoXpTemporada = (usuarioDados?.xpTemporada || 0) + xpGanho
 
-      // 1. Atualiza no banco de dados / AuthContext
+      // Grava no banco e atualiza dataUltimaAtividade com a data atual
       await atualizarUsuario({
         xp: novoXpTotal,
         xpTemporada: novoXpTemporada,
@@ -77,7 +98,7 @@ export default function HomeScreen({ onNavigate }) {
         dataUltimaAtividade: hojeStr,
       })
 
-      // 2. Trava o botão imediatamente na tela
+      // Trava imediatamente a interface
       setCheckinFeitoHoje(true)
       toast('Check-in realizado! +50 XP')
     } catch (err) {
@@ -88,18 +109,14 @@ export default function HomeScreen({ onNavigate }) {
     }
   }
 
-  // Garantia de segurança contra erros em metasConcluidas
   const rawMetas = usuarioDados?.metasConcluidasHoje
   const metasConcluidas = Array.isArray(rawMetas) ? rawMetas : []
-
-  // Garantia de segurança para a lista de METAS_DIARIAS
   const listaMetas = Array.isArray(METAS_DIARIAS) ? METAS_DIARIAS : []
-
   const exerciciosHoje = treinoHoje()
 
   return (
     <section className="space-y-5">
-      {/* Card principal */}
+      {/* Card principal do usuário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 relative overflow-hidden">
         <div className="flex items-center gap-3">
           <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} xp={usuarioDados?.xp} size="md" showBadge />
@@ -120,9 +137,7 @@ export default function HomeScreen({ onNavigate }) {
             <div className="mt-2">
               <div className="flex justify-between text-[10px] text-gray-400 mb-1">
                 <span>Nível {rpg.nivel}</span>
-                <span>
-                  {rpg.xpAtualNivel || 0}/100 XP
-                </span>
+                <span>{rpg.xpAtualNivel || 0}/100 XP</span>
               </div>
               <div className="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
                 <div className="bg-brand h-full transition-all duration-500" style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%` }}></div>
@@ -153,7 +168,7 @@ export default function HomeScreen({ onNavigate }) {
         </div>
       </div>
 
-      {/* Check-in */}
+      {/* Check-in Diário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex justify-between items-center">
           <span className="text-xs font-bold text-brand uppercase tracking-wider">Check-in de Treino</span>
@@ -166,13 +181,13 @@ export default function HomeScreen({ onNavigate }) {
             disabled
             className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
           >
-            <i className="fa-solid fa-circle-check text-brand"></i> Check-in de Hoje Concluído!
+            <i className="fa-solid fa-lock text-brand"></i> Check-in de Hoje Concluído! (Liberado Amanhã)
           </button>
         ) : (
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50"
+            className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
           >
             {uploading ? (
               <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
