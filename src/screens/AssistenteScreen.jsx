@@ -17,7 +17,6 @@ export default function AssistenteScreen() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Normaliza garantindo que chaves abreviadas e extensas existam
   const normalizarTreino = (rawTreino) => {
     if (!rawTreino || typeof rawTreino !== 'object') return {}
 
@@ -52,8 +51,7 @@ export default function AssistenteScreen() {
 
     try {
       const { texto, novoPlano } = await enviarMensagemChatIA(historicoAtualizado, usuarioDados)
-
-      const iaMsg = { id: Date.now() + 1, sender: 'ia', text: texto }
+      let mensagemRetorno = texto
 
       if (novoPlano) {
         const dadosParaAtualizar = {}
@@ -69,31 +67,27 @@ export default function AssistenteScreen() {
         }
 
         if (Object.keys(dadosParaAtualizar).length > 0) {
-          try {
-            await atualizarUsuario(dadosParaAtualizar)
+          await atualizarUsuario(dadosParaAtualizar)
 
-            if (novoPlano.tipo === 'treino') {
-              toast('Novo treino salvo com sucesso!')
-              iaMsg.text += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
-            } else if (novoPlano.tipo === 'dieta') {
-              toast('Nova dieta salva com sucesso!')
-              iaMsg.text += '\n\n⚡ **Seu plano alimentar foi atualizado!**'
-            } else {
-              toast('Treino e alimentação atualizados!')
-              iaMsg.text += '\n\n⚡ **Treino e plano alimentar atualizados!**'
-            }
-          } catch (updateErr) {
-            console.error('Erro ao salvar no banco:', updateErr)
+          if (novoPlano.tipo === 'treino') {
+            toast('Novo treino salvo!')
+            mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
+          } else if (novoPlano.tipo === 'dieta') {
+            toast('Nova dieta salva!')
+            mensagemRetorno += '\n\n⚡ **Seu plano alimentar foi atualizado na aba Alimentação!**'
+          } else {
+            toast('Treino e alimentação atualizados!')
+            mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
           }
         }
       }
 
-      setMessages((prev) => [...prev, iaMsg])
+      setMessages((prev) => [...prev, { id: Date.now() + 1, sender: 'ia', text: mensagemRetorno }])
     } catch (error) {
       console.error('Erro no envio da mensagem:', error)
       setMessages((prev) => [
         ...prev,
-        { id: Date.now(), sender: 'ia', text: 'Erro ao processar mensagem. Tente novamente.' }
+        { id: Date.now(), sender: 'ia', text: 'Erro ao processar sua mensagem. Tente novamente.' }
       ])
     } finally {
       setLoading(false)
@@ -128,7 +122,7 @@ export default function AssistenteScreen() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Ex: Monte um treino focado em hipertrofia..."
+          placeholder="Ex: Monte um treino focado em hipertrofia ou uma dieta de 2500 kcal..."
           className="flex-1 bg-transparent text-xs text-white focus:outline-none px-2"
         />
         <button
