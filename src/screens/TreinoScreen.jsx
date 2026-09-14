@@ -14,11 +14,9 @@ export default function TreinoScreen() {
 
   if (!usuarioDados) return null
 
-  // 1. COMPATIBILIZAÇÃO/PARSE DOS DADOS DE TREINO DA IA E DO SISTEMA
   const extrairTreinoFormatado = () => {
     let raw = usuarioDados.treinoMensal || usuarioDados.treinoAtual || usuarioDados.treino || usuarioDados.treino_semanal || {}
 
-    // Caso a IA tenha retornado como String JSON
     if (typeof raw === 'string') {
       try {
         raw = JSON.parse(raw)
@@ -27,28 +25,28 @@ export default function TreinoScreen() {
       }
     }
 
-    const resultado = {}
+    const resultado = { seg: [], ter: [], qua: [], qui: [], sex: [], sab: [], dom: [] }
 
-    // Se a IA salvou como Array [ { dia: 'seg', exercicios: [...] } ]
     if (Array.isArray(raw)) {
       raw.forEach((item) => {
         if (!item) return
-        const key = item.dia || item.diaChave || 'seg'
+        const key = (item.dia || item.diaChave || 'seg').toLowerCase().substring(0, 3)
         const exList = Array.isArray(item.exercicios)
           ? item.exercicios.map((e) => (typeof e === 'string' ? e : `${e.nome || 'Exercício'} ${e.series ? `(${e.series}x${e.repeticoes || ''})` : ''}`))
           : [String(item.descricao || item.nome || item)]
-        resultado[key] = [...(resultado[key] || []), ...exList]
+        
+        if (resultado[key]) {
+          resultado[key] = [...resultado[key], ...exList]
+        }
       })
       return resultado
     }
 
-    // Se for Objeto { seg: [...], ter: [...] } ou Mapeamento de Dias em Português
     if (typeof raw === 'object' && raw !== null) {
       Object.keys(raw).forEach((key) => {
         const keyLower = key.toLowerCase()
-        let chaveNormalizada = keyLower
+        let chaveNormalizada = null
 
-        // Normalização de chaves como "Segunda", "Terça" para "seg", "ter"
         if (keyLower.includes('seg')) chaveNormalizada = 'seg'
         else if (keyLower.includes('ter')) chaveNormalizada = 'ter'
         else if (keyLower.includes('qua')) chaveNormalizada = 'qua'
@@ -57,17 +55,19 @@ export default function TreinoScreen() {
         else if (keyLower.includes('sab') || keyLower.includes('sáb')) chaveNormalizada = 'sab'
         else if (keyLower.includes('dom')) chaveNormalizada = 'dom'
 
-        const valor = raw[key]
-        if (Array.isArray(valor)) {
-          resultado[chaveNormalizada] = valor.map((ex) => {
-            if (typeof ex === 'string') return ex
-            if (typeof ex === 'object' && ex !== null) {
-              return `${ex.nome || 'Exercício'} ${ex.series ? `(${ex.series}x${ex.repeticoes || ''})` : ''}`
-            }
-            return String(ex)
-          })
-        } else if (typeof valor === 'string') {
-          resultado[chaveNormalizada] = [valor]
+        if (chaveNormalizada) {
+          const valor = raw[key]
+          if (Array.isArray(valor)) {
+            resultado[chaveNormalizada] = valor.map((ex) => {
+              if (typeof ex === 'string') return ex
+              if (typeof ex === 'object' && ex !== null) {
+                return `${ex.nome || 'Exercício'} ${ex.series ? `(${ex.series}x${ex.repeticoes || ''})` : ''}`
+              }
+              return String(ex)
+            })
+          } else if (typeof valor === 'string') {
+            resultado[chaveNormalizada] = [valor]
+          }
         }
       })
     }
@@ -116,7 +116,6 @@ export default function TreinoScreen() {
 
   return (
     <section className="space-y-4 pb-10">
-      {/* Cabeçalho */}
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-brand">Planejamento</h2>
         <span className="text-xs text-gray-400">
@@ -124,14 +123,11 @@ export default function TreinoScreen() {
         </span>
       </div>
 
-      {/* Seletor de Abas */}
       <div className="flex bg-cardBg p-1 rounded-xl border border-gray-800">
         <button
           onClick={() => setAbaAtiva('treino')}
           className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-            abaAtiva === 'treino'
-              ? 'bg-brand text-black shadow-md'
-              : 'text-gray-400 hover:text-white'
+            abaAtiva === 'treino' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
           <i className="fa-solid fa-dumbbell mr-2"></i> Treino
@@ -139,16 +135,13 @@ export default function TreinoScreen() {
         <button
           onClick={() => setAbaAtiva('dieta')}
           className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-            abaAtiva === 'dieta'
-              ? 'bg-brand text-black shadow-md'
-              : 'text-gray-400 hover:text-white'
+            abaAtiva === 'dieta' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
           <i className="fa-solid fa-utensils mr-2"></i> Alimentação
         </button>
       </div>
 
-      {/* Aba Treino */}
       {abaAtiva === 'treino' && (
         <div className="space-y-4">
           {DIAS_SEMANA_CHAVES.map((diaKey) => {
@@ -184,7 +177,6 @@ export default function TreinoScreen() {
         </div>
       )}
 
-      {/* Aba Alimentação */}
       {abaAtiva === 'dieta' && (
         <div className="space-y-3">
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
@@ -246,8 +238,7 @@ export default function TreinoScreen() {
         </div>
       )}
 
-      {/* Modal para Escolha de Exercício */}
-      <Modal open={!!diaSelecionado} onClose={() => setDiaSelecionado(null)} title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}>
+      <Modal onClose="{()" open="{!!diaSelecionado}"> setDiaSelecionado(null)} title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}>
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             {Object.keys(EXERCICIO_CATEGORIAS).map((catKey) => {
