@@ -238,7 +238,11 @@ export default function TreinoScreen() {
         </div>
       )}
 
-      <Modal onClose="{()" open="{!!diaSelecionado}"> setDiaSelecionado(null)} title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}>
+      <Modal 
+        open={!!diaSelecionado} 
+        onClose={() => setDiaSelecionado(null)} 
+        title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}
+      >
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             {Object.keys(EXERCICIO_CATEGORIAS).map((catKey) => {
