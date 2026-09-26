@@ -7,7 +7,7 @@ const firebaseConfig = {
   apiKey: 'AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54',
   authDomain: 'gym-wars-71b27.firebaseapp.com',
   projectId: 'gym-wars-71b27',
-  storageBucket: 'gym-wars-71b27.firebasestorage.app',
+  storageBucket: 'gym-wars-71b27.appspot.com',
   messagingSenderId: '975648055135',
   appId: '1:975648055135:web:ba889a385a4feaf0b2e0ea',
   measurementId: 'G-NT20BGJGBK',
