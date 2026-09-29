@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app'
+import { initializeApp, getApps, getApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
@@ -13,7 +13,8 @@ const firebaseConfig = {
   measurementId: 'G-NT20BGJGBK',
 }
 
-const app = initializeApp(firebaseConfig)
+// Verifica se já existe uma instância iniciada. Se existir, reutiliza; se não, cria.
+const app = !getApps().length ? initializeApp(firebaseConfig) : getApp()
 
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()
