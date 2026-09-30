@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { enviarMensagemChatIA } from '../utils/geminiService'
 
-export function AssistenteIA({ usuario, onAtualizarPlano }) {
+export default function AssistenteIA({ usuario, onAtualizarPlano }) {
   const [mensagens, setMensagens] = useState([
     {
+      id: 1,
       sender: 'ia',
       text: `Saudações, ${usuario?.nome || 'Atleta'}! Sou o Mestre da IA. Me conte como está sua rotina de treinos, o que quer mudar ou como posso ajustar sua dieta hoje?`
     }
@@ -14,7 +15,9 @@ export function AssistenteIA({ usuario, onAtualizarPlano }) {
   const handleSend = async () => {
     if (!input.trim() || carregando) return
 
-    const novasMensagens = [...mensagens, { sender: 'user', text: input }]
+    const msgUsuario = { id: Date.now(), sender: 'user', text: input }
+    const novasMensagens = [...mensagens, msgUsuario]
+    
     setMensagens(novasMensagens)
     setInput('')
     setCarregando(true)
@@ -22,20 +25,19 @@ export function AssistenteIA({ usuario, onAtualizarPlano }) {
     try {
       const resultado = await enviarMensagemChatIA(novasMensagens, usuario)
       
-      setMensagens(prev => [...prev, { sender: 'ia', text: resultado.texto }])
+      setMensagens(prev => [...prev, { id: Date.now() + 1, sender: 'ia', text: resultado.texto }])
 
       if (resultado.novoPlano) {
-        // Salva o treino e a alimentação no estado global / localStorage
         onAtualizarPlano(resultado.novoPlano)
         setMensagens(prev => [
           ...prev, 
-          { sender: 'ia', text: '⚡ Seu treino e plano alimentar foram atualizados com sucesso nas abas de Treino e Alimentação!' }
+          { id: Date.now() + 2, sender: 'ia', text: '⚡ Seu treino e plano alimentar foram atualizados com sucesso nas abas de Treino e Alimentação!' }
         ])
       }
     } catch (err) {
       setMensagens(prev => [
         ...prev, 
-        { sender: 'ia', text: '⚠️ Tive um problema ao processar sua mensagem. Verifique sua conexão ou tente novamente.' }
+        { id: Date.now() + 3, sender: 'ia', text: '⚠️ Tive um problema ao processar sua mensagem. Verifique sua conexão ou tente novamente.' }
       ])
     } finally {
       setCarregando(false)
@@ -43,44 +45,42 @@ export function AssistenteIA({ usuario, onAtualizarPlano }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '80vh', padding: '16px' }}>
-      <div style={{ flex: 1, overflowY: 'auto', marginBottom: '16px' }}>
-        {mensagens.map((msg, idx) => (
+    <div className="flex flex-col h-[78vh] p-3 fade-in">
+      <div className="flex-1 overflow-y-auto space-y-3 mb-3 pr-1">
+        {mensagens.map((msg) => (
           <div 
-            key={idx} 
-            style={{ 
-              textAlign: msg.sender === 'user' ? 'right' : 'left',
-              margin: '8px 0'
-            }}
+            key={msg.id} 
+            className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
           >
-            <div style={{
-              display: 'inline-block',
-              padding: '10px 14px',
-              borderRadius: '12px',
-              background: msg.sender === 'user' ? '#10B981' : '#1F2937',
-              color: '#FFF',
-              maxWidth: '80%'
-            }}>
+            <div className={`max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed ${
+              msg.sender === 'user' 
+                ? 'bg-brand text-black font-semibold rounded-tr-none' 
+                : 'bg-cardBg border border-gray-800 text-gray-200 rounded-tl-none shadow-md'
+            }`}>
               {msg.text}
             </div>
           </div>
         ))}
-        {carregando && <p style={{ color: '#aaa', fontStyle: 'italic' }}>Mestre da IA está digitando...</p>}
+        {carregando && (
+          <div className="text-xs text-brand italic animate-pulse">
+            Mestre da IA está a analisar o teu treino...
+          </div>
+        )}
       </div>
 
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div className="flex gap-2 bg-cardBg p-2 rounded-xl border border-gray-800">
         <input 
           type="text" 
           value={input} 
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && handleSend()}
           placeholder="Converse com a IA sobre seu treino e dieta..."
-          style={{ flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid #374151', background: '#111827', color: '#fff' }}
+          className="flex-1 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
         />
         <button 
           onClick={handleSend}
           disabled={carregando}
-          style={{ padding: '12px 20px', borderRadius: '8px', background: '#10B981', color: '#fff', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}
+          className="bg-brand text-black px-4 py-2 rounded-lg font-bold text-sm hover:opacity-90 disabled:opacity-50 transition-all shrink-0"
         >
           Enviar
         </button>
