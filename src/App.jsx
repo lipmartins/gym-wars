@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebase/config'; // Ajusta o caminho para o teu ficheiro do Firebase
+import { auth } from './firebase'; // Ajustado para apontar para src/firebase.js
 
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
