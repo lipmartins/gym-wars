@@ -2,11 +2,11 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Target, Camera, Trash2, Plus, Calendar, Loader2, Sparkles, Image as ImageIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { METAS_DIARIAS } from '../constants'
-import { dataLocalKey } from '../utils/rpg'
-import { supabase } from '../lib/supabase'
+import { METAS, todayISO } from '../lib/constants'
+import { doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
+import { uploadFotoUsuario } from '../utils/photoStorage'
 
-// LISTA DE FALLBACK CASO O ARQUIVO DE CONSTANTES ESTEJA VAZIO OU COM ERRO
 const LISTA_METAS_PADRAO = [
   {
     id: 'agua_2l',
@@ -51,24 +51,28 @@ const LISTA_METAS_PADRAO = [
 ]
 
 export default function MetasScreen() {
-  const { usuarioDados, atualizarUsuario } = useAuth()
+  const { usuarioDados, user } = useAuth()
   const toast = useToast()
 
   const [subAba, setSubAba] = useState('metas') // 'metas' ou 'corporal'
 
   // Estados para a Evolução Corporal Privada
-  const [dataRegistro, setDataRegistro] = useState(dataLocalKey())
-  const [fotoFrente, setFotoFrente] = useState('')
-  const [fotoLado, setFotoLado] = useState('')
-  const [fotoCostas, setFotoCostas] = useState('')
+  const hojeStr = todayISO()
+  const mesAtualStr = hojeStr.substring(0, 7)
+
+  const [dataRegistro, setDataRegistro] = useState(hojeStr)
+  const [fileFrente, setFileFrente] = useState(null)
+  const [fileLado, setFileLado] = useState(null)
+  const [fileCostas, setFileCostas] = useState(null)
+  const [previewFrente, setPreviewFrente] = useState('')
+  const [previewLado, setPreviewLado] = useState('')
+  const [previewCostas, setPreviewCostas] = useState('')
+  
   const [tipoAtual, setTipoAtual] = useState(null)
   const [busyEvolucao, setBusyEvolucao] = useState(false)
   const fileRef = useRef(null)
 
-  const hojeStr = dataLocalKey()
-  const mesAtualStr = hojeStr.substring(0, 7)
-
-  // Gerenciamento seguro das metas concluídas hoje
+  // Gerenciamento das metas concluídas hoje
   const [concluidasLocal, setConcluidasLocal] = useState(() => {
     try {
       const salvo = localStorage.getItem(`metas_concluidas_${hojeStr}`)
@@ -78,7 +82,7 @@ export default function MetasScreen() {
     }
   })
 
-  // Sincroniza com os dados do usuário
+  // Sincroniza metas concluídas com Firestore
   useEffect(() => {
     if (!usuarioDados) return
 
@@ -88,26 +92,19 @@ export default function MetasScreen() {
     if (dadosBanco.length > 0) {
       setConcluidasLocal(dadosBanco)
       localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(dadosBanco))
-    } else if (concluidasLocal.length > 0 && usuarioDados.dataUltimaAtividade === hojeStr) {
-      atualizarUsuario({ metasConcluidasHoje: concluidasLocal, dataUltimaAtividade: hojeStr })
     }
-
-    if (usuarioDados.mesTemporada !== mesAtualStr) {
-      atualizarUsuario({ xpTemporada: 0, mesTemporada: mesAtualStr })
-    }
-  }, [usuarioDados, hojeStr, mesAtualStr])
+  }, [usuarioDados, hojeStr])
 
   if (!usuarioDados) return null
 
-  // GARANTE QUE AS METAS VÃO APARECER MESMO SE O IMPORT DE CONSTANTS ESTIVER VAZIO
-  const rawRegistros = usuarioDados.evolucao_corporal
+  const rawRegistros = usuarioDados.evolucaoCorporal || usuarioDados.evolucao_corporal
   const registrosCorporais = Array.isArray(rawRegistros) ? rawRegistros : []
-  const metasLista = Array.isArray(METAS_DIARIAS) && METAS_DIARIAS.length > 0 
-    ? METAS_DIARIAS 
-    : LISTA_METAS_PADRAO
+  const metasLista = Array.isArray(METAS) && METAS.length > 0 ? METAS : LISTA_METAS_PADRAO
 
+  // Cumprir Meta Diária
   const cumprirMeta = async (meta) => {
-    if (concluidasLocal.includes(meta.id)) return toast('Meta já concluída hoje!', 'info')
+    if (concluidasLocal.includes(meta.id)) return toast.showToast('Meta já concluída hoje!', 'info')
+    if (!user?.uid) return
 
     const novasConcluidas = [...concluidasLocal, meta.id]
     setConcluidasLocal(novasConcluidas)
@@ -122,20 +119,23 @@ export default function MetasScreen() {
       xpTemporada: novoXpTemporada,
       mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
       dataUltimaAtividade: hojeStr,
+      historicoDias: { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
     }
 
     if (meta.atributos?.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
     if (meta.atributos?.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
     if (meta.atributos?.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
 
-    const historicoDias = { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
-    updates.historicoDias = historicoDias
-
-    await atualizarUsuario(updates)
-    toast(`Meta concluída! +${meta.xp} XP`)
+    try {
+      await updateDoc(doc(db, 'users', user.uid), updates)
+      toast.showToast(`Meta concluída! +${meta.xp} XP`, 'success')
+    } catch (err) {
+      console.error("Erro ao atualizar meta:", err)
+      toast.showToast('Erro ao salvar progresso da meta.', 'error')
+    }
   }
 
-  // Funções da Evolução Corporal
+  // Seletor de Arquivos para Evolução Corporal
   function abrirSeletor(tipo) {
     setTipoAtual(tipo)
     fileRef.current?.click()
@@ -145,80 +145,93 @@ export default function MetasScreen() {
     const file = e.target.files?.[0]
     if (!file || !tipoAtual) return
 
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      const base64 = event.target?.result
-      if (tipoAtual === 'frente') setFotoFrente(base64)
-      if (tipoAtual === 'lado') setFotoLado(base64)
-      if (tipoAtual === 'costas') setFotoCostas(base64)
-      setTipoAtual(null)
+    const objectUrl = URL.createObjectURL(file)
+
+    if (tipoAtual === 'frente') {
+      setFileFrente(file)
+      setPreviewFrente(objectUrl)
+    } else if (tipoAtual === 'lado') {
+      setFileLado(file)
+      setPreviewLado(objectUrl)
+    } else if (tipoAtual === 'costas') {
+      setFileCostas(file)
+      setPreviewCostas(objectUrl)
     }
-    reader.readAsDataURL(file)
+
+    setTipoAtual(null)
     e.target.value = ''
   }
 
+  // Salvar Sequência Corporal no Firebase
   async function salvarRegistroCorporal() {
-    if (!usuarioDados.id) return
-    if (!fotoFrente && !fotoLado && !fotoCostas) {
-      toast('Adicione pelo menos uma foto para salvar o registro!', 'info')
+    if (!user?.uid) return
+    if (!fileFrente && !fileLado && !fileCostas) {
+      toast.showToast('Adicione pelo menos uma foto para salvar o registro!', 'info')
       return
     }
 
     setBusyEvolucao(true)
 
-    const novoRegistro = {
-      id: Date.now().toString(),
-      data: dataRegistro,
-      frente: fotoFrente,
-      lado: fotoLado,
-      costas: fotoCostas,
-    }
+    try {
+      let urlFrente = ''
+      let urlLado = ''
+      let urlCostas = ''
 
-    const atualizado = [novoRegistro, ...registrosCorporais]
+      if (fileFrente) urlFrente = await uploadFotoUsuario(user.uid, fileFrente, 'evolucao_frente')
+      if (fileLado) urlLado = await uploadFotoUsuario(user.uid, fileLado, 'evolucao_lado')
+      if (fileCostas) urlCostas = await uploadFotoUsuario(user.uid, fileCostas, 'evolucao_costas')
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({ evolucao_corporal: atualizado })
-      .eq('id', usuarioDados.id)
+      const novoRegistro = {
+        id: Date.now().toString(),
+        data: dataRegistro,
+        frente: urlFrente,
+        lado: urlLado,
+        costas: urlCostas,
+      }
 
-    setBusyEvolucao(false)
+      const atualizado = [novoRegistro, ...registrosCorporais]
 
-    if (error) {
-      toast('Erro ao salvar evolução corporal.', 'error')
-    } else {
-      toast('Evolução corporal salva com sucesso!')
-      await atualizarUsuario({ evolucao_corporal: atualizado })
-      setFotoFrente('')
-      setFotoLado('')
-      setFotoCostas('')
+      await updateDoc(doc(db, 'users', user.uid), {
+        evolucaoCorporal: atualizado
+      })
+
+      toast.showToast('Evolução corporal salva com sucesso!', 'success')
+      
+      setFileFrente(null); setPreviewFrente('')
+      setFileLado(null); setPreviewLado('')
+      setFileCostas(null); setPreviewCostas('')
+    } catch (err) {
+      console.error("Erro ao salvar evolução corporal:", err)
+      toast.showToast('Erro ao salvar evolução corporal.', 'error')
+    } finally {
+      setBusyEvolucao(false)
     }
   }
 
+  // Excluir Registro Corporal
   async function excluirRegistroCorporal(idRegistro) {
-    if (!usuarioDados.id) return
-    if (!confirm('Deseja realmente excluir este registro de evolução?')) return
+    if (!user?.uid) return
+    if (!window.confirm('Deseja realmente excluir este registro de evolução?')) return
 
     setBusyEvolucao(true)
     const atualizado = registrosCorporais.filter((r) => r.id !== idRegistro)
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({ evolucao_corporal: atualizado })
-      .eq('id', usuarioDados.id)
-
-    setBusyEvolucao(false)
-
-    if (error) {
-      toast('Erro ao excluir registro.', 'error')
-    } else {
-      await atualizarUsuario({ evolucao_corporal: atualizado })
-      toast('Registro removido com sucesso.')
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        evolucaoCorporal: atualizado
+      })
+      toast.showToast('Registro removido com sucesso.', 'info')
+    } catch (err) {
+      console.error("Erro ao excluir registro:", err)
+      toast.showToast('Erro ao excluir registro.', 'error')
+    } finally {
+      setBusyEvolucao(false)
     }
   }
 
   return (
-    <section className="space-y-4 pb-10">
-      {/* ABAS DO MENU EVOLUÇÃO (Metas vs Corporal) */}
+    <section className="space-y-4 pb-10 fade-in">
+      {/* ABAS DE NAVEGAÇÃO */}
       <div className="flex bg-cardBg p-1 rounded-2xl border border-gray-800">
         <button
           onClick={() => setSubAba('metas')}
@@ -242,9 +255,9 @@ export default function MetasScreen() {
         </button>
       </div>
 
-      {/* CONTEÚDO DA ABA: METAS DIÁRIAS */}
+      {/* ABA: METAS DIÁRIAS */}
       {subAba === 'metas' && (
-        <div className="space-y-4 animate-fade-in">
+        <div className="space-y-4">
           <div>
             <h2 className="text-2xl font-bold text-brand">Metas Diárias</h2>
             <p className="text-xs text-gray-400">Complete suas missões diárias para ganhar XP e Atributos!</p>
@@ -282,9 +295,9 @@ export default function MetasScreen() {
         </div>
       )}
 
-      {/* CONTEÚDO DA ABA: EVOLUÇÃO CORPORAL (PRIVADA) */}
+      {/* ABA: EVOLUÇÃO CORPORAL (PRIVADA) */}
       {subAba === 'corporal' && (
-        <div className="space-y-5 animate-fade-in">
+        <div className="space-y-5">
           <div className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-2 relative overflow-hidden">
             <div className="absolute -right-6 -top-6 w-24 h-24 bg-brand/10 rounded-full blur-2xl" />
             <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -322,27 +335,27 @@ export default function MetasScreen() {
             <div className="grid grid-cols-3 gap-2">
               <SlotFoto
                 titulo="Frente"
-                foto={fotoFrente}
+                foto={previewFrente}
                 onClicar={() => abrirSeletor('frente')}
-                onRemover={() => setFotoFrente('')}
+                onRemover={() => { setFileFrente(null); setPreviewFrente('') }}
               />
               <SlotFoto
                 titulo="Lado"
-                foto={fotoLado}
+                foto={previewLado}
                 onClicar={() => abrirSeletor('lado')}
-                onRemover={() => setFotoLado('')}
+                onRemover={() => { setFileLado(null); setPreviewLado('') }}
               />
               <SlotFoto
                 titulo="Costas"
-                foto={fotoCostas}
+                foto={previewCostas}
                 onClicar={() => abrirSeletor('costas')}
-                onRemover={() => setFotoCostas('')}
+                onRemover={() => { setFileCostas(null); setPreviewCostas('') }}
               />
             </div>
 
             <button
               onClick={salvarRegistroCorporal}
-              disabled={busyEvolucao || (!fotoFrente && !fotoLado && !fotoCostas)}
+              disabled={busyEvolucao || (!fileFrente && !fileLado && !fileCostas)}
               className="w-full bg-brand text-black font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-all disabled:opacity-40 shadow-lg shadow-brand/10 cursor-pointer"
             >
               {busyEvolucao ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
