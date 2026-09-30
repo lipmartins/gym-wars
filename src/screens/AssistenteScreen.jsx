@@ -2,9 +2,11 @@ import React, { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { enviarMensagemChatIA } from '../utils/geminiService'
+import { doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
 
 export default function AssistenteScreen() {
-  const { usuarioDados, atualizarUsuario } = useAuth()
+  const { user, usuarioDados } = useAuth()
   const toast = useToast()
 
   const [messages, setMessages] = useState([
@@ -66,17 +68,18 @@ export default function AssistenteScreen() {
           dadosParaAtualizar.planoAlimentar = novoPlano.planoAlimentar
         }
 
-        if (Object.keys(dadosParaAtualizar).length > 0) {
-          await atualizarUsuario(dadosParaAtualizar)
+        if (Object.keys(dadosParaAtualizar).length > 0 && user?.uid) {
+          const userRef = doc(db, 'users', user.uid)
+          await updateDoc(userRef, dadosParaAtualizar)
 
           if (novoPlano.tipo === 'treino') {
-            toast('Novo treino salvo!')
+            toast.showToast('Novo treino salvo!', 'success')
             mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
           } else if (novoPlano.tipo === 'dieta') {
-            toast('Nova dieta salva!')
+            toast.showToast('Nova dieta salva!', 'success')
             mensagemRetorno += '\n\n⚡ **Seu plano alimentar foi atualizado na aba Alimentação!**'
           } else {
-            toast('Treino e alimentação atualizados!')
+            toast.showToast('Treino e alimentação atualizados!', 'success')
             mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
           }
         }
