@@ -1,296 +1,112 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { auth, db } from '../firebase'
 import { 
-  onAuthStateChanged, 
-  signInWithPopup, 
-  GoogleAuthProvider, 
   signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword,
-  updateProfile 
+  createUserWithEmailAndPassword, 
+  signOut, 
+  onAuthStateChanged,
+  signInWithRedirect,
+  getRedirectResult,
+  sendEmailVerification
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, increment } from 'firebase/firestore'
+import { doc, setDoc, getDoc } from 'firebase/firestore'
+import { auth, db, googleProvider } from '../firebase'
 
 const AuthContext = createContext({})
 
+export function useAuth() {
+  return useContext(AuthContext)
+}
+
 export function AuthProvider({ children }) {
-  const [firebaseUser, setFirebaseUser] = useState(null)
-  const [usuarioDados, setUsuarioDados] = useState(null)
+  const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Função centralizada para pegar a data atual limpa (YYYY-MM-DD)
-  const getHojeStr = () => {
-    const agora = new Date()
-    const ano = agora.getFullYear()
-    const mes = String(agora.getMonth() + 1).padStart(2, '0')
-    const dia = String(agora.getDate()).padStart(2, '0')
-    return `${ano}-${mes}-${dia}`
+  // Função auxiliar para criar/atualizar o perfil do utilizador no Firestore
+  const criarPerfilUsuarioSeNaoExiste = async (userAuth, dadosExtras = {}) => {
+    if (!userAuth) return
+
+    const userRef = doc(db, 'users', userAuth.uid)
+    const userSnap = await getDoc(userRef)
+
+    if (!userSnap.exists()) {
+      await setDoc(userRef, {
+        uid: userAuth.uid,
+        nome: userAuth.displayName || dadosExtras.nome || 'Guerreiro RPG',
+        email: userAuth.email,
+        nivel: 1,
+        xp: 0,
+        moedas: 0,
+        objetivo: dadosExtras.objetivo || 'Emagrecer',
+        criadoEm: new Date().toISOString(),
+        ...dadosExtras
+      })
+    }
   }
 
-  // 1. Captura o link de convite da URL assim que o app abre
+  // Captura o resultado do login via Google Redirect quando a página recarrega
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const amigoConvidou = params.get('convite')
-     
-    if (amigoConvidou) {
-      localStorage.setItem('pendente_convite_amigo', amigoConvidou)
-      const novaUrl = window.location.pathname
-      window.history.replaceState({}, document.title, novaUrl)
-    }
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (result?.user) {
+          await criarPerfilUsuarioSeNaoExiste(result.user)
+        }
+      })
+      .catch((error) => {
+        console.error("Erro no retorno do redirecionamento do Google:", error)
+      })
   }, [])
 
-  // 2. Processa o convite automaticamente
+  // Monitora o estado de autenticação em tempo real
   useEffect(() => {
-    async function processarConvitePendente() {
-      if (!usuarioDados || !usuarioDados.nickname || !firebaseUser) return
-
-      const nicknameConvidante = localStorage.getItem('pendente_convite_amigo')
-      if (!nicknameConvidante) return
-
-      if (nicknameConvidante === usuarioDados.nickname) {
-        localStorage.removeItem('pendente_convite_amigo')
-        return
-      }
-
-      try {
-        let q = query(collection(db, 'usuarios'), where('nickname', '==', nicknameConvidante))
-        let querySnap = await getDocs(q)
-
-        if (querySnap.empty) {
-          q = query(collection(db, 'users'), where('nickname', '==', nicknameConvidante))
-          querySnap = await getDocs(q)
-        }
-
-        localStorage.removeItem('pendente_convite_amigo')
-      } catch (err) {
-        console.error('Erro ao processar convite automático:', err)
-      }
-    }
-
-    processarConvitePendente()
-  }, [usuarioDados, firebaseUser])
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user)
-      if (user) {
-        try {
-          let userRef = doc(db, 'usuarios', user.uid)
-          let userSnap = await getDoc(userRef)
-          let colecaoAtiva = 'usuarios'
-
-          if (!userSnap.exists()) {
-            userRef = doc(db, 'users', user.uid)
-            userSnap = await getDoc(userRef)
-            if (userSnap.exists()) {
-              colecaoAtiva = 'users'
-            }
-          }
-
-          const hojeStr = getHojeStr()
-          const getOntemStr = () => {
-            const agora = new Date()
-            agora.setDate(agora.getDate() - 1)
-            const ano = agora.getFullYear()
-            const mes = String(agora.getMonth() + 1).padStart(2, '0')
-            const dia = String(agora.getDate()).padStart(2, '0')
-            return `${ano}-${mes}-${dia}`
-          }
-          const ontemStr = getOntemStr()
-
-          if (userSnap.exists()) {
-            let dados = userSnap.data()
-            let streak = dados.streak || 0
-            let bestStreak = dados.bestStreak || 0
-            let ultimaAtividade = dados.dataUltimaAtividade
-            
-            const atualizacoes = {}
-            let metasConcluidasHoje = dados.metasConcluidasHoje || []
-
-            // VERIFICAÇÃO RIGOROSA DA VIRADA DO DIA
-            if (ultimaAtividade !== hojeStr) {
-              if (ultimaAtividade === ontemStr) {
-                streak += 1
-              } else {
-                streak = 1
-              }
-
-              if (streak > bestStreak) {
-                bestStreak = streak
-              }
-
-              atualizacoes.streak = streak
-              atualizacoes.bestStreak = bestStreak
-              atualizacoes.dataUltimaAtividade = hojeStr
-              atualizacoes.metasConcluidasHoje = [] // Zera obrigatoriamente as metas do dia anterior
-              metasConcluidasHoje = []
-            }
-
-            if (Object.keys(atualizacoes).length > 0) {
-              await setDoc(userRef, atualizacoes, { merge: true })
-              dados = { ...dados, ...atualizacoes }
-            }
-
-            setUsuarioDados({ id: userSnap.id, colecao: colecaoAtiva, ...dados })
-          } else {
-            const dadosIniciais = {
-              nome: user.displayName || 'Atleta',
-              email: user.email,
-              photoURL: user.photoURL || '',
-              foto: user.photoURL || '',
-              xp: 0,
-              streak: 1,
-              bestStreak: 1,
-              dataUltimaAtividade: hojeStr,
-              dataUltimoCheckin: '',
-              metasConcluidasHoje: [],
-              checkinsTotal: 0,
-              treinosTotal: 0,
-              nickname: user.email ? user.email.split('@')[0].toLowerCase() : `user_${user.uid.slice(0, 5)}`
-            }
-            await setDoc(userRef, dadosIniciais)
-            setUsuarioDados({ id: user.uid, colecao: 'usuarios', ...dadosIniciais })
-          }
-        } catch (error) {
-          console.error('Erro ao buscar dados do usuário:', error)
-        }
-      } else {
-        setUsuarioDados(null)
-      }
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser)
       setLoading(false)
     })
 
     return () => unsubscribe()
   }, [])
 
+  // Login com Google usando Redirect (evita bloqueios de pop-up)
   const loginGoogle = async () => {
-    const provider = new GoogleAuthProvider()
-    return await signInWithPopup(auth, provider)
+    return await signInWithRedirect(auth, googleProvider)
   }
 
+  // Login por E-mail e Senha
   const loginEmail = async (email, senha) => {
     return await signInWithEmailAndPassword(auth, email, senha)
   }
 
+  // Cadastro por E-mail e Senha com Envio de Verificação
   const cadastrarEmail = async (nome, email, senha, objetivo) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, senha)
-    const user = userCredential.user
+    const newUser = userCredential.user
 
-    await updateProfile(user, { displayName: nome })
+    // Envia e-mail de verificação oficial do Firebase
+    await sendEmailVerification(newUser)
 
-    const hojeStr = getHojeStr()
-    const userRef = doc(db, 'usuarios', user.uid)
-    const dadosIniciais = {
-      nome: nome,
-      email: email,
-      photoURL: '',
-      foto: '',
-      objetivo: objetivo || 'Emagrecer',
-      xp: 0,
-      streak: 1,
-      bestStreak: 1,
-      dataUltimaAtividade: hojeStr,
-      dataUltimoCheckin: '',
-      metasConcluidasHoje: [],
-      checkinsTotal: 0,
-      treinosTotal: 0,
-      nickname: email.split('@')[0].toLowerCase()
-    }
+    // Cria documento no Firestore
+    await criarPerfilUsuarioSeNaoExiste(newUser, { nome, objetivo })
 
-    await setDoc(userRef, dadosIniciais)
-    setUsuarioDados({ id: user.uid, colecao: 'usuarios', ...dadosIniciais })
     return userCredential
   }
 
-  const atualizarUsuario = async (novosDados) => {
-    if (!firebaseUser) return
-
-    setUsuarioDados((prev) => {
-      if (!prev) return novosDados
-      return { ...prev, ...novosDados }
-    })
-
-    try {
-      const colecao = usuarioDados?.colecao || 'usuarios'
-      const userRef = doc(db, colecao, firebaseUser.uid)
-      await updateDoc(userRef, novosDados)
-    } catch (err) {
-      console.error('Erro ao salvar atualização no Firestore:', err)
-    }
+  // Logout
+  const logout = async () => {
+    return await signOut(auth)
   }
 
-  const adicionarXp = async (quantidade) => {
-    if (!firebaseUser) return
-    try {
-      const colecao = usuarioDados?.colecao || 'usuarios'
-      const userRef = doc(db, colecao, firebaseUser.uid)
-      
-      await updateDoc(userRef, {
-        xp: increment(quantidade)
-      })
-
-      setUsuarioDados((prev) => ({
-        ...prev,
-        xp: (prev?.xp || 0) + quantidade
-      }))
-    } catch (err) {
-      console.error('Erro ao adicionar XP:', err)
-    }
-  }
-
-  // BLINDAGEM ABSOLUTA CONTRA MÚLTIPLOS CHECK-INS NO MESMO DIA
-  const realizarCheckinDiario = async (urlFoto) => {
-    if (!firebaseUser) return { sucesso: false, erro: 'Usuário não autenticado' }
-
-    const hojeStr = getHojeStr()
-
-    // Validação rígida local antes de qualquer coisa
-    if (usuarioDados?.dataUltimoCheckin === hojeStr) {
-      return { sucesso: false, erro: 'Você já realizou o check-in com foto hoje! Apenas 1 por dia.' }
-    }
-
-    try {
-      const colecao = usuarioDados?.colecao || 'usuarios'
-      const userRef = doc(db, colecao, firebaseUser.uid)
-
-      const atualizacoes = {
-        dataUltimoCheckin: hojeStr,
-        fotoCheckinHoje: urlFoto,
-        checkinsTotal: increment(1)
-      }
-
-      await updateDoc(userRef, atualizacoes)
-      await adicionarXp(50)
-
-      setUsuarioDados((prev) => ({
-        ...prev,
-        dataUltimoCheckin: hojeStr,
-        fotoCheckinHoje: urlFoto,
-        checkinsTotal: (prev?.checkinsTotal || 0) + 1,
-        xp: (prev?.xp || 0) + 50
-      }))
-
-      return { sucesso: true }
-    } catch (err) {
-      console.error('Erro ao salvar check-in:', err)
-      return { sucesso: false, erro: 'Erro ao salvar no banco de dados.' }
-    }
+  const value = {
+    user,
+    loading,
+    loginGoogle,
+    loginEmail,
+    cadastrarEmail,
+    logout
   }
 
   return (
-    <AuthContext.Provider value={{ 
-      firebaseUser, 
-      usuarioDados, 
-      loading, 
-      atualizarUsuario, 
-      adicionarXp, 
-      realizarCheckinDiario, 
-      loginGoogle, 
-      loginEmail, 
-      cadastrarEmail 
-    }}>
+    <AuthContext.Provider value={value}>
       {!loading && children}
     </AuthContext.Provider>
   )
 }
-
-export const useAuth = () => useContext(AuthContext)
