@@ -2,51 +2,51 @@ import React, { useEffect, useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
-import { calcularProgressoRPG, dataLocalKey, nomeDiaHoje } from '../utils/rpg'
-import { METAS_DIARIAS, DIAS_SEMANA_CURTO } from '../constants'
+import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES } from '../lib/constants'
 import { carregarRanking } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
+import { doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
-  const { usuarioDados, firebaseUser, atualizarUsuario } = useAuth()
+  const { usuarioDados, user } = useAuth()
   const toast = useToast()
   const [ranking, setRanking] = useState([])
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
 
-  const hojeStr = dataLocalKey() // Formato YYYY-MM-DD
+  const hojeStr = todayISO() // Formato YYYY-MM-DD
   const [checkinFeitoHoje, setCheckinFeitoHoje] = useState(false)
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
-  // 1. SINCRONIZAÇÃO E TRAVA DIÁRIA
-  // Se a data de hoje for igual à data do último check-in, bloqueia. Virou o dia, libera!
+  // 1. Sincronização e Trava Diária de Check-in
   useEffect(() => {
-    if (usuarioDados?.dataUltimaAtividade === hojeStr) {
+    if (usuarioDados?.dataUltimaAtividade === hojeStr || usuarioDados?.dataUltimoCheckin === hojeStr) {
       setCheckinFeitoHoje(true)
     } else {
       setCheckinFeitoHoje(false)
     }
-  }, [usuarioDados?.dataUltimaAtividade, hojeStr])
+  }, [usuarioDados?.dataUltimaAtividade, usuarioDados?.dataUltimoCheckin, hojeStr])
 
-  // 2. ATUALIZAÇÃO DO RANKING
+  // 2. Atualização do Ranking
   useEffect(() => {
     carregarRanking()
       ? carregarRanking().then(res => setRanking(Array.isArray(res) ? res : [])).catch(() => {})
       : setRanking([])
   }, [usuarioDados?.xpTemporada])
 
-  // 3. EXTRAÇÃO INTELIGENTE DO TREINO DO DIA
+  // 3. Extração Inteligente do Treino do Dia
   const treinoHoje = () => {
-    const hojeChaveCurta = DIAS_SEMANA_CURTO[new Date().getDay()] // ex: 'seg'
+    const hojeChave = todayDiaKey() // ex: 'segunda'
     const fonteTreino = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual || usuarioDados?.treino || {}
 
     if (typeof fonteTreino !== 'object' || !fonteTreino) return []
 
-    // Procura por variações de chave (ex: 'seg' ou 'segunda')
-    let lista = fonteTreino[hojeChaveCurta]
+    let lista = fonteTreino[hojeChave]
     if (!lista) {
-      const chaveExtensa = Object.keys(fonteTreino).find(k => k.toLowerCase().startsWith(hojeChaveCurta))
+      const chaveCurta = hojeChave.substring(0, 3) // 'seg'
+      const chaveExtensa = Object.keys(fonteTreino).find(k => k.toLowerCase().startsWith(chaveCurta))
       if (chaveExtensa) lista = fonteTreino[chaveExtensa]
     }
 
@@ -65,18 +65,17 @@ export default function HomeScreen({ onNavigate }) {
 
   const handleCheckin = async (e) => {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || !user?.uid) return
 
-    // Validação de segurança antes do upload
-    if (checkinFeitoHoje || usuarioDados?.dataUltimaAtividade === hojeStr) {
-      toast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
+    if (checkinFeitoHoje || usuarioDados?.dataUltimoCheckin === hojeStr) {
+      toast.showToast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
 
     setUploading(true)
     try {
-      const url = await uploadFotoUsuario(firebaseUser.uid, file, 'checkin')
+      const url = await uploadFotoUsuario(user.uid, file, 'checkin')
       const mesAtualStr = hojeStr.substring(0, 7)
       const historicoDias = { ...(usuarioDados?.historicoDias || {}), [hojeStr]: 'treinou' }
       
@@ -84,8 +83,8 @@ export default function HomeScreen({ onNavigate }) {
       const novoXpTotal = (usuarioDados?.xp || 0) + xpGanho
       const novoXpTemporada = (usuarioDados?.xpTemporada || 0) + xpGanho
 
-      // Grava no banco e atualiza dataUltimaAtividade com a data atual
-      await atualizarUsuario({
+      const userRef = doc(db, 'users', user.uid)
+      await updateDoc(userRef, {
         xp: novoXpTotal,
         xpTemporada: novoXpTemporada,
         mesTemporada: usuarioDados?.mesTemporada || mesAtualStr,
@@ -95,14 +94,15 @@ export default function HomeScreen({ onNavigate }) {
         checkinsTotal: (usuarioDados?.checkinsTotal || 0) + 1,
         photoCheckinURL: url,
         historicoDias,
+        dataUltimoCheckin: hojeStr,
         dataUltimaAtividade: hojeStr,
       })
 
-      // Trava imediatamente a interface
       setCheckinFeitoHoje(true)
-      toast('Check-in realizado! +50 XP')
+      toast.showToast('Check-in realizado! +50 XP', 'success')
     } catch (err) {
-      toast('Erro ao enviar foto: ' + (err.message || ''), 'error')
+      console.error("Erro no check-in:", err)
+      toast.showToast('Erro ao enviar foto: ' + (err.message || ''), 'error')
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -111,15 +111,15 @@ export default function HomeScreen({ onNavigate }) {
 
   const rawMetas = usuarioDados?.metasConcluidasHoje
   const metasConcluidas = Array.isArray(rawMetas) ? rawMetas : []
-  const listaMetas = Array.isArray(METAS_DIARIAS) ? METAS_DIARIAS : []
+  const listaMetas = Array.isArray(METAS) ? METAS : []
   const exerciciosHoje = treinoHoje()
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-5 fade-in">
       {/* Card principal do usuário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 relative overflow-hidden">
         <div className="flex items-center gap-3">
-          <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} xp={usuarioDados?.xp} size="md" showBadge />
+          <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="md" />
           <div className="flex-1">
             <div className="flex justify-between items-start">
               <div>
@@ -172,7 +172,7 @@ export default function HomeScreen({ onNavigate }) {
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex justify-between items-center">
           <span className="text-xs font-bold text-brand uppercase tracking-wider">Check-in de Treino</span>
-          <span className="text-xs text-gray-400">{nomeDiaHoje()}</span>
+          <span className="text-xs text-gray-400 capitalize">{DIAS_SEMANA_NOMES[todayDiaKey()]}</span>
         </div>
         <input type="file" ref={fileInputRef} accept="image/*" capture="environment" className="hidden" onChange={handleCheckin} />
         
@@ -198,7 +198,7 @@ export default function HomeScreen({ onNavigate }) {
         )}
       </div>
 
-      {/* Resumo treino + metas */}
+      {/* Resumo Treino + Metas */}
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-cardBg p-4 rounded-xl border border-gray-800 text-left">
           <p className="text-xs text-gray-400 font-bold mb-1">
@@ -245,7 +245,7 @@ export default function HomeScreen({ onNavigate }) {
             <p className="text-gray-500">Carregando...</p>
           ) : (
             ranking.slice(0, 5).map((d, i) => {
-              const isMe = d.id === firebaseUser?.uid
+              const isMe = d.id === user?.uid
               return (
                 <div
                   key={d.id || i}
