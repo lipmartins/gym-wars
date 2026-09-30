@@ -5,7 +5,7 @@ import { db } from '../firebase'
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc } from 'firebase/firestore'
 
 export default function ChatScreen({ context, onNavigate }) {
-  const { firebaseUser, usuarioDados } = useAuth()
+  const { user, usuarioDados } = useAuth()
   const toast = useToast()
   const [mensagens, setMensagens] = useState([])
   const [texto, setTexto] = useState('')
@@ -19,7 +19,7 @@ export default function ChatScreen({ context, onNavigate }) {
     return [uid1, uid2].sort().join('_')
   }
 
-  const chatIdFinal = tipo === 'grupo' ? id : obterChatIdPrivado(firebaseUser?.uid, id)
+  const chatIdFinal = tipo === 'grupo' ? id : obterChatIdPrivado(user?.uid, id)
 
   // 1. Carregar histórico de mensagens em tempo real
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function ChatScreen({ context, onNavigate }) {
   // 2. Enviar Mensagem garantindo a criação do documento do chat privado
   const enviar = async () => {
     const t = texto.trim()
-    if (!t || !chatIdFinal) return
+    if (!t || !chatIdFinal || !user?.uid) return
     setTexto('')
 
     try {
@@ -61,7 +61,7 @@ export default function ChatScreen({ context, onNavigate }) {
         const chatSnap = await getDoc(chatDocRef)
         if (!chatSnap.exists()) {
           await setDoc(chatDocRef, {
-            participantes: [firebaseUser.uid, id],
+            participantes: [user.uid, id],
             criadoEm: serverTimestamp()
           })
         }
@@ -75,14 +75,14 @@ export default function ChatScreen({ context, onNavigate }) {
       }
 
       await addDoc(collectionRef, {
-        senderId: firebaseUser.uid,
+        senderId: user.uid,
         user: usuarioDados?.nome || usuarioDados?.nickname || 'Atleta',
         texto: t,
         createdAt: serverTimestamp(),
       })
     } catch (e) {
       console.error("Erro ao enviar mensagem:", e)
-      toast('Erro ao enviar mensagem.', 'error')
+      toast.showToast('Erro ao enviar mensagem.', 'error')
       setTexto(t)
     }
   }
@@ -92,9 +92,9 @@ export default function ChatScreen({ context, onNavigate }) {
   }
 
   return (
-    <section className="space-y-4 flex flex-col h-[calc(100vh-160px)]">
+    <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center border-b border-gray-800 pb-2">
-        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="text-xs text-brand">
+        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="text-xs text-brand flex items-center gap-1 font-bold">
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
         <h2 className="text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
@@ -106,7 +106,7 @@ export default function ChatScreen({ context, onNavigate }) {
           <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
         ) : (
           mensagens.map((m) => {
-            const souEu = m.senderId === firebaseUser.uid
+            const souEu = m.senderId === user?.uid
             return (
               <div key={m.id} className={`flex flex-col ${souEu ? 'items-end' : 'items-start'}`}>
                 <span className="text-[9px] text-gray-500 mb-0.5">{m.user}</span>
