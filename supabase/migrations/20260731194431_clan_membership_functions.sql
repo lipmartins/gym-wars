@@ -1,111 +1,60 @@
 /*
-# Clan membership management functions
+# Clan deletion management function
 
-SECURITY DEFINER functions that let a clan leader add/remove members.
-The leader can update groups.membros directly (RLS allows adm to UPDATE groups),
-but cannot update another user's profiles.grupos array (RLS only allows auth.uid() = id).
-These functions run as owner and bypass RLS, but verify the caller is the group's adm.
+SECURITY DEFINER function that allows a clan leader (adm) to delete a group completely.
+It cleans up references in profiles.grupos for all members, deletes group invites,
+deletes group messages, and finally removes the group record.
 
-Functions:
-- add_clan_member(p_group_id uuid, p_nickname text): adds a user to a clan
-- remove_clan_member(p_group_id uuid, p_nickname text): removes a user from a clan
+Function:
+- delete_clan(p_group_id uuid): removes the clan and all associated references
 */
 
-CREATE OR REPLACE FUNCTION add_clan_member(p_group_id uuid, p_nickname text)
+CREATE OR REPLACE FUNCTION delete_clan(p_group_id uuid)
 RETURNS void
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = public
+SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
   v_adm text;
   v_caller_nick text;
-  v_target_uid uuid;
-  v_target_grupos text[];
 BEGIN
-  -- Get the group's admin
+  -- 1. Verifica se o grupo existe e obtém o nickname do admin
   SELECT adm INTO v_adm FROM groups WHERE id = p_group_id;
   IF v_adm IS NULL THEN
     RAISE EXCEPTION 'Group not found';
   END IF;
 
-  -- Get the caller's nickname
+  -- 2. Obtém o nickname do usuário autenticado que está chamando a função
   SELECT nickname INTO v_caller_nick FROM profiles WHERE id = auth.uid();
   IF v_caller_nick IS NULL THEN
     RAISE EXCEPTION 'Not authorized';
   END IF;
 
-  -- Verify caller is the group's admin
+  -- 3. Valida se o chamador é de fato o líder do clã
   IF v_caller_nick <> v_adm THEN
-    RAISE EXCEPTION 'Only the clan leader can add members';
+    RAISE EXCEPTION 'Only the clan leader can delete this group';
   END IF;
 
-  -- Find the target user by nickname
-  SELECT id, grupos INTO v_target_uid, v_target_grupos FROM profiles WHERE nickname = p_nickname;
-  IF v_target_uid IS NULL THEN
-    RAISE EXCEPTION 'User not found';
-  END IF;
-
-  -- Add member to group
-  UPDATE groups
-  SET membros = ARRAY(SELECT DISTINCT unnest(membros || p_nickname))
-  WHERE id = p_group_id;
-
-  -- Add group to user's grupos array
+  -- 4. Remove o ID do grupo do array 'grupos' no perfil de TODOS os membros que faziam parte
   UPDATE profiles
-  SET grupos = ARRAY(SELECT DISTINCT unnest(coalesce(grupos, ARRAY[]::text[]) || p_group_id::text))
-  WHERE id = v_target_uid;
+  SET grupos = array_remove(COALESCE(grupos, '{}'::text[]), p_group_id::text)
+  WHERE p_group_id::text = ANY(COALESCE(grupos, '{}'::text[]));
+
+  -- 5. Exclui convites pendentes associados ao grupo
+  DELETE FROM group_invites
+  WHERE group_id = p_group_id;
+
+  -- 6. Exclui as mensagens do chat do grupo
+  DELETE FROM group_messages
+  WHERE group_id = p_group_id;
+
+  -- 7. Exclui o registro principal na tabela groups
+  DELETE FROM groups
+  WHERE id = p_group_id;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION add_clan_member FROM anon;
-GRANT EXECUTE ON FUNCTION add_clan_member TO authenticated;
-
-
-CREATE OR REPLACE FUNCTION remove_clan_member(p_group_id uuid, p_nickname text)
-RETURNS void
-LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = public
-AS $$
-DECLARE
-  v_adm text;
-  v_caller_nick text;
-  v_target_uid uuid;
-  v_target_grupos text[];
-BEGIN
-  -- Get the group's admin
-  SELECT adm INTO v_adm FROM groups WHERE id = p_group_id;
-  IF v_adm IS NULL THEN
-    RAISE EXCEPTION 'Group not found';
-  END IF;
-
-  -- Get the caller's nickname
-  SELECT nickname INTO v_caller_nick FROM profiles WHERE id = auth.uid();
-  IF v_caller_nick IS NULL THEN
-    RAISE EXCEPTION 'Not authorized';
-  END IF;
-
-  -- Verify caller is the group's admin
-  IF v_caller_nick <> v_adm THEN
-    RAISE EXCEPTION 'Only the clan leader can remove members';
-  END IF;
-
-  -- Find the target user by nickname
-  SELECT id, grupos INTO v_target_uid, v_target_grupos FROM profiles WHERE nickname = p_nickname;
-  IF v_target_uid IS NULL THEN
-    RAISE EXCEPTION 'User not found';
-  END IF;
-
-  -- Remove member from group
-  UPDATE groups
-  SET membros = ARRAY(SELECT unnest(membros) EXCEPT SELECT p_nickname)
-  WHERE id = p_group_id;
-
-  -- Remove group from user's grupos array
-  UPDATE profiles
-  SET grupos = ARRAY(SELECT unnest(coalesce(grupos, ARRAY[]::text[])) EXCEPT SELECT p_group_id::text)
-  WHERE id = v_target_uid;
-END;
-$$;
-
-REVOKE EXECUTE ON FUNCTION remove_clan_member FROM anon;
-GRANT EXECUTE ON FUNCTION remove_clan_member TO authenticated;
+-- Permissões de execução
+REVOKE EXECUTE ON FUNCTION delete_clan(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION delete_clan(uuid) TO authenticated;
