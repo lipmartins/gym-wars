@@ -8,7 +8,7 @@ import {
   getRedirectResult,
   sendEmailVerification
 } from 'firebase/auth'
-import { doc, setDoc, getDoc } from 'firebase/firestore'
+import { doc, setDoc, getDoc, updateDoc, onSnapshot, increment } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
 
 const AuthContext = createContext({})
@@ -19,9 +19,10 @@ export function useAuth() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Função auxiliar para criar/atualizar o perfil do utilizador no Firestore
+  // Função auxiliar para criar o perfil inicial no Firestore se não existir
   const criarPerfilUsuarioSeNaoExiste = async (userAuth, dadosExtras = {}) => {
     if (!userAuth) return
 
@@ -29,21 +30,25 @@ export function AuthProvider({ children }) {
     const userSnap = await getDoc(userRef)
 
     if (!userSnap.exists()) {
-      await setDoc(userRef, {
+      const novoPerfil = {
         uid: userAuth.uid,
         nome: userAuth.displayName || dadosExtras.nome || 'Guerreiro RPG',
+        nickname: (userAuth.displayName || dadosExtras.nome || 'guerreiro').toLowerCase().replace(/\s+/g, ''),
         email: userAuth.email,
         nivel: 1,
         xp: 0,
         moedas: 0,
         objetivo: dadosExtras.objetivo || 'Emagrecer',
+        dataUltimoCheckin: '',
+        checkinsTotal: 0,
         criadoEm: new Date().toISOString(),
         ...dadosExtras
-      })
+      }
+      await setDoc(userRef, novoPerfil)
     }
   }
 
-  // Captura o resultado do login via Google Redirect quando a página recarrega
+  // Captura o retorno do redirecionamento do Google
   useEffect(() => {
     getRedirectResult(auth)
       .then(async (result) => {
@@ -56,17 +61,82 @@ export function AuthProvider({ children }) {
       })
   }, [])
 
-  // Monitora o estado de autenticação em tempo real
+  // Escuta autenticação e sincroniza em tempo real com o Firestore
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    let unsubscribeFirestore = null
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser)
+
+      if (currentUser) {
+        const userRef = doc(db, 'users', currentUser.uid)
+        
+        // Garante que o documento existe antes de escutar
+        await criarPerfilUsuarioSeNaoExiste(currentUser)
+
+        // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
+        unsubscribeFirestore = onSnapshot(userRef, (docSnap) => {
+          if (docSnap.exists()) {
+            setUsuarioDados(docSnap.data())
+          }
+        })
+      } else {
+        setUsuarioDados(null)
+        if (unsubscribeFirestore) unsubscribeFirestore()
+      }
+
       setLoading(false)
     })
 
-    return () => unsubscribe()
+    return () => {
+      unsubscribeAuth()
+      if (unsubscribeFirestore) unsubscribeFirestore()
+    }
   }, [])
 
-  // Login com Google usando Redirect (evita bloqueios de pop-up)
+  // Adiciona XP ao perfil
+  const adicionarXp = async (quantidade) => {
+    if (!user) return
+    try {
+      const userRef = doc(db, 'users', user.uid)
+      await updateDoc(userRef, {
+        xp: increment(quantidade)
+      })
+    } catch (err) {
+      console.error('Erro ao adicionar XP:', err)
+    }
+  }
+
+  // Realiza Check-in Diário com foto e blindagem de 1x ao dia
+  const realizarCheckinDiario = async (urlFoto) => {
+    if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
+
+    const agora = new Date()
+    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
+
+    if (usuarioDados?.dataUltimoCheckin === hojeStr) {
+      return { sucesso: false, erro: 'Você já realizou o check-in hoje! Apenas 1 por dia.' }
+    }
+
+    try {
+      const userRef = doc(db, 'users', user.uid)
+      const atualizacoes = {
+        dataUltimoCheckin: hojeStr,
+        fotoCheckinHoje: urlFoto,
+        checkinsTotal: increment(1),
+        xp: increment(50)
+      }
+
+      await updateDoc(userRef, atualizacoes)
+
+      return { sucesso: true }
+    } catch (err) {
+      console.error('Erro ao salvar check-in:', err)
+      return { sucesso: false, erro: 'Erro ao processar o check-in. Tente novamente.' }
+    }
+  }
+
+  // Login com Google via Redirect
   const loginGoogle = async () => {
     return await signInWithRedirect(auth, googleProvider)
   }
@@ -76,15 +146,12 @@ export function AuthProvider({ children }) {
     return await signInWithEmailAndPassword(auth, email, senha)
   }
 
-  // Cadastro por E-mail e Senha com Envio de Verificação
+  // Cadastro com envio de verificação por e-mail
   const cadastrarEmail = async (nome, email, senha, objetivo) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, senha)
     const newUser = userCredential.user
 
-    // Envia e-mail de verificação oficial do Firebase
     await sendEmailVerification(newUser)
-
-    // Cria documento no Firestore
     await criarPerfilUsuarioSeNaoExiste(newUser, { nome, objetivo })
 
     return userCredential
@@ -97,10 +164,13 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    usuarioDados,
     loading,
     loginGoogle,
     loginEmail,
     cadastrarEmail,
+    realizarCheckinDiario,
+    adicionarXp,
     logout
   }
 
