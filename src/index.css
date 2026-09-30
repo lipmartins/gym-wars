@@ -12,23 +12,53 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+  /* Suporte a Safe Area para Notches em Mobile */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 * {
   -webkit-tap-highlight-color: transparent;
 }
 
-.avatar-frame-1 { border: 3px solid #9ca3af; }
-.avatar-frame-2 { border: 3px solid #3b82f6; }
-.avatar-frame-3 { border: 3px solid #eab308; }
-.avatar-frame-4 { border: 3px solid #a855f7; }
-.avatar-frame-5 { border: 3px solid #00FF87; box-shadow: 0 0 12px rgba(0,255,135,0.6); }
+/* Molduras RPG para Avatares */
+.avatar-frame-1 { border: 3px solid #b45309; } /* Bronze / Novato */
+.avatar-frame-2 { border: 3px solid #34d399; } /* Emerald / Guerreiro */
+.avatar-frame-3 { border: 3px solid #60a5fa; } /* Azul / Gladiador */
+.avatar-frame-4 { border: 3px solid #c084fc; } /* Roxo / Titã */
+.avatar-frame-5 { 
+  border: 3px solid #00FF87; 
+  box-shadow: 0 0 14px rgba(0, 255, 135, 0.6); 
+} /* Verde Cyber / Lenda */
 
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+/* Utilitário para Esconder Scrollbars mantendo a rolagem */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
-.fade-in { animation: fadeIn 0.25s ease-out; }
+/* Animação Smooth Fade-In de Transição de Telas */
+.fade-in {
+  animation: fadeIn 0.25s ease-out;
+}
+
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Respeita preferências de acessibilidade de movimento do sistema */
+@media (prefers-reduced-motion: reduce) {
+  .fade-in {
+    animation: none;
+  }
 }
