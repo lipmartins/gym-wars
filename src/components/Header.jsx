@@ -6,6 +6,9 @@ export default function Header({ onNavigate }) {
   const { usuarioDados, logout } = useAuth()
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
+  // Garante a exibição do nome correto
+  const nomeExibicao = usuarioDados?.nickname || usuarioDados?.nome || 'Atleta'
+
   return (
     <header className="p-4 bg-cardBg border-b border-gray-800 flex justify-between items-center sticky top-0 z-50">
       <button onClick={() => onNavigate('home')} className="flex items-center gap-2 cursor-pointer">
@@ -17,7 +20,7 @@ export default function Header({ onNavigate }) {
       {usuarioDados && (
         <div className="flex items-center gap-3">
           <div className="text-xs text-gray-400 flex items-center gap-2">
-            <b className="text-white">@{usuarioDados.nickname}</b>
+            <b className="text-white">@{nomeExibicao}</b>
             <span className="text-brand font-bold">Lvl {rpg.nivel}</span>
           </div>
           <button
