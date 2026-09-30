@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { uploadFotoUsuario } from '../utils/photoStorage'
-import { dataPtBR } from '../utils/rpg'
+import { doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
 
 const POSICOES = [
   { id: 'frente', label: 'Frente' },
@@ -11,7 +12,7 @@ const POSICOES = [
 ]
 
 export default function FotosScreen() {
-  const { usuarioDados, firebaseUser, atualizarUsuario } = useAuth()
+  const { usuarioDados, user } = useAuth()
   const toast = useToast()
   const [uploadingPos, setUploadingPos] = useState(null)
   const refs = useRef({})
@@ -22,21 +23,29 @@ export default function FotosScreen() {
 
   const handleSalvar = async (e, pos) => {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || !user?.uid) return
     setUploadingPos(pos)
+
     try {
-      const url = await uploadFotoUsuario(firebaseUser.uid, file, 'evolucao')
+      const url = await uploadFotoUsuario(user.uid, file, 'evolucao')
+      const dataHoje = new Date().toLocaleDateString('pt-BR')
+
       const nova = {
         foto: url,
         posicao: pos,
-        data: dataPtBR(),
+        data: dataHoje,
         ts: Date.now(),
       }
+
       const novoHist = [nova, ...(usuarioDados.historicoFotos || [])]
-      await atualizarUsuario({ historicoFotos: novoHist })
-      toast('Foto registrada com sucesso!')
+      
+      const userRef = doc(db, 'users', user.uid)
+      await updateDoc(userRef, { historicoFotos: novoHist })
+
+      toast.showToast('Foto registrada com sucesso!', 'success')
     } catch (err) {
-      toast('Erro ao salvar foto: ' + (err.message || ''), 'error')
+      console.error("Erro ao salvar foto:", err)
+      toast.showToast('Erro ao salvar foto: ' + (err.message || ''), 'error')
     } finally {
       setUploadingPos(null)
       if (refs.current[pos]) refs.current[pos].value = ''
@@ -44,7 +53,7 @@ export default function FotosScreen() {
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 fade-in">
       <h2 className="text-2xl font-bold text-brand">Evolução Corporal</h2>
       <p className="text-xs text-gray-400">
         Registre fotos de Frente, Lado e Costas. Cada foto é salva com data sem apagar o histórico anterior!
@@ -64,7 +73,7 @@ export default function FotosScreen() {
             <button
               onClick={() => refs.current[p.id]?.click()}
               disabled={uploadingPos === p.id}
-              className="w-full bg-brand text-black font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50"
+              className="w-full bg-brand text-black font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50 hover:opacity-90 transition-all"
             >
               {uploadingPos === p.id ? (
                 <><i className="fa-solid fa-spinner fa-spin"></i> Enviando</>
@@ -77,12 +86,12 @@ export default function FotosScreen() {
       </div>
 
       <div className="space-y-3">
-        <h3 className="font-bold text-sm text-gray-300">
+        <h3 className="font-bold text-sm text-gray-300 flex items-center gap-2">
           <i className="fa-solid fa-clock-rotate-left text-brand"></i> Histórico Registrado
         </h3>
         <div className="space-y-3">
           {historico.length === 0 ? (
-            <p className="text-xs text-gray-500">Nenhuma foto registrada ainda.</p>
+            <p className="text-xs text-gray-500 italic">Nenhuma foto registrada ainda.</p>
           ) : (
             historico.map((f, i) => (
               <div key={i} className="bg-cardBg p-3 rounded-xl border border-gray-800 flex items-center justify-between">
