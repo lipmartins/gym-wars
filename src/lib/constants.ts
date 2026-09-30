@@ -102,7 +102,7 @@ export const DIAS_SEMANA_NOMES: Record<string, string> = {
 export type MetaAttrs = { forca?: number; resistencia?: number; disciplina?: number };
 
 export const METAS = [
-  { id: 'agua',    nome: 'Beber 2L de água',           xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'droplet',    iconColor: 'text-blue-400'   },
+  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'droplet',    iconColor: 'text-blue-400'   },
   { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, attrs: { resistencia: 2 } as MetaAttrs, icon: 'apple',      iconColor: 'text-red-400'    },
   { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, attrs: { resistencia: 5 } as MetaAttrs, icon: 'footprints', iconColor: 'text-yellow-400' },
   { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, attrs: { forca: 3 }       as MetaAttrs, icon: 'dumbbell',   iconColor: 'text-purple-400' },
@@ -161,13 +161,14 @@ export function currentMonthKey(): string {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().split('T')[0];
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function yesterdayISO(): string {
   const d = new Date();
   d.setDate(d.getDate() - 1);
-  return d.toISOString().split('T')[0];
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function todayDiaKey(): string {
@@ -176,7 +177,7 @@ export function todayDiaKey(): string {
 }
 
 export function gerarNickname(nome: string, uid: string): string {
-  const base = nome
+  const base = (nome || 'atleta')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
