@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Modal from '../components/Modal'
@@ -11,10 +11,25 @@ export default function TreinoScreen() {
   const [abaAtiva, setAbaAtiva] = useState('treino')
   const [diaSelecionado, setDiaSelecionado] = useState(null)
   const [categoriaSel, setCategoriaSel] = useState('cardio')
+  const [exercicioCustom, setExercicioCustom] = useState('')
 
   if (!usuarioDados) return null
 
-  const extrairTreinoFormatado = () => {
+  // Normalizador de chaves de dias da semana
+  const normalizarChaveDia = (str = '') => {
+    const keyLower = str.toLowerCase()
+    if (keyLower.includes('seg')) return 'seg'
+    if (keyLower.includes('ter')) return 'ter'
+    if (keyLower.includes('qua')) return 'qua'
+    if (keyLower.includes('qui')) return 'qui'
+    if (keyLower.includes('sex')) return 'sex'
+    if (keyLower.includes('sab') || keyLower.includes('sáb')) return 'sab'
+    if (keyLower.includes('dom')) return 'dom'
+    return null
+  }
+
+  // Memoização do cálculo de treino formatado para evitar re-computações
+  const treinoMensal = useMemo(() => {
     let raw = usuarioDados.treinoMensal || usuarioDados.treinoAtual || usuarioDados.treino || usuarioDados.treino_semanal || {}
 
     if (typeof raw === 'string') {
@@ -30,12 +45,12 @@ export default function TreinoScreen() {
     if (Array.isArray(raw)) {
       raw.forEach((item) => {
         if (!item) return
-        const key = (item.dia || item.diaChave || 'seg').toLowerCase().substring(0, 3)
+        const key = normalizarChaveDia(item.dia || item.diaChave || 'seg')
         const exList = Array.isArray(item.exercicios)
           ? item.exercicios.map((e) => (typeof e === 'string' ? e : `${e.nome || 'Exercício'} ${e.series ? `(${e.series}x${e.repeticoes || ''})` : ''}`))
           : [String(item.descricao || item.nome || item)]
-        
-        if (resultado[key]) {
+
+        if (key && resultado[key]) {
           resultado[key] = [...resultado[key], ...exList]
         }
       })
@@ -44,16 +59,7 @@ export default function TreinoScreen() {
 
     if (typeof raw === 'object' && raw !== null) {
       Object.keys(raw).forEach((key) => {
-        const keyLower = key.toLowerCase()
-        let chaveNormalizada = null
-
-        if (keyLower.includes('seg')) chaveNormalizada = 'seg'
-        else if (keyLower.includes('ter')) chaveNormalizada = 'ter'
-        else if (keyLower.includes('qua')) chaveNormalizada = 'qua'
-        else if (keyLower.includes('qui')) chaveNormalizada = 'qui'
-        else if (keyLower.includes('sex')) chaveNormalizada = 'sex'
-        else if (keyLower.includes('sab') || keyLower.includes('sáb')) chaveNormalizada = 'sab'
-        else if (keyLower.includes('dom')) chaveNormalizada = 'dom'
+        const chaveNormalizada = normalizarChaveDia(key)
 
         if (chaveNormalizada) {
           const valor = raw[key]
@@ -73,34 +79,36 @@ export default function TreinoScreen() {
     }
 
     return resultado
-  }
+  }, [usuarioDados])
 
-  const treinoMensal = extrairTreinoFormatado()
+  const planoAlimentar = useMemo(() => {
+    return usuarioDados.planoAlimentar || {
+      cafeDaManha: '',
+      almoco: '',
+      lanche: '',
+      jantar: '',
+      dicaEspecial: ''
+    }
+  }, [usuarioDados.planoAlimentar])
 
-  const planoAlimentar = usuarioDados.planoAlimentar || {
-    cafeDaManha: '',
-    almoco: '',
-    lanche: '',
-    jantar: '',
-    dicaEspecial: ''
-  }
-
-  const adicionarExercicio = async (ex) => {
+  const adicionarExercicio = useCallback(async (ex) => {
+    if (!diaSelecionado || !ex) return
     const novo = { ...treinoMensal }
     const listaDia = Array.isArray(novo[diaSelecionado]) ? novo[diaSelecionado] : []
     novo[diaSelecionado] = [...listaDia, ex]
+
     await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
     toast('Exercício adicionado!')
-  }
+  }, [diaSelecionado, treinoMensal, atualizarUsuario, toast])
 
-  const removerExercicio = async (diaKey, idx) => {
+  const removerExercicio = useCallback(async (diaKey, idx) => {
     const novo = { ...treinoMensal }
     if (Array.isArray(novo[diaKey])) {
       novo[diaKey] = novo[diaKey].filter((_, i) => i !== idx)
       await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
       toast('Exercício removido', 'info')
     }
-  }
+  }, [treinoMensal, atualizarUsuario, toast])
 
   const editarRefeicao = async (campo, valorAtual) => {
     const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual || '')
@@ -114,11 +122,19 @@ export default function TreinoScreen() {
     }
   }
 
+  const handleAdicionarCustomizado = () => {
+    if (exercicioCustom.trim()) {
+      adicionarExercicio(exercicioCustom.trim())
+      setExercicioCustom('')
+      setDiaSelecionado(null)
+    }
+  }
+
   return (
     <section className="space-y-4 pb-10">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-brand">Planejamento</h2>
-        <span className="text-xs text-gray-400">
+        <span className="text-xs text-gray-400 flex items-center gap-1">
           <i className="fa-solid fa-cloud-arrow-up text-brand"></i> Salvo automático
         </span>
       </div>
@@ -180,56 +196,35 @@ export default function TreinoScreen() {
       {abaAtiva === 'dieta' && (
         <div className="space-y-3">
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
-            <div 
-              onClick={() => editarRefeicao('cafeDaManha', planoAlimentar.cafeDaManha)}
-              className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-brand block"><i className="fa-solid fa-mug-hot mr-1"></i> Café da Manhã</span>
-                <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
+            {[
+              { id: 'cafeDaManha', label: 'Café da Manhã', icon: 'fa-mug-hot' },
+              { id: 'almoco', label: 'Almoço', icon: 'fa-drumstick-bite' },
+              { id: 'lanche', label: 'Lanche da Tarde', icon: 'fa-cookie-bite' },
+              { id: 'jantar', label: 'Jantar', icon: 'fa-bowl-food' },
+            ].map(({ id, label, icon }) => (
+              <div
+                key={id}
+                onClick={() => editarRefeicao(id, planoAlimentar[id])}
+                className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
+              >
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-bold text-brand block">
+                    <i className={`fa-solid ${icon} mr-1`}></i> {label}
+                  </span>
+                  <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
+                </div>
+                <p className="text-xs text-gray-200">{planoAlimentar[id] || 'Toque para adicionar...'}</p>
               </div>
-              <p className="text-xs text-gray-200">{planoAlimentar.cafeDaManha || 'Toque para adicionar...'}</p>
-            </div>
+            ))}
 
-            <div 
-              onClick={() => editarRefeicao('almoco', planoAlimentar.almoco)}
-              className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-brand block"><i className="fa-solid fa-drumstick-bite mr-1"></i> Almoço</span>
-                <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
-              </div>
-              <p className="text-xs text-gray-200">{planoAlimentar.almoco || 'Toque para adicionar...'}</p>
-            </div>
-
-            <div 
-              onClick={() => editarRefeicao('lanche', planoAlimentar.lanche)}
-              className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-brand block"><i className="fa-solid fa-cookie-bite mr-1"></i> Lanche da Tarde</span>
-                <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
-              </div>
-              <p className="text-xs text-gray-200">{planoAlimentar.lanche || 'Toque para adicionar...'}</p>
-            </div>
-
-            <div 
-              onClick={() => editarRefeicao('jantar', planoAlimentar.jantar)}
-              className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-brand block"><i className="fa-solid fa-bowl-food mr-1"></i> Jantar</span>
-                <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
-              </div>
-              <p className="text-xs text-gray-200">{planoAlimentar.jantar || 'Toque para adicionar...'}</p>
-            </div>
-
-            <div 
+            <div
               onClick={() => editarRefeicao('dicaEspecial', planoAlimentar.dicaEspecial)}
               className="bg-brand/10 p-3 rounded-lg border border-brand/30 space-y-1 cursor-pointer hover:border-brand transition-all"
             >
               <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-brand block"><i className="fa-solid fa-lightbulb mr-1"></i> Dica do Mestre</span>
+                <span className="text-xs font-bold text-brand block">
+                  <i className="fa-solid fa-lightbulb mr-1"></i> Dica do Mestre
+                </span>
                 <i className="fa-solid fa-pen text-[10px] text-brand/60"></i>
               </div>
               <p className="text-xs text-gray-300 italic">"{planoAlimentar.dicaEspecial || 'Toque para adicionar...'}"</p>
@@ -238,9 +233,12 @@ export default function TreinoScreen() {
         </div>
       )}
 
-      <Modal 
-        open={!!diaSelecionado} 
-        onClose={() => setDiaSelecionado(null)} 
+      <Modal
+        open={!!diaSelecionado}
+        onClose={() => {
+          setDiaSelecionado(null)
+          setExercicioCustom('')
+        }}
         title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}
       >
         <div className="space-y-3">
@@ -277,18 +275,19 @@ export default function TreinoScreen() {
             ))}
           </div>
 
-          <div className="border-t border-gray-800 pt-3">
+          <div className="border-t border-gray-800 pt-3 flex gap-2">
+            <input
+              type="text"
+              placeholder="Exercício personalizado..."
+              value={exercicioCustom}
+              onChange={(e) => setExercicioCustom(e.target.value)}
+              className="flex-1 bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+            />
             <button
-              onClick={() => {
-                const ex = window.prompt('Digite o nome do exercício personalizado:')
-                if (ex && ex.trim()) {
-                  adicionarExercicio(ex.trim())
-                  setDiaSelecionado(null)
-                }
-              }}
-              className="text-xs text-gray-400 hover:text-white flex items-center gap-2 cursor-pointer"
+              onClick={handleAdicionarCustomizado}
+              className="bg-brand text-black font-bold text-xs px-3 py-2 rounded-lg cursor-pointer hover:opacity-90"
             >
-              <i className="fa-solid fa-pen"></i> Adicionar exercício personalizado
+              Adicionar
             </button>
           </div>
         </div>
