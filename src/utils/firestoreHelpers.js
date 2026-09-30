@@ -1,30 +1,42 @@
 import { db } from '../firebase'
-import { 
-  collection, 
-  query, 
-  where, 
-  getDocs, 
+import {
+  collection,
+  query,
+  where,
+  getDocs,
   getDoc,
-  doc, 
-  limit, 
-  orderBy 
+  doc,
+  limit,
+  orderBy,
+  documentId
 } from 'firebase/firestore'
 
 /**
- * Busca um usuário no Firestore pelo seu nickname (apelido)
+ * Normaliza uma string de nickname (remove @, espaços e converte para caixa baixa).
+ * @param {string} nickname 
+ * @returns {string}
+ */
+export function formatarNickname(nickname) {
+  if (!nickname || typeof nickname !== 'string') return ''
+  return nickname.replace('@', '').trim().toLowerCase()
+}
+
+/**
+ * Busca um usuário no Firestore pelo seu nickname (apelido).
+ * @param {string} nickname 
+ * @returns {Promise<Object|null>}
  */
 export async function buscarUsuarioPorNick(nickname) {
-  if (!nickname) return null
+  const nickFormatado = formatarNickname(nickname)
+  if (!nickFormatado) return null
 
   try {
-    const nickFormatado = nickname.replace('@', '').trim().toLowerCase()
-    
     const q = query(
       collection(db, 'usuarios'),
       where('nickname', '==', nickFormatado),
       limit(1)
     )
-    
+
     const querySnapshot = await getDocs(q)
 
     if (querySnapshot.empty) {
@@ -40,24 +52,24 @@ export async function buscarUsuarioPorNick(nickname) {
 }
 
 /**
- * Carrega a lista do ranking dos usuários com mais XP
+ * Carrega a lista do ranking dos usuários com mais XP.
+ * @param {number} limiteQuantidade 
+ * @returns {Promise<Array<Object>>}
  */
-export async function carregarRanking(limite = 10) {
+export async function carregarRanking(limiteQuantidade = 10) {
   try {
     const q = query(
       collection(db, 'usuarios'),
       orderBy('xp', 'desc'),
-      limit(limite)
+      limit(limiteQuantidade)
     )
-    
+
     const querySnapshot = await getDocs(q)
-    const ranking = []
     
-    querySnapshot.forEach((docSnap) => {
-      ranking.push({ id: docSnap.id, ...docSnap.data() })
-    })
-    
-    return ranking
+    return querySnapshot.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...docSnap.data()
+    }))
   } catch (error) {
     console.error('Erro ao carregar ranking:', error)
     return []
@@ -65,11 +77,13 @@ export async function carregarRanking(limite = 10) {
 }
 
 /**
- * Busca os dados de um usuário pelo ID (UID)
+ * Busca os dados de um usuário pelo ID (UID).
+ * @param {string} uid 
+ * @returns {Promise<Object|null>}
  */
 export async function buscarUsuarioPorId(uid) {
-  if (!uid) return null
-  
+  if (!uid || typeof uid !== 'string') return null
+
   try {
     const userDocRef = doc(db, 'usuarios', uid)
     const userSnap = await getDoc(userDocRef)
@@ -81,5 +95,32 @@ export async function buscarUsuarioPorId(uid) {
   } catch (error) {
     console.error('Erro ao buscar usuário por ID:', error)
     return null
+  }
+}
+
+/**
+ * Busca múltiplos usuários por uma lista de UIDs em lote (máximo 30 por requisição no Firestore).
+ * @param {Array<string>} uidsLista 
+ * @returns {Promise<Array<Object>>}
+ */
+export async function buscarUsuariosPorListaIds(uidsLista = []) {
+  if (!Array.isArray(uidsLista) || uidsLista.length === 0) return []
+
+  try {
+    // Firestore limita cláusulas 'in' a no máximo 30 itens
+    const idsLimitados = uidsLista.slice(0, 30)
+    const q = query(
+      collection(db, 'usuarios'),
+      where(documentId(), 'in', idsLimitados)
+    )
+
+    const querySnapshot = await getDocs(q)
+    return querySnapshot.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...docSnap.data()
+    }))
+  } catch (error) {
+    console.error('Erro ao buscar lista de usuários por IDs:', error)
+    return []
   }
 }
