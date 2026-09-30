@@ -2,11 +2,21 @@ import React, { useState, useMemo, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Modal from '../components/Modal'
-import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATEGORIAS } from '../constants'
+// Garante o caminho correto das constantes (lib/constants ou constants dependendo da tua estrutura)
+import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATEGORIAS } from '../lib/constants'
 
 export default function TreinoScreen() {
   const { usuarioDados, atualizarUsuario } = useAuth()
-  const toast = useToast()
+  const toastObj = useToast()
+
+  // Função auxiliar para disparar toasts com segurança (seja objeto ou função)
+  const notify = useCallback((msg, type = 'success') => {
+    if (typeof toastObj === 'function') {
+      toastObj(msg)
+    } else if (toastObj?.showToast) {
+      toastObj.showToast(msg, type)
+    }
+  }, [toastObj])
 
   const [abaAtiva, setAbaAtiva] = useState('treino')
   const [diaSelecionado, setDiaSelecionado] = useState(null)
@@ -28,7 +38,7 @@ export default function TreinoScreen() {
     return null
   }
 
-  // Memoização do cálculo de treino formatado para evitar re-computações
+  // Memoização do cálculo de treino formatado
   const treinoMensal = useMemo(() => {
     let raw = usuarioDados.treinoMensal || usuarioDados.treinoAtual || usuarioDados.treino || usuarioDados.treino_semanal || {}
 
@@ -97,28 +107,32 @@ export default function TreinoScreen() {
     const listaDia = Array.isArray(novo[diaSelecionado]) ? novo[diaSelecionado] : []
     novo[diaSelecionado] = [...listaDia, ex]
 
-    await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
-    toast('Exercício adicionado!')
-  }, [diaSelecionado, treinoMensal, atualizarUsuario, toast])
+    if (atualizarUsuario) {
+      await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
+    }
+    notify('Exercício adicionado!', 'success')
+  }, [diaSelecionado, treinoMensal, atualizarUsuario, notify])
 
   const removerExercicio = useCallback(async (diaKey, idx) => {
     const novo = { ...treinoMensal }
     if (Array.isArray(novo[diaKey])) {
       novo[diaKey] = novo[diaKey].filter((_, i) => i !== idx)
-      await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
-      toast('Exercício removido', 'info')
+      if (atualizarUsuario) {
+        await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
+      }
+      notify('Exercício removido', 'info')
     }
-  }, [treinoMensal, atualizarUsuario, toast])
+  }, [treinoMensal, atualizarUsuario, notify])
 
   const editarRefeicao = async (campo, valorAtual) => {
     const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual || '')
-    if (novoTexto !== null) {
+    if (novoTexto !== null && atualizarUsuario) {
       const novaDieta = {
         ...planoAlimentar,
         [campo]: novoTexto
       }
       await atualizarUsuario({ planoAlimentar: novaDieta })
-      toast('Alimentação atualizada!')
+      notify('Alimentação atualizada!', 'success')
     }
   }
 
@@ -129,6 +143,11 @@ export default function TreinoScreen() {
       setDiaSelecionado(null)
     }
   }
+
+  const categorias = EXERCICIO_CATEGORIAS || {}
+  const bancoExercicios = BANCO_EXERCICIOS || {}
+  const diasChaves = DIAS_SEMANA_CHAVES || ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
+  const diasNomes = DIAS_SEMANA_NOMES || {}
 
   return (
     <section className="space-y-4 pb-10">
@@ -160,16 +179,16 @@ export default function TreinoScreen() {
 
       {abaAtiva === 'treino' && (
         <div className="space-y-4">
-          {DIAS_SEMANA_CHAVES.map((diaKey) => {
+          {diasChaves.map((diaKey) => {
             const rawLista = treinoMensal[diaKey]
             const lista = Array.isArray(rawLista) ? rawLista : []
 
             return (
               <div key={diaKey} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
-                <h3 className="font-bold text-sm text-brand">{DIAS_SEMANA_NOMES[diaKey]}</h3>
+                <h3 className="font-bold text-sm text-brand">{diasNomes[diaKey] || diaKey}</h3>
                 <div className="space-y-1 text-xs">
                   {lista.length === 0 ? (
-                    <p className="text-gray-500 italic">Nenhum exercício. Toque em "+ Adicionar" ou peça à IA no Assistente.</p>
+                    <p className="text-gray-500 italic">Nenhum exercício. Toque em "+ Adicionar".</p>
                   ) : (
                     lista.map((ex, idx) => (
                       <div key={idx} className="flex justify-between items-center bg-gray-900 p-2 rounded border border-gray-800/50">
@@ -239,12 +258,12 @@ export default function TreinoScreen() {
           setDiaSelecionado(null)
           setExercicioCustom('')
         }}
-        title={`Adicionar em ${diaSelecionado ? DIAS_SEMANA_NOMES[diaSelecionado] : ''}`}
+        title={`Adicionar em ${diaSelecionado ? diasNomes[diaSelecionado] : ''}`}
       >
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            {Object.keys(EXERCICIO_CATEGORIAS).map((catKey) => {
-              const cat = EXERCICIO_CATEGORIAS[catKey]
+            {Object.keys(categorias).map((catKey) => {
+              const cat = categorias[catKey]
               return (
                 <button
                   key={catKey}
@@ -260,7 +279,7 @@ export default function TreinoScreen() {
           </div>
 
           <div className="space-y-1 max-h-60 overflow-y-auto">
-            {(BANCO_EXERCICIOS[categoriaSel] || []).map((ex) => (
+            {(bancoExercicios[categoriaSel] || []).map((ex) => (
               <button
                 key={ex}
                 onClick={() => {
