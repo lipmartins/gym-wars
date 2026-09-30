@@ -4,19 +4,21 @@ import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54',
-  authDomain: 'gym-wars-71b27.firebaseapp.com',
-  projectId: 'gym-wars-71b27',
-  storageBucket: 'gym-wars-71b27.appspot.com',
-  messagingSenderId: '975648055135',
-  appId: '1:975648055135:web:ba889a385a4feaf0b2e0ea',
-  measurementId: 'G-NT20BGJGBK',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gym-wars-71b27.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gym-wars-71b27',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'gym-wars-71b27.appspot.com',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '975648055135',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:975648055135:web:ba889a385a4feaf0b2e0ea',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-NT20BGJGBK',
 }
 
 // Garante que o initializeApp só corre se não existir uma instância criada
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp()
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()
 export const db = getFirestore(app)
 export const storage = getStorage(app)
+
+export default app
