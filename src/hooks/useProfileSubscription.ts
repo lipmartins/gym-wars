@@ -1,30 +1,24 @@
 import { useEffect } from 'react';
-import { useAuth } from '@/context/AuthContext';
-import { supabase, type Profile } from '@/lib/supabase';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
 
-// Subscribes to live changes on the current user's profile row.
 export function useProfileSubscription() {
-  const { user, setProfileState } = useAuth();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (!user) return;
-    const channel = supabase
-      .channel(`profile:${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            setProfileState(null);
-          } else {
-            setProfileState(payload.new as Profile);
-          }
-        },
-      )
-      .subscribe();
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user, setProfileState]);
+    // Escuta alterações em tempo real no documento do Firestore do usuário
+    const userRef = doc(db, 'users', user.uid);
+    const unsubscribe = onSnapshot(userRef, (docSnap) => {
+      if (docSnap.exists()) {
+        console.log("Perfil atualizado em tempo real:", docSnap.data());
+      }
+    }, (error) => {
+      console.error("Erro na escuta do perfil:", error);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
 }
