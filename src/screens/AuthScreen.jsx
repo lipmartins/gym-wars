@@ -1,5 +1,7 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { getRedirectResult } from 'firebase/auth'
+import { auth } from '../firebase'
 
 function traduzirErroAuth(e) {
   const code = e?.code || ''
@@ -32,6 +34,20 @@ export default function AuthScreen() {
   const [regSenha, setRegSenha] = useState('')
   const [regObjetivo, setRegObjetivo] = useState('Emagrecer')
 
+  // Trata o retorno do Google após o redirecionamento da página
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          console.log("Usuário autenticado via Google Redirect:", result.user)
+        }
+      })
+      .catch((e) => {
+        console.error("Erro no retorno do Google Redirect:", e)
+        setErroMsg(traduzirErroAuth(e))
+      })
+  }, [])
+
   const handleGoogle = async () => {
     setLoading(true)
     setErroMsg('')
@@ -40,7 +56,6 @@ export default function AuthScreen() {
     } catch (e) {
       console.error(e)
       setErroMsg(traduzirErroAuth(e))
-    } finally {
       setLoading(false)
     }
   }
