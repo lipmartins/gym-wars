@@ -49,6 +49,7 @@ export default function AuthScreen() {
   }, [])
 
   const handleGoogle = async () => {
+    if (loading) return
     setLoading(true)
     setErroMsg('')
     try {
@@ -61,6 +62,7 @@ export default function AuthScreen() {
   }
 
   const handleLogin = async () => {
+    if (loading) return
     if (!logEmail || !logSenha) {
       setErroMsg('Preencha todos os campos!')
       return
@@ -78,6 +80,7 @@ export default function AuthScreen() {
   }
 
   const handleCadastro = async () => {
+    if (loading) return
     if (!regNome || !regEmail || !regSenha) {
       setErroMsg('Preencha todos os campos!')
       return
@@ -112,12 +115,14 @@ export default function AuthScreen() {
 
       <div className="flex border-b border-gray-800 mb-4">
         <button
+          type="button"
           onClick={() => { setAba('login'); setErroMsg(''); }}
           className={`flex-1 pb-2 font-bold text-sm ${aba === 'login' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
           Entrar
         </button>
         <button
+          type="button"
           onClick={() => { setAba('cadastro'); setErroMsg(''); }}
           className={`flex-1 pb-2 font-medium text-sm ${aba === 'cadastro' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
@@ -148,9 +153,10 @@ export default function AuthScreen() {
             />
           </div>
           <button
+            type="button"
             onClick={handleLogin}
             disabled={loading}
-            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
           >
             {loading ? 'Carregando...' : 'Entrar'}
           </button>
@@ -202,9 +208,10 @@ export default function AuthScreen() {
             </select>
           </div>
           <button
+            type="button"
             onClick={handleCadastro}
             disabled={loading}
-            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50"
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
           >
             {loading ? 'Criando...' : 'Criar Personagem RPG'}
           </button>
@@ -218,6 +225,7 @@ export default function AuthScreen() {
       </div>
 
       <button
+        type="button"
         onClick={handleGoogle}
         disabled={loading}
         className="w-full bg-white text-gray-900 font-bold p-3 rounded-lg flex items-center justify-center gap-2 hover:bg-gray-100 transition-all text-sm disabled:opacity-50"
