@@ -13,11 +13,10 @@ const firebaseConfig = {
   measurementId: 'G-NT20BGJGBK',
 }
 
-// Verifica se já existe uma instância iniciada. Se existir, reutiliza; se não, cria.
+// Garante que o initializeApp só corre se não existir uma instância criada
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp()
 
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()
 export const db = getFirestore(app)
 export const storage = getStorage(app)
-
