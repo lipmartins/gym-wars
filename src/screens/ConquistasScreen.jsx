@@ -1,0 +1,115 @@
+import React, { useEffect, useMemo, useRef } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import { doc, updateDoc } from 'firebase/firestore'
+import { db } from '../firebase'
+import { todayISO } from '../lib/constants'
+import { CONQUISTAS, gerarIdConquistas } from '../utils/rpg'
+
+// Tela de conquistas (troféus): mostra as 8 conquistas do app,
+// desbloqueia as que o usuário já atingiu, persiste no Firestore
+// e anuncia cada conquista nova com um toast (uma vez por sessão).
+export default function ConquistasScreen({ onNavigate }) {
+  const { user, usuarioDados } = useAuth()
+  const { showToast } = useToast()
+  const anunciadasRef = useRef(new Set())
+
+  // metasConcluidasHoje só vale quando a última atividade foi hoje
+  const metasDeHoje = useMemo(() => (
+    usuarioDados?.dataUltimaAtividade === todayISO()
+      ? (usuarioDados?.metasConcluidasHoje || [])
+      : []
+  ), [usuarioDados])
+
+  const desbloqueadas = useMemo(() => gerarIdConquistas({
+    streak: usuarioDados?.streak || 0,
+    checkinsTotal: usuarioDados?.checkinsTotal || 0,
+    xp: usuarioDados?.xp || 0,
+    historicoFotos: usuarioDados?.historicoFotos || [],
+    amigos: usuarioDados?.amigos || [],
+    metasConcluidasHoje: metasDeHoje,
+  }), [usuarioDados, metasDeHoje])
+
+  const desbloqueadasSet = useMemo(() => new Set(desbloqueadas), [desbloqueadas])
+
+  // Persiste as conquistas desbloqueadas e anuncia as novas.
+  // Só escreve no Firestore quando há ids novos em relação ao salvo,
+  // para não gerar loop de escrita.
+  useEffect(() => {
+    if (!user?.uid || !usuarioDados) return
+
+    const salvas = Array.isArray(usuarioDados.conquistas) ? usuarioDados.conquistas : []
+    const novas = desbloqueadas.filter((id) => !salvas.includes(id))
+    if (novas.length === 0) return
+
+    const atualizadas = [...salvas, ...novas]
+    updateDoc(doc(db, 'users', user.uid), { conquistas: atualizadas }).catch((err) => {
+      console.error('Erro ao salvar conquistas:', err)
+    })
+
+    novas.forEach((id) => {
+      if (anunciadasRef.current.has(id)) return
+      anunciadasRef.current.add(id)
+      const conquista = CONQUISTAS.find((c) => c.id === id)
+      if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}!`, 'success')
+    })
+  }, [user?.uid, usuarioDados, desbloqueadas, showToast])
+
+  if (!usuarioDados) return null
+
+  return (
+    <section className="space-y-5 fade-in">
+      {/* Cabeçalho */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
+        <h2 className="font-bold text-lg text-white flex items-center gap-2">
+          <i className="fa-solid fa-trophy text-brand"></i> Conquistas
+        </h2>
+        <p className="text-sm text-gray-400">
+          {desbloqueadas.length} de {CONQUISTAS.length} conquistas desbloqueadas
+        </p>
+        <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
+          <div
+            className="bg-brand h-full transition-all duration-500"
+            style={{ width: `${(desbloqueadas.length / CONQUISTAS.length) * 100}%` }}
+          ></div>
+        </div>
+      </div>
+
+      {/* Lista de conquistas */}
+      <div className="space-y-2">
+        {CONQUISTAS.map((conquista) => {
+          const desbloqueada = desbloqueadasSet.has(conquista.id)
+          return (
+            <div
+              key={conquista.id}
+              className={`bg-cardBg p-4 rounded-xl border border-gray-800 flex items-center gap-4 ${desbloqueada ? '' : 'opacity-50'}`}
+            >
+              <span className={`text-2xl w-10 text-center ${desbloqueada ? conquista.cor : 'text-gray-500'}`}>
+                <i className={`fa-solid ${desbloqueada ? conquista.icone : 'fa-lock'}`}></i>
+              </span>
+              <div className="flex-1 min-w-0">
+                <h3 className={`font-bold text-sm ${desbloqueada ? 'text-white' : 'text-gray-400'}`}>
+                  {conquista.nome}
+                </h3>
+                <p className="text-xs text-gray-500">{conquista.descricao}</p>
+              </div>
+              {desbloqueada && (
+                <span className="text-emerald-400 text-sm shrink-0">
+                  <i className="fa-solid fa-circle-check"></i>
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Voltar */}
+      <button
+        onClick={() => onNavigate && onNavigate('perfil')}
+        className="w-full bg-gray-900/50 border border-gray-800 font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 text-gray-200 hover:border-brand transition-colors"
+      >
+        <i className="fa-solid fa-arrow-left text-brand"></i> Voltar para o perfil
+      </button>
+    </section>
+  )
+}

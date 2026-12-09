@@ -2,10 +2,12 @@ import React, { useEffect, useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
+import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, yesterdayISO, METAS, DIAS_SEMANA_NOMES } from '../lib/constants'
 import { carregarRanking } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
-import { doc, updateDoc, increment } from 'firebase/firestore'
+import { registrarAcaoSemanal } from '../utils/desafios'
+import { doc, updateDoc, increment, collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -14,6 +16,14 @@ export default function HomeScreen({ onNavigate }) {
   const [ranking, setRanking] = useState([])
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
+
+  // Compartilhar check-in nos grupos
+  const [shareModalOpen, setShareModalOpen] = useState(false)
+  const [grupos, setGrupos] = useState([])
+  const [carregandoGrupos, setCarregandoGrupos] = useState(false)
+  const [gruposSelecionados, setGruposSelecionados] = useState([])
+  const [compartilhando, setCompartilhando] = useState(false)
+  const [fotoCheckinURL, setFotoCheckinURL] = useState(null)
 
   const hojeStr = todayISO() // Formato YYYY-MM-DD
   // Derivado do perfil: verdadeiro quando o último check-in foi hoje.
@@ -98,14 +108,79 @@ export default function HomeScreen({ onNavigate }) {
         dataUltimaAtividade: hojeStr,
       })
 
+      // Registra o check-in no desafio semanal (fire-and-forget, sem bloquear o toast)
+      registrarAcaoSemanal(user.uid, { checkins: 1, xp: 50 }).catch((err) =>
+        console.error('Erro ao registrar check-in no desafio semanal:', err)
+      )
+
       // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
       toast.showToast('Check-in realizado! +50 XP', 'success')
+
+      // Oferece compartilhar o check-in nos grupos (nada é postado sem confirmação)
+      setFotoCheckinURL(url)
+      setGruposSelecionados([])
+      setShareModalOpen(true)
+      setCarregandoGrupos(true)
+      try {
+        const q = query(collection(db, 'grupos'), where('membros', 'array-contains', user.uid))
+        const snap = await getDocs(q)
+        setGrupos(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+      } catch (err) {
+        console.error('Erro ao carregar grupos:', err)
+        setGrupos([])
+      } finally {
+        setCarregandoGrupos(false)
+      }
     } catch (err) {
       console.error("Erro no check-in:", err)
       toast.showToast('Erro ao enviar foto: ' + (err.message || ''), 'error')
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const toggleGrupoSelecionado = (grupoId) => {
+    setGruposSelecionados((atuais) =>
+      atuais.includes(grupoId)
+        ? atuais.filter((id) => id !== grupoId)
+        : [...atuais, grupoId]
+    )
+  }
+
+  const handleCompartilharCheckin = async () => {
+    if (gruposSelecionados.length === 0 || !user?.uid) return
+    setCompartilhando(true)
+    try {
+      const nome = usuarioDados?.nome || usuarioDados?.nickname || 'Atleta'
+      const exercicios = treinoHoje()
+      let texto = `🏋️ ${nome} fez check-in na academia! +50 XP`
+      if (exercicios.length > 0) {
+        texto += ` • Treino de hoje: ${exercicios.join(', ')}`
+      }
+
+      await Promise.all(
+        gruposSelecionados.map((grupoId) =>
+          addDoc(collection(db, 'grupos', grupoId, 'mensagens'), {
+            senderId: user.uid,
+            user: nome,
+            texto,
+            fotoURL: fotoCheckinURL,
+            tipo: 'checkin',
+            createdAt: serverTimestamp(),
+          })
+        )
+      )
+
+      const total = gruposSelecionados.length
+      setShareModalOpen(false)
+      toast.showToast(`Check-in compartilhado em ${total} grupo${total > 1 ? 's' : ''}!`, 'success')
+    } catch (err) {
+      console.error('Erro ao compartilhar check-in:', err)
+      setShareModalOpen(false)
+      toast.showToast('Erro ao compartilhar o check-in nos grupos.', 'error')
+    } finally {
+      setCompartilhando(false)
     }
   }
 
@@ -264,6 +339,64 @@ export default function HomeScreen({ onNavigate }) {
           )}
         </div>
       </div>
+      {/* Modal: compartilhar check-in nos grupos */}
+      <Modal open={shareModalOpen} onClose={() => setShareModalOpen(false)} title="Compartilhar check-in">
+        {carregandoGrupos ? (
+          <p className="text-xs text-gray-500 text-center py-2">
+            <i className="fa-solid fa-spinner fa-spin mr-1"></i> Carregando seus grupos...
+          </p>
+        ) : grupos.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-300">Você ainda não participa de nenhum grupo.</p>
+            <button
+              onClick={() => setShareModalOpen(false)}
+              className="w-full bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all"
+            >
+              Fechar
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-300">Compartilhe seu check-in de hoje com seus grupos:</p>
+            <div className="space-y-2">
+              {grupos.map((g) => (
+                <label
+                  key={g.id}
+                  className="flex items-center gap-3 bg-gray-900/50 p-3 rounded-lg border border-gray-800 cursor-pointer hover:border-brand/50 transition-all"
+                >
+                  <input
+                    type="checkbox"
+                    checked={gruposSelecionados.includes(g.id)}
+                    onChange={() => toggleGrupoSelecionado(g.id)}
+                    className="accent-green-500 w-4 h-4"
+                  />
+                  <span className="text-sm text-white font-semibold">{g.nome || 'Grupo'}</span>
+                </label>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleCompartilharCheckin}
+                disabled={gruposSelecionados.length === 0 || compartilhando}
+                className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50"
+              >
+                {compartilhando ? (
+                  <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Compartilhando...</>
+                ) : (
+                  'Compartilhar'
+                )}
+              </button>
+              <button
+                onClick={() => setShareModalOpen(false)}
+                disabled={compartilhando}
+                className="flex-1 bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all disabled:opacity-50"
+              >
+                Agora não
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </section>
   )
 }

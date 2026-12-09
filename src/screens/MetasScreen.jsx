@@ -6,6 +6,7 @@ import { METAS, todayISO } from '../lib/constants'
 import { doc, updateDoc, increment } from 'firebase/firestore'
 import { db } from '../firebase'
 import { uploadFotoUsuario } from '../utils/photoStorage'
+import { registrarAcaoSemanal } from '../utils/desafios'
 
 export default function MetasScreen() {
   const { usuarioDados, user } = useAuth()
@@ -81,6 +82,10 @@ export default function MetasScreen() {
 
     try {
       await updateDoc(doc(db, 'users', user.uid), updates)
+      // Soma o XP da meta no desafio semanal (fire-and-forget, sem bloquear o toast)
+      registrarAcaoSemanal(user.uid, { checkins: 0, xp: meta.xp }).catch((err) =>
+        console.error('Erro ao registrar meta no desafio semanal:', err)
+      )
       toast.showToast(`Meta concluída! +${meta.xp} XP`, 'success')
     } catch (err) {
       console.error("Erro ao atualizar meta:", err)

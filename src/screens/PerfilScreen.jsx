@@ -118,6 +118,8 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
             { id: 'assistente', label: 'Assistente IA', icon: 'fa-robot' },
             { id: 'metas', label: 'Metas', icon: 'fa-list-check' },
+            { id: 'conquistas', label: 'Conquistas', icon: 'fa-medal' },
+            { id: 'desafios', label: 'Desafios', icon: 'fa-calendar-week' },
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
             { id: 'spotify', label: 'Música', icon: 'fa-music' },

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -98,6 +98,23 @@ export default function ChatScreen({ context, onNavigate }) {
     if (e.key === 'Enter') enviar()
   }
 
+  // 3. Apagar uma mensagem própria (grupo ou privado)
+  const apagarMensagem = async (mensagemId) => {
+    if (!window.confirm('Deseja apagar esta mensagem?')) return
+    if (!chatIdFinal || !tipo) return
+
+    try {
+      const mensagemRef = tipo === 'grupo'
+        ? doc(db, 'grupos', chatIdFinal, 'mensagens', mensagemId)
+        : doc(db, 'chats_privados', chatIdFinal, 'mensagens', mensagemId)
+      await deleteDoc(mensagemRef)
+      toast.showToast('Mensagem apagada.', 'success')
+    } catch (e) {
+      console.error('Erro ao apagar mensagem:', e)
+      toast.showToast('Não foi possível apagar a mensagem.', 'error')
+    }
+  }
+
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center border-b border-gray-800 pb-2">
@@ -117,13 +134,28 @@ export default function ChatScreen({ context, onNavigate }) {
             return (
               <div key={m.id} className={`flex flex-col ${souEu ? 'items-end' : 'items-start'}`}>
                 <span className="text-[9px] text-gray-500 mb-0.5">{m.user}</span>
+                {m.tipo === 'checkin' && (
+                  <span className="text-[9px] text-brand font-bold mb-0.5">🏋️ Check-in</span>
+                )}
                 <div
                   className={`p-2.5 rounded-xl text-xs max-w-[80%] break-words ${
                     souEu ? 'bg-brand text-black font-semibold' : 'bg-gray-800 text-white'
                   }`}
                 >
+                  {m.fotoURL && (
+                    <img src={m.fotoURL} alt="Foto do check-in" className="rounded-lg max-h-48 w-full object-cover mb-1" />
+                  )}
                   {m.texto}
                 </div>
+                {souEu && (
+                  <button
+                    onClick={() => apagarMensagem(m.id)}
+                    title="Apagar mensagem"
+                    className="text-[10px] text-gray-500 hover:text-red-400 mt-0.5"
+                  >
+                    <i className="fa-solid fa-trash"></i>
+                  </button>
+                )}
               </div>
             )
           })
