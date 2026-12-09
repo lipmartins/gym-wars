@@ -76,8 +76,13 @@ export function gerarNickname(nome, uid) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '_')
+    .slice(0, 50)
     
-  const sufixoUid = uid && typeof uid === 'string' ? uid.substring(0, 4) : Math.random().toString(36).substring(2, 6)
+  // O sufixo do UID PRECISA ser minúsculo: UIDs do Firebase Auth contêm
+  // letras maiúsculas e a regra de criação do perfil só aceita
+  // ^[a-z0-9_]{3,60}$ — sem o toLowerCase, o setDoc do perfil é negado
+  // (permission-denied) e o login volta silenciosamente para a tela inicial.
+  const sufixoUid = uid && typeof uid === 'string' ? uid.substring(0, 4).toLowerCase() : Math.random().toString(36).substring(2, 6)
   return `${base}_${sufixoUid}`
 }
 

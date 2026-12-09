@@ -207,8 +207,15 @@ export function gerarNickname(nome: string, uid: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]/g, '_');
-  return `${base}_${uid.substring(0, 4)}`;
+    .replace(/[^a-z0-9]/g, '_')
+    .slice(0, 50);
+  // O sufixo do UID PRECISA ser minúsculo: UIDs do Firebase Auth contêm
+  // letras maiúsculas e a regra de criação do perfil só aceita
+  // ^[a-z0-9_]{3,60}$ — sem o toLowerCase, o setDoc do perfil é negado
+  // (permission-denied), o listener de auth faz signOut e o login volta
+  // silenciosamente para a tela inicial. Foi o bug da Rosa.
+  const sufixo = (uid || '').substring(0, 4).toLowerCase();
+  return `${base}_${sufixo}`;
 }
 
 export function gerarChatPrivadoId(nick1: string, nick2: string): string {
