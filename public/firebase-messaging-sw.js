@@ -13,6 +13,14 @@
 // A configuração abaixo usa os mesmos valores padrão de
 // src/firebase.js (projeto gym-wars-71b27). Se as variáveis de
 // ambiente do Firebase mudarem, atualize os dois arquivos juntos.
+//
+// DECISÃO (segurança, 9 dez 2026): a apiKey continua escrita neste
+// arquivo de propósito. Este arquivo é estático — é servido como está
+// e não passa pelo Vite, então não consegue ler variáveis de ambiente.
+// A chave de API web do Firebase é um identificador público do projeto
+// por design (não um segredo de servidor): o acesso de verdade é
+// controlado pelas regras do Firestore/Storage. Removê-la daqui
+// quebraria o push em segundo plano sem ganhar segurança.
 
 /* eslint-disable no-undef */
 importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js')

@@ -3,8 +3,21 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 
+// A chave de API web do Firebase vem SOMENTE da variável de ambiente
+// (arquivo .env no desenvolvimento, variáveis do projeto no Vercel).
+// Não há mais valor fixo no código: se a variável não estiver
+// configurada, o app avisa no console (sem expor nenhum valor) e o
+// Firebase não consegue autenticar — verifique o .env / o Vercel.
+const apiKeyFirebase = import.meta.env.VITE_FIREBASE_API_KEY
+if (!apiKeyFirebase) {
+  console.error(
+    'Firebase: a variável VITE_FIREBASE_API_KEY não está configurada. ' +
+    'Verifique o arquivo .env (desenvolvimento) ou as variáveis de ambiente do projeto no Vercel.'
+  )
+}
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54',
+  apiKey: apiKeyFirebase || '',
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gym-wars-71b27.firebaseapp.com',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gym-wars-71b27',
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'gym-wars-71b27.appspot.com',

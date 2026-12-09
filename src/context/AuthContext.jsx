@@ -13,6 +13,7 @@ import { doc, setDoc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
 import { gerarNickname, currentMonthKey } from '../lib/constants'
 import { concederXp, executarCheckinDiario } from '../utils/xp'
+import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
 
 const AuthContext = createContext({})
 
@@ -284,6 +285,12 @@ export function AuthProvider({ children }) {
           )
         }
       }
+
+      // Migração dos tokens de push antigos (campo público
+      // users/{uid}.fcmTokens) para a subcoleção privada
+      // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
+      // login; é idempotente e nunca lança erro.
+      migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
 
       // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
       iniciarEscutaPerfil(currentUser)

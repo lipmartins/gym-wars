@@ -1,6 +1,6 @@
 import app, { db } from '../firebase'
 import { getMessaging, getToken, deleteToken, onMessage, isSupported } from 'firebase/messaging'
-import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore'
+import { doc, getDoc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
 
 // Push via Firebase Cloud Messaging (FCM) — preparação.
 //
@@ -8,7 +8,11 @@ import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore'
 //   - verifica se o navegador suporta push (isSupported);
 //   - pede permissão de notificações ao usuário;
 //   - registra o service worker `public/firebase-messaging-sw.js`;
-//   - obtém o token FCM e o salva em `users/{uid}.fcmTokens`;
+//   - obtém o token FCM e o salva na subcoleção privada
+//     `users/{uid}/fcmTokens` (só o dono lê — ver regras do Firestore);
+//   - escuta mensagens com o app aberto (onMessage).
+//   - migra tokens antigos do campo público `users/{uid}.fcmTokens`
+//     para a subcoleção (migrarTokensPushAntigos, chamada no login).
 //   - escuta mensagens com o app aberto (onMessage).
 //
 // O que este módulo NÃO faz (falta para o push funcionar de ponta a
@@ -89,7 +93,15 @@ export async function solicitarPermissaoPush(uid) {
       return { sucesso: false, motivo: 'Não foi possível obter o token de push.' }
     }
 
-    await updateDoc(doc(db, 'users', uid), { fcmTokens: arrayUnion(token) })
+    // Token salvo na subcoleção privada do usuário (só o dono lê/escreve,
+    // conforme as regras do Firestore). O id do documento é o próprio token:
+    // tokens FCM não contêm "/" e têm no máximo algumas centenas de caracteres,
+    // então o setDoc com merge é idempotente — salvar o mesmo token duas vezes
+    // só sobrescreve, nunca duplica.
+    await setDoc(doc(db, 'users', uid, 'fcmTokens', token), {
+      token,
+      criadoEm: new Date().toISOString(),
+    }, { merge: true })
     return { sucesso: true, token }
   } catch (err) {
     console.error('Erro ao ativar notificações push:', err)
@@ -122,12 +134,52 @@ export async function removerTokenPush(uid) {
     const token = await getToken(messaging, { vapidKey: CHAVE_VAPID }).catch(() => null)
     await deleteToken(messaging).catch(() => {})
     if (token) {
-      await updateDoc(doc(db, 'users', uid), { fcmTokens: arrayRemove(token) })
+      await deleteDoc(doc(db, 'users', uid, 'fcmTokens', token)).catch(() => {})
     }
     return true
   } catch (err) {
     console.error('Erro ao remover token de push:', err)
     return false
+  }
+}
+
+// Migra os tokens de push antigos do campo público `users/{uid}.fcmTokens`
+// para a subcoleção privada `users/{uid}/fcmTokens` (só o dono lê).
+// Chamada no login (AuthContext), em segundo plano, sem bloquear o acesso.
+//
+// Idempotente: se o campo antigo não existir ou já estiver vazio, não faz
+// nada; se um token já estiver na subcoleção, o setDoc com merge só
+// sobrescreve. Se a limpeza do campo antigo falhar depois de copiar os
+// tokens, o próximo login tenta de novo (o campo continua preenchido).
+// Nunca lança erro.
+//
+// Detalhe: o campo antigo é limpo com uma lista vazia (`fcmTokens: []`),
+// e não com deleteField — as regras do Firestore exigem que, quando o
+// campo muda, o novo valor seja uma lista.
+export async function migrarTokensPushAntigos(uid, perfil = null) {
+  if (!uid) return { sucesso: false, migrados: 0 }
+  try {
+    let dados = perfil
+    if (!dados) {
+      const snap = await getDoc(doc(db, 'users', uid))
+      dados = snap.exists() ? snap.data() : null
+    }
+    const antigos = Array.isArray(dados?.fcmTokens)
+      ? [...new Set(dados.fcmTokens.filter((t) => typeof t === 'string' && t.length > 0))]
+      : []
+    if (antigos.length === 0) return { sucesso: true, migrados: 0 }
+
+    const agora = new Date().toISOString()
+    const lote = writeBatch(db)
+    for (const token of antigos) {
+      lote.set(doc(db, 'users', uid, 'fcmTokens', token), { token, criadoEm: agora }, { merge: true })
+    }
+    lote.update(doc(db, 'users', uid), { fcmTokens: [] })
+    await lote.commit()
+    return { sucesso: true, migrados: antigos.length }
+  } catch (err) {
+    console.error('Erro ao migrar tokens de push antigos:', err)
+    return { sucesso: false, migrados: 0 }
   }
 }
 
@@ -146,16 +198,18 @@ export async function removerTokenPush(uid) {
 //    Cloud Function (Firebase Functions) disparada por gatilhos do
 //    Firestore, por exemplo:
 //      - onDocumentCreated('solicitacoes_amizade/{id}') → envia para
-//        os fcmTokens do usuário destino;
+//        os tokens da subcoleção `users/{destinoUid}/fcmTokens`;
 //      - onDocumentCreated('users/{uid}/notificacoes/{id}') → envia
-//        para os fcmTokens do próprio uid (espelha a central no push).
+//        para os tokens da subcoleção `users/{uid}/fcmTokens` (espelha
+//        a central no push).
 //    Alternativa sem Functions: o Admin SDK num pequeno backend.
 //    O Firebase Console também permite enviar mensagens de teste
 //    manuais para um token (Cloud Messaging > "Enviar mensagem").
 //
-// 3. Regras do Firestore: permitir que o próprio usuário escreva
-//    `fcmTokens` no próprio documento (o campo já existe no padrão
-//    users/{uid} usado pelo app).
+// 3. Regras do Firestore: os tokens ficam na subcoleção privada
+//    `users/{uid}/fcmTokens`, que só o dono lê e escreve (ver
+//    firestore.rules). O campo antigo `users/{uid}.fcmTokens` não é
+//    mais usado — a migração (migrarTokensPushAntigos) o limpa no login.
 //
 // 4. iOS: push web no iOS só funciona para apps instalados na tela
 //    de início (PWA, iOS 16.4+); no Safari comum, suportaPush()
