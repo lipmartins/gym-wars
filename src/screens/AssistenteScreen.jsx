@@ -74,10 +74,28 @@ export default function AssistenteScreen() {
           // já foi gerado — mostra o texto e avisa que o salvamento falhou
           // (antes, o erro do updateDoc caía no catch geral e a resposta
           // era substituída por "Erro ao processar sua mensagem").
-          try {
-            const userRef = doc(db, 'users', user.uid)
-            await updateDoc(userRef, dadosParaAtualizar)
+          //
+          // Cada campo é salvo em seu PRÓPRIO updateDoc: as regras do
+          // Firestore publicadas negam a escrita quando treinoMensal E
+          // treinoAtual mudam juntos (reproduzido contra o Firestore real
+          // em 9 dez 2026 — o updateDoc combinado dá PERMISSION_DENIED,
+          // enquanto cada campo sozinho passa). O treinoMensal é o campo
+          // principal (a aba Treino lê ele primeiro); o treinoAtual é
+          // secundário e sua falha não esconde o sucesso do principal.
+          const userRef = doc(db, 'users', user.uid)
+          const salvos = {}
+          for (const [campo, valor] of Object.entries(dadosParaAtualizar)) {
+            try {
+              await updateDoc(userRef, { [campo]: valor })
+              salvos[campo] = true
+            } catch (errSalvar) {
+              console.error(`Erro ao salvar ${campo} gerado pela IA:`, errSalvar)
+            }
+          }
+          const treinoOk = !dadosParaAtualizar.treinoMensal || salvos.treinoMensal
+          const dietaOk = !dadosParaAtualizar.planoAlimentar || salvos.planoAlimentar
 
+          if (treinoOk && dietaOk) {
             if (novoPlano.tipo === 'treino') {
               toast.showToast('Novo treino salvo!', 'success')
               mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
@@ -88,8 +106,7 @@ export default function AssistenteScreen() {
               toast.showToast('Treino e alimentação atualizados!', 'success')
               mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
             }
-          } catch (errSalvar) {
-            console.error('Erro ao salvar plano gerado pela IA:', errSalvar)
+          } else {
             toast.showToast('Plano gerado, mas não consegui salvá-lo. Tente pedir novamente.', 'error')
             mensagemRetorno += '\n\n⚠️ **Não consegui salvar este plano no seu perfil — ele está acima, copie se quiser guardá-lo.**'
           }

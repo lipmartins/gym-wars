@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: '#22c55e',
-        darkBg: '#0d1117',
-        cardBg: '#1e1e33',
+        brand: '#00FF87',
+        darkBg: '#0D0E15',
+        cardBg: '#181926',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

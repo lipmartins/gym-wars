@@ -288,7 +288,7 @@ function PreviaItem({
   const molduraPrevia = ehMoldura ? item : (ehTitulo ? null : molduraAtual)
   // Cor de destaque do mock: a do tema na prévia de tema, verde padrão no
   // resto (o verde é o `brand` do app).
-  const corDestaque = ehTema ? item.cor : '#22c55e'
+  const corDestaque = ehTema ? item.cor : '#00FF87'
   const semMoedas = moedas < item.preco
 
   return (

@@ -462,7 +462,7 @@ export default function HomeScreen({ onNavigate }) {
       </div>
 
       {/* Check-in Diário */}
-      <div className="bg-cardBg p-4 rounded-xl border border-brand/60 space-y-2">
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex justify-between items-center">
           <span className="text-xs font-bold text-brand uppercase tracking-wider">Check-in de Treino</span>
           <span className="text-xs text-gray-400 capitalize">{DIAS_SEMANA_NOMES[todayDiaKey()]}</span>

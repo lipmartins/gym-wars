@@ -16,7 +16,7 @@ export default function BottomNav({ abaAtiva, onNavigate }) {
   ]
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-[#8f8fc0]/95 backdrop-blur border-t border-white/25 py-2 px-2 flex justify-around items-center z-50">
+    <nav className="fixed bottom-0 left-0 right-0 bg-[#161b22] border-t border-gray-800 py-2 px-4 flex justify-around items-center z-50">
       {abas.map((aba) => {
         const isActive = abaAtiva === aba.id
         return (
@@ -25,7 +25,7 @@ export default function BottomNav({ abaAtiva, onNavigate }) {
             type="button"
             onClick={() => onNavigate && onNavigate(aba.id)}
             className={`flex flex-col items-center gap-1 text-[11px] transition-colors ${
-              isActive ? 'text-green-700 font-bold' : 'text-[#23234d] hover:text-black'
+              isActive ? 'text-brand font-bold' : 'text-gray-400 hover:text-white'
             }`}
           >
             <i className={`fa-solid ${aba.icon} text-base`}></i>
