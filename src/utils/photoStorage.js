@@ -73,10 +73,11 @@ const converterParaBase64 = (blob) => {
  * Realiza o upload da foto do usuário no Firebase Storage com fallback comprimido para Base64.
  * @param {string} uid ID do usuário
  * @param {File} file Arquivo selecionado no input
- * @param {string} tipo Categoria ('avatar', 'progresso', etc)
+ * @param {string} tipo Categoria ('avatar', 'progresso', etc). Aceita subcaminho, ex.: 'registroId/frente'
+ * @param {string} [pasta='usuarios'] Pasta raiz no Storage ('usuarios' por padrão; a evolução usa 'evolucao')
  * @returns {Promise<string>} URL pública de download ou String Base64 da imagem
  */
-export async function uploadFotoUsuario(uid, file, tipo = 'avatar') {
+export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usuarios') {
   if (!uid || !file) {
     throw new Error('Usuário (UID) e arquivo de imagem são obrigatórios.')
   }
@@ -91,7 +92,7 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar') {
   }
 
   const ts = Date.now()
-  const path = `usuarios/${uid}/${tipo}/${ts}.jpg`
+  const path = `${pasta}/${uid}/${tipo}/${ts}.jpg`
 
   // 2. Tentativa no Firebase Storage (bucket do projeto configurado em firebase.js)
   try {

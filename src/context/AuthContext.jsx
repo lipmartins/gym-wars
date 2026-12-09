@@ -8,9 +8,10 @@ import {
   getRedirectResult,
   sendEmailVerification
 } from 'firebase/auth'
-import { doc, setDoc, getDoc, updateDoc, onSnapshot, increment } from 'firebase/firestore'
+import { doc, setDoc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
-import { gerarNickname } from '../lib/constants'
+import { gerarNickname, currentMonthKey } from '../lib/constants'
+import { concederXp, executarCheckinDiario } from '../utils/xp'
 
 const AuthContext = createContext({})
 
@@ -23,7 +24,11 @@ export function AuthProvider({ children }) {
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Função auxiliar para criar o perfil inicial no Firestore se não existir
+  // Função auxiliar para criar o perfil inicial no Firestore se não existir.
+  // NUNCA sobrescreve um documento existente: se o doc já existe, só
+  // preenche (com merge) os campos que faltam — p.ex. contas criadas antes
+  // de xpTemporada/mesTemporada existirem. O setDoc sem merge com xp: 0
+  // só acontece na criação, nunca sobre um perfil com XP acumulado.
   const criarPerfilUsuarioSeNaoExiste = async (userAuth, dadosExtras = {}) => {
     if (!userAuth) return
 
@@ -38,14 +43,38 @@ export function AuthProvider({ children }) {
         email: userAuth.email,
         nivel: 1,
         xp: 0,
+        xpTemporada: 0,
+        mesTemporada: currentMonthKey(),
         moedas: 0,
         objetivo: dadosExtras.objetivo || 'Emagrecer',
         dataUltimoCheckin: '',
         checkinsTotal: 0,
+        streak: 0,
         criadoEm: new Date().toISOString(),
         ...dadosExtras
       }
       await setDoc(userRef, novoPerfil)
+      return
+    }
+
+    // Documento existente: preencher apenas os campos que faltam.
+    const dados = userSnap.data() || {}
+    const faltando = {}
+    const padroes = {
+      nivel: 1,
+      xp: 0,
+      xpTemporada: 0,
+      mesTemporada: currentMonthKey(),
+      moedas: 0,
+      checkinsTotal: 0,
+      streak: 0,
+      dataUltimoCheckin: '',
+    }
+    for (const [campo, valor] of Object.entries(padroes)) {
+      if (dados[campo] === undefined) faltando[campo] = valor
+    }
+    if (Object.keys(faltando).length > 0) {
+      await setDoc(userRef, faltando, { merge: true })
     }
   }
 
@@ -101,17 +130,11 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  // Adiciona XP ao perfil
+  // Adiciona XP ao perfil — delega para concederXp (utils/xp.js), que soma
+  // com increment() em xp E xpTemporada e mantém mesTemporada.
   const adicionarXp = async (quantidade) => {
-    if (!user) return
-    try {
-      const userRef = doc(db, 'users', user.uid)
-      await updateDoc(userRef, {
-        xp: increment(quantidade)
-      })
-    } catch (err) {
-      console.error('Erro ao adicionar XP:', err)
-    }
+    if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
+    return await concederXp(user.uid, quantidade)
   }
 
   // Atualiza campos do perfil (usado pela TreinoScreen para salvar treino/dieta)
@@ -127,33 +150,17 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Realiza Check-in Diário com foto e blindagem de 1x ao dia
+  // Realiza Check-in Diário com foto e blindagem de 1x ao dia.
+  // Delega para executarCheckinDiario (utils/xp.js), que trava com
+  // transação do Firestore: aborta se já houver check-in hoje.
   const realizarCheckinDiario = async (urlFoto) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
 
-    const agora = new Date()
-    const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
-
-    if (usuarioDados?.dataUltimoCheckin === hojeStr) {
+    const res = await executarCheckinDiario(user.uid, urlFoto)
+    if (res.jaFeitoHoje) {
       return { sucesso: false, erro: 'Você já realizou o check-in hoje! Apenas 1 por dia.' }
     }
-
-    try {
-      const userRef = doc(db, 'users', user.uid)
-      const atualizacoes = {
-        dataUltimoCheckin: hojeStr,
-        fotoCheckinHoje: urlFoto,
-        checkinsTotal: increment(1),
-        xp: increment(50)
-      }
-
-      await updateDoc(userRef, atualizacoes)
-
-      return { sucesso: true }
-    } catch (err) {
-      console.error('Erro ao salvar check-in:', err)
-      return { sucesso: false, erro: 'Erro ao processar o check-in. Tente novamente.' }
-    }
+    return res
   }
 
   // Login com Google via Redirect

@@ -117,12 +117,20 @@ export const DIAS_SEMANA_NOMES: Record<string, string> = {
 export type MetaAttrs = { forca?: number; resistencia?: number; disciplina?: number };
 
 export const METAS = [
-  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-droplet',    iconColor: 'text-blue-400'   },
-  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-apple',      iconColor: 'text-red-400'    },
-  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, attrs: { resistencia: 5 } as MetaAttrs, icon: 'fa-footprints', iconColor: 'text-yellow-400' },
-  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, attrs: { forca: 3 }       as MetaAttrs, icon: 'fa-dumbbell',   iconColor: 'text-purple-400' },
-  { id: 'salada',  nome: 'Comer salada',                xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-leaf',       iconColor: 'text-green-400'  },
+  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-droplet',        iconColor: 'text-blue-400'   },
+  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-apple',          iconColor: 'text-red-400'    },
+  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, frequencia: 'diaria', attrs: { resistencia: 5 } as MetaAttrs, icon: 'fa-footprints',     iconColor: 'text-yellow-400' },
+  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, frequencia: 'diaria',  attrs: { forca: 3 }       as MetaAttrs, icon: 'fa-dumbbell',       iconColor: 'text-purple-400' },
+  { id: 'salada',  nome: 'Comer salada',                xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-leaf',           iconColor: 'text-green-400'  },
+  { id: 'treino_dia',   nome: 'Completar o treino do dia', xp: 10, frequencia: 'diaria',  attrs: { forca: 2 }       as MetaAttrs, icon: 'fa-person-running', iconColor: 'text-orange-400' },
+  { id: 'sono_7h',      nome: 'Dormir 7h ou mais',        xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-moon',           iconColor: 'text-indigo-400' },
+  { id: 'passos_10k',   nome: '10.000 passos no dia',     xp: 10, frequencia: 'diaria',  attrs: { resistencia: 3 } as MetaAttrs, icon: 'fa-person-walking', iconColor: 'text-emerald-400' },
+  { id: 'alongamento',  nome: 'Alongamento 5 min',        xp: 5,  frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-spa',            iconColor: 'text-teal-400'    },
+  { id: 'peso_semana',  nome: 'Registrar o peso da semana', xp: 5, frequencia: 'semanal', attrs: { disciplina: 1 }  as MetaAttrs, icon: 'fa-weight-scale',   iconColor: 'text-cyan-400'    },
 ] as const;
+
+// Metas que contam para o bônus "Dia perfeito": só as diárias (a semanal não conta).
+export const METAS_DIARIAS = METAS.filter((m) => m.frequencia !== 'semanal');
 
 export const OBJETIVOS = [
   'Emagrecer & Queimar Gordura',
@@ -136,6 +144,9 @@ export const CHECKIN_XP      = 50;
 export const CHECKIN_FORCA   = 10;
 export const CHECKIN_RES     = 5;
 export const CHECKIN_DISC    = 3;
+
+// Bônus concedido uma única vez por dia quando todas as metas diárias são concluídas.
+export const BONUS_DIA_PERFEITO_XP = 15;
 
 export const XP_PER_LEVEL = 100;
 

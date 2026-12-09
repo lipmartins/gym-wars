@@ -1,19 +1,56 @@
-import React, { useState } from 'react'
+import React, { useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG } from '../lib/constants'
 import Avatar from '../components/Avatar'
+import { uploadFotoUsuario } from '../utils/photoStorage'
+import { updateProfile } from 'firebase/auth'
+import { auth } from '../firebase'
 
 // Tela de perfil do usuário logado. O fragmento anterior deste arquivo
 // era apenas o JSX de um modal de recorte de foto, sem imports,
 // componente ou exports — irrecuperável — e foi substituído por uma
 // tela completa. O modal de foto não foi recriado (lógica perdida).
 export default function PerfilScreen({ onNavigate }) {
-  const { user, usuarioDados, logout } = useAuth()
+  const { user, usuarioDados, atualizarUsuario, logout } = useAuth()
+  const toast = useToast()
   const [saindo, setSaindo] = useState(false)
   const [erroLogout, setErroLogout] = useState(null)
+  const [trocandoFoto, setTrocandoFoto] = useState(false)
+  const fotoInputRef = useRef(null)
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
   const xp = usuarioDados?.xp || 0
+
+  // Troca da foto de perfil: upload via photoStorage, salva a URL no
+  // Firestore (users/{uid}.photoURL) e no perfil do Firebase Auth.
+  // O onSnapshot do AuthContext propaga a nova foto para o Perfil, a Home
+  // e o Ranking sem precisar recarregar a página.
+  const handleTrocarFoto = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file || !user?.uid) return
+
+    setTrocandoFoto(true)
+    try {
+      const url = await uploadFotoUsuario(user.uid, file, 'avatar')
+      const resultado = await atualizarUsuario({ photoURL: url })
+      if (!resultado?.sucesso) {
+        throw new Error(resultado?.erro || 'Não foi possível salvar a foto.')
+      }
+      // Mantém o perfil do Firebase Auth sincronizado com o Firestore
+      if (auth.currentUser) {
+        await updateProfile(auth.currentUser, { photoURL: url })
+      }
+      toast.showToast('Foto de perfil atualizada!', 'success')
+    } catch (err) {
+      console.error('Erro ao trocar foto de perfil:', err)
+      toast.showToast('Não foi possível trocar a foto. Tente novamente.', 'error')
+    } finally {
+      setTrocandoFoto(false)
+      // Limpa o input para permitir trocar novamente pelo mesmo arquivo
+      if (fotoInputRef.current) fotoInputRef.current.value = ''
+    }
+  }
 
   const handleLogout = async () => {
     setErroLogout(null)
@@ -39,7 +76,42 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Cartão do usuário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-4">
         <div className="flex items-center gap-4">
-          <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="lg" />
+          <div className="flex flex-col items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => !trocandoFoto && fotoInputRef.current?.click()}
+              disabled={trocandoFoto}
+              aria-label="Trocar foto de perfil"
+              title="Trocar foto de perfil"
+              className="relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-70"
+            >
+              <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="lg" />
+              {/* Ícone de câmera: indica que o avatar é tocável */}
+              <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-brand text-black flex items-center justify-center border-2 border-cardBg shadow">
+                {trocandoFoto ? (
+                  <i className="fa-solid fa-spinner fa-spin text-xs"></i>
+                ) : (
+                  <i className="fa-solid fa-camera text-xs"></i>
+                )}
+              </span>
+              {trocandoFoto && (
+                <span className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center">
+                  <i className="fa-solid fa-spinner fa-spin text-white text-xl"></i>
+                </span>
+              )}
+            </button>
+            <input
+              type="file"
+              ref={fotoInputRef}
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={handleTrocarFoto}
+            />
+            <span className="text-[10px] text-gray-500 text-center leading-tight max-w-[96px]">
+              {trocandoFoto ? 'Enviando foto...' : 'Toque para trocar a foto'}
+            </span>
+          </div>
           <div className="flex-1 min-w-0">
             <h2 className="font-bold text-lg text-white truncate">{usuarioDados?.nome || user?.displayName || 'Atleta'}</h2>
             <p className="text-xs text-gray-400 truncate">@{usuarioDados?.nickname || 'atleta'}</p>
@@ -118,6 +190,7 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
             { id: 'assistente', label: 'Assistente IA', icon: 'fa-robot' },
             { id: 'metas', label: 'Metas', icon: 'fa-list-check' },
+            { id: 'evolucao', label: 'Minha Evolução', icon: 'fa-camera' },
             { id: 'conquistas', label: 'Conquistas', icon: 'fa-medal' },
             { id: 'desafios', label: 'Desafios', icon: 'fa-calendar-week' },
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },

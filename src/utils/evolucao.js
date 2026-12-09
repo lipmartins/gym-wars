@@ -1,0 +1,168 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore'
+import { ref, deleteObject } from 'firebase/storage'
+import { db, storage } from '../firebase'
+import { uploadFotoUsuario } from './photoStorage'
+
+// Ângulos de foto de um registro de evolução, na ordem exibida na tela.
+export const ANGULOS_EVOLUCAO = [
+  { id: 'frente', label: 'Frente' },
+  { id: 'costas', label: 'Costas' },
+  { id: 'lado', label: 'Lado' },
+]
+
+// Caminho da subcoleção privada de evolução de um usuário.
+export function evolucaoCollectionRef(uid) {
+  return collection(db, 'users', uid, 'evolucao')
+}
+
+// Formata uma data ISO (YYYY-MM-DD) para o padrão brasileiro.
+export function formatarDataEvolucao(dataISO) {
+  if (!dataISO) return ''
+  return String(dataISO).split('-').reverse().join('/')
+}
+
+/**
+ * Assina os registros de evolução do usuário logado, ordenados por data
+ * (mais recente primeiro). Retorna a função para cancelar a escuta.
+ * @param {string} uid ID do usuário logado
+ * @param {(registros: Array)} onDados Callback com a lista de registros
+ * @param {(erro: Error) => void} [onErro] Callback opcional de erro
+ */
+export function ouvirRegistrosEvolucao(uid, onDados, onErro) {
+  const q = query(evolucaoCollectionRef(uid), orderBy('data', 'desc'))
+  return onSnapshot(
+    q,
+    (snap) => {
+      const registros = snap.docs.map((d) => ({ ...d.data(), id: d.id }))
+      // Desempate estável quando dois registros têm a mesma data.
+      registros.sort((a, b) => {
+        if (a.data !== b.data) return a.data < b.data ? 1 : -1
+        return String(b.id).localeCompare(String(a.id))
+      })
+      onDados(registros)
+    },
+    (err) => {
+      console.error('Erro ao ouvir registros de evolução:', err)
+      if (onErro) onErro(err)
+    }
+  )
+}
+
+/**
+ * Salva um novo registro de evolução: faz upload das fotos para o Storage
+ * em `evolucao/{uid}/{registroId}/{angulo}/{ts}.jpg` e cria o documento na
+ * subcoleção privada `users/{uid}/evolucao`.
+ * @param {string} uid ID do usuário logado
+ * @param {{ data: string, peso: number|null, files: { frente?: File|null, lado?: File|null, costas?: File|null } }} dados
+ * @returns {Promise<string>} ID do registro criado
+ */
+export async function salvarRegistroEvolucao(uid, { data, peso, files }) {
+  if (!uid) throw new Error('Usuário não autenticado.')
+  const temFoto = ANGULOS_EVOLUCAO.some((a) => files?.[a.id])
+  if (!temFoto) throw new Error('Adicione pelo menos uma foto para salvar o registro.')
+
+  const registroId = Date.now().toString()
+  const urls = { frente: '', lado: '', costas: '' }
+
+  for (const angulo of ANGULOS_EVOLUCAO) {
+    const file = files?.[angulo.id]
+    if (!file) continue
+    urls[angulo.id] = await uploadFotoUsuario(uid, file, `${registroId}/${angulo.id}`, 'evolucao')
+  }
+
+  await setDoc(doc(db, 'users', uid, 'evolucao', registroId), {
+    id: registroId,
+    data,
+    peso: peso ?? null,
+    frente: urls.frente,
+    lado: urls.lado,
+    costas: urls.costas,
+    ownerUid: uid,
+    criadoEm: serverTimestamp(),
+  })
+
+  return registroId
+}
+
+/**
+ * Exclui um registro de evolução. O documento é apagado e os arquivos no
+ * Storage são removidos em best-effort: falha no Storage (ex.: URL Base64
+ * do fallback, arquivo já removido) não impede a exclusão do registro.
+ * @param {string} uid ID do usuário logado
+ * @param {{ id: string, frente?: string, lado?: string, costas?: string }} registro
+ */
+export async function excluirRegistroEvolucao(uid, registro) {
+  if (!uid || !registro?.id) throw new Error('Registro inválido.')
+
+  await deleteDoc(doc(db, 'users', uid, 'evolucao', registro.id))
+
+  for (const angulo of ANGULOS_EVOLUCAO) {
+    const url = registro[angulo.id]
+    if (!url || typeof url !== 'string' || url.startsWith('data:')) continue
+    try {
+      await deleteObject(ref(storage, url))
+    } catch (err) {
+      console.warn(`Não foi possível apagar a foto ${angulo.id} do Storage (best-effort):`, err)
+    }
+  }
+}
+
+/**
+ * Migração idempotente do legado: copia os registros do array
+ * `evolucaoCorporal` (documento `users/{uid}`) para a subcoleção privada
+ * `users/{uid}/evolucao` e depois limpa o campo no documento do usuário.
+ * Só roda quando o array legado não está vazio E a subcoleção está vazia;
+ * se a subcoleção já tiver registros, não faz nada. Não mexe em
+ * `historicoFotos` (FotosScreen continua existindo).
+ * @param {string} uid ID do usuário logado
+ * @returns {Promise<number>} Quantidade de registros migrados (0 = nada a migrar)
+ */
+export async function migrarEvolucaoLegada(uid) {
+  if (!uid) return 0
+
+  const userRef = doc(db, 'users', uid)
+  const userSnap = await getDoc(userRef)
+  const legado = userSnap.exists() ? userSnap.data()?.evolucaoCorporal : null
+  if (!Array.isArray(legado) || legado.length === 0) return 0
+
+  const existentesSnap = await getDocs(evolucaoCollectionRef(uid))
+  if (!existentesSnap.empty) return 0
+
+  const batch = writeBatch(db)
+  let migrados = 0
+
+  legado.forEach((reg, i) => {
+    if (!reg || typeof reg !== 'object') return
+    const id = reg.id ? String(reg.id) : `${Date.now()}_${i}`
+    batch.set(doc(db, 'users', uid, 'evolucao', id), {
+      id,
+      data: reg.data || '',
+      peso: reg.peso ?? null,
+      frente: reg.frente || '',
+      lado: reg.lado || '',
+      costas: reg.costas || '',
+      ownerUid: uid,
+      criadoEm: serverTimestamp(),
+    })
+    migrados += 1
+  })
+
+  if (migrados === 0) return 0
+
+  await batch.commit()
+  await updateDoc(userRef, { evolucaoCorporal: [] })
+  return migrados
+}

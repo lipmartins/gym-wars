@@ -1,0 +1,181 @@
+import { db } from '../firebase'
+import { doc, runTransaction, increment } from 'firebase/firestore'
+import { METAS_DIARIAS, todayISO, BONUS_DIA_PERFEITO_XP } from '../lib/constants'
+import { semanaId, registrarAcaoSemanal } from './desafios'
+import { incrementosXp } from './xp'
+
+// Lógica compartilhada de cumprir meta (item D.1): a MESMA função é usada
+// pelo card "Metas do Dia" da HomeScreen e pela MetasScreen — sem duplicar
+// a lógica de XP.
+//
+// Regras garantidas aqui (fonte de verdade = Firestore, nunca localStorage):
+// - A meta só é marcada como feita DEPOIS do write bem-sucedido; se o
+//   write falhar, nada fica marcado e o usuário pode tentar de novo.
+// - A conclusão é atômica via transação: a transação relê o documento e
+//   aborta sem escrever nada se a meta já estiver concluída — impossível
+//   ganhar XP duas vezes pela mesma meta no mesmo dia.
+// - XP de metas e do bônus passam por incrementosXp() (concederXp).
+// - DESMARCAR não existe: depois de concluída e com XP creditado, tocar
+//   novamente só mostra o toast "Meta já concluída hoje!" — o XP nunca
+//   é devolvido nem duplicado.
+
+// Trava em memória contra toque duplo na mesma meta (enquanto a transação
+// da primeira tentativa ainda não terminou). A trava definitiva é a
+// transação; esta só evita disparar o mesmo write duas vezes em seguida.
+const emAndamento = new Set()
+
+/**
+ * Diz se uma meta já está concluída, lendo só o documento do usuário.
+ * Diária: concluída se dataUltimaAtividade é hoje e o id está no array.
+ * Semanal (peso): concluída se já registrada nesta semana (segunda-feira).
+ * @param {Object} usuarioDados - doc users/{uid} (snapshot do AuthContext)
+ * @param {Object} meta - item de METAS
+ * @returns {boolean}
+ */
+export function isMetaConcluida(usuarioDados, meta) {
+  if (!usuarioDados || !meta) return false
+  if (meta.frequencia === 'semanal') {
+    return usuarioDados.pesoSemanaRegistro === semanaId()
+  }
+  return (
+    usuarioDados.dataUltimaAtividade === todayISO() &&
+    Array.isArray(usuarioDados.metasConcluidasHoje) &&
+    usuarioDados.metasConcluidasHoje.includes(meta.id)
+  )
+}
+
+/**
+ * Pede o peso em kg num prompt simples (meta semanal de peso).
+ * @returns {{ cancelado: boolean, valido?: boolean, pesoKg?: number }}
+ */
+export function pedirPesoKg() {
+  const raw = window.prompt('Qual o seu peso hoje (kg)? Ex.: 82,5', '')
+  if (raw === null) return { cancelado: true }
+  const peso = Number(String(raw).replace(',', '.').trim())
+  if (!Number.isFinite(peso) || peso <= 0 || peso > 500) {
+    return { cancelado: false, valido: false }
+  }
+  return { cancelado: false, valido: true, pesoKg: peso }
+}
+
+/**
+ * Cumpre uma meta: grava a conclusão + XP (+ bônus "Dia perfeito" quando
+ * for a última meta diária do dia) numa única transação do Firestore.
+ * @param {{ uid: string, usuarioDados: Object, meta: Object, pesoKg?: number }} params
+ * @returns {Promise<{ sucesso: boolean, xpGanho?: number, bonus?: boolean, jaConcluida?: boolean, emAndamento?: boolean, erro?: string }>}
+ */
+export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
+  if (!uid || !meta) {
+    return { sucesso: false, erro: 'Meta inválida.' }
+  }
+
+  const hoje = todayISO()
+  const semana = semanaId()
+  const ehSemanal = meta.frequencia === 'semanal'
+
+  if (ehSemanal && !(Number(pesoKg) > 0)) {
+    return { sucesso: false, erro: 'Informe o peso em kg para registrar.' }
+  }
+
+  // Checagem rápida com o snapshot local (a transação reconfere de forma
+  // definitiva; o snapshot só evita um write obviamente desnecessário).
+  if (isMetaConcluida(usuarioDados, meta)) {
+    return { sucesso: false, jaConcluida: true }
+  }
+
+  const chave = `${uid}:${meta.id}:${hoje}`
+  if (emAndamento.has(chave)) {
+    return { sucesso: false, emAndamento: true }
+  }
+  emAndamento.add(chave)
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const userRef = doc(db, 'users', uid)
+      const snap = await txn.get(userRef)
+
+      if (!snap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const dados = snap.data()
+
+      // Trava definitiva (dentro da transação, com dados frescos):
+      // meta semanal já registrada nesta semana.
+      if (ehSemanal && dados.pesoSemanaRegistro === semana) {
+        return { sucesso: false, jaConcluida: true }
+      }
+
+      // Base do dia: o array só vale se a última atividade foi hoje;
+      // senão é o array velho do dia anterior e começa vazio (item A.5).
+      const base =
+        dados.dataUltimaAtividade === hoje && Array.isArray(dados.metasConcluidasHoje)
+          ? [...dados.metasConcluidasHoje]
+          : []
+
+      // Trava definitiva: meta diária já concluída hoje.
+      if (!ehSemanal && base.includes(meta.id)) {
+        return { sucesso: false, jaConcluida: true }
+      }
+
+      if (!base.includes(meta.id)) base.push(meta.id)
+
+      const statusDiaAtual = (dados.historicoDias || {})[hoje]
+      const historicoDias = {
+        ...(dados.historicoDias || {}),
+        [hoje]: statusDiaAtual === 'treinou' ? 'treinou_e_metas' : 'metas',
+      }
+
+      // Bônus "Dia perfeito" (+15 XP): todas as 9 metas DIÁRIAS concluídas
+      // no mesmo dia. A meta semanal de peso NÃO conta. Uma vez por dia,
+      // controlada por bonusDiaPerfeitoEm.
+      const todasDiariasFeitas = METAS_DIARIAS.every((m) => base.includes(m.id))
+      const bonus = todasDiariasFeitas && dados.bonusDiaPerfeitoEm !== hoje
+      const xpTotal = meta.xp + (bonus ? BONUS_DIA_PERFEITO_XP : 0)
+
+      const updates = {
+        metasConcluidasHoje: base,
+        ...incrementosXp(xpTotal, dados.mesTemporada),
+        dataUltimaAtividade: hoje,
+        historicoDias,
+      }
+
+      if (meta.attrs?.disciplina) updates.disciplina = increment(meta.attrs.disciplina)
+      if (meta.attrs?.resistencia) updates.resistencia = increment(meta.attrs.resistencia)
+      if (meta.attrs?.forca) updates.forca = increment(meta.attrs.forca)
+
+      if (ehSemanal) {
+        updates.pesoSemanaRegistro = semana
+        updates.historicoPeso = [
+          ...(Array.isArray(dados.historicoPeso) ? dados.historicoPeso : []),
+          { data: hoje, peso: Number(pesoKg) },
+        ]
+      }
+
+      if (bonus) updates.bonusDiaPerfeitoEm = hoje
+
+      txn.update(userRef, updates)
+
+      return { sucesso: true, bonus, xpGanho: xpTotal }
+    })
+
+    if (resultado.sucesso) {
+      // Soma o XP da meta (e do bônus, se houve) no desafio semanal.
+      registrarAcaoSemanal(uid, { checkins: 0, xp: meta.xp }).catch((err) =>
+        console.error('Erro ao registrar meta no desafio semanal:', err)
+      )
+      if (resultado.bonus) {
+        registrarAcaoSemanal(uid, { checkins: 0, xp: BONUS_DIA_PERFEITO_XP }).catch((err) =>
+          console.error('Erro ao registrar bônus no desafio semanal:', err)
+        )
+      }
+    }
+
+    return resultado
+  } catch (err) {
+    console.error('Erro ao cumprir meta:', err)
+    return { sucesso: false, erro: 'Erro ao salvar progresso da meta.' }
+  } finally {
+    emAndamento.delete(chave)
+  }
+}

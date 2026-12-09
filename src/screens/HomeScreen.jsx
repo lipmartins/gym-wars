@@ -3,11 +3,13 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
-import { calcularProgressoRPG, todayISO, todayDiaKey, yesterdayISO, METAS, DIAS_SEMANA_NOMES } from '../lib/constants'
+import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { carregarRanking } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
-import { doc, updateDoc, increment, collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
+import { executarCheckinDiario } from '../utils/xp'
+import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
+import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -16,6 +18,9 @@ export default function HomeScreen({ onNavigate }) {
   const [ranking, setRanking] = useState([])
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
+  // Trava local contra toque duplo no check-in (a trava definitiva é a
+  // transação no Firestore, em executarCheckinDiario).
+  const checkinEmAndamentoRef = useRef(false)
 
   // Compartilhar check-in nos grupos
   const [shareModalOpen, setShareModalOpen] = useState(false)
@@ -76,45 +81,36 @@ export default function HomeScreen({ onNavigate }) {
       return
     }
 
+    // Trava local contra toque duplo (a trava definitiva é a transação).
+    if (checkinEmAndamentoRef.current) {
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
+    checkinEmAndamentoRef.current = true
+
     setUploading(true)
     try {
       const url = await uploadFotoUsuario(user.uid, file, 'checkin')
-      const mesAtualStr = hojeStr.substring(0, 7)
-      const statusDiaAtual = (usuarioDados?.historicoDias || {})[hojeStr]
-      const historicoDias = {
-        ...(usuarioDados?.historicoDias || {}),
-        [hojeStr]: statusDiaAtual === 'metas' ? 'treinou_e_metas' : 'treinou',
+
+      // Trava definitiva: transação no Firestore — lê o doc e aborta se já
+      // houver check-in hoje (a guarda acima usa o estado local e pode
+      // estar desatualizada, permitindo 2 check-ins no mesmo dia).
+      const res = await executarCheckinDiario(user.uid, url)
+      if (!res.sucesso) {
+        toast.showToast(
+          res.jaFeitoHoje ? 'Você já fez o check-in de hoje! Volte amanhã.' : (res.erro || 'Erro ao processar o check-in.'),
+          'error'
+        )
+        return
       }
 
-      // Streak: +1 se o último check-in foi ontem; recomeça em 1 caso contrário
-      const novoStreak =
-        usuarioDados?.dataUltimoCheckin === yesterdayISO()
-          ? (usuarioDados?.streak || 0) + 1
-          : 1
-
-      const userRef = doc(db, 'users', user.uid)
-      await updateDoc(userRef, {
-        xp: increment(50),
-        xpTemporada: increment(50),
-        mesTemporada: usuarioDados?.mesTemporada || mesAtualStr,
-        forca: increment(10),
-        resistencia: increment(5),
-        disciplina: increment(3),
-        checkinsTotal: increment(1),
-        streak: novoStreak,
-        photoCheckinURL: url,
-        historicoDias,
-        dataUltimoCheckin: hojeStr,
-        dataUltimaAtividade: hojeStr,
-      })
-
       // Registra o check-in no desafio semanal (fire-and-forget, sem bloquear o toast)
-      registrarAcaoSemanal(user.uid, { checkins: 1, xp: 50 }).catch((err) =>
+      registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP }).catch((err) =>
         console.error('Erro ao registrar check-in no desafio semanal:', err)
       )
 
       // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
-      toast.showToast('Check-in realizado! +50 XP', 'success')
+      toast.showToast(`Check-in realizado! +${CHECKIN_XP} XP`, 'success')
 
       // Oferece compartilhar o check-in nos grupos (nada é postado sem confirmação)
       setFotoCheckinURL(url)
@@ -135,8 +131,47 @@ export default function HomeScreen({ onNavigate }) {
       console.error("Erro no check-in:", err)
       toast.showToast('Erro ao enviar foto: ' + (err.message || ''), 'error')
     } finally {
+      checkinEmAndamentoRef.current = false
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  // Cumprir meta direto no card da Home — mesma função da MetasScreen
+  // (utils/metas.js). Depois de concluída, tocar de novo só mostra o toast;
+  // o XP nunca é duplicado nem devolvido.
+  const handleCumprirMeta = async (meta) => {
+    if (!user?.uid) return
+
+    if (isMetaConcluida(usuarioDados, meta)) {
+      toast.showToast(
+        meta.frequencia === 'semanal'
+          ? `Peso já registrado esta semana! +${meta.xp} XP`
+          : `Meta já concluída hoje! +${meta.xp} XP`,
+        'info'
+      )
+      return
+    }
+
+    let pesoKg
+    if (meta.frequencia === 'semanal') {
+      const resposta = pedirPesoKg()
+      if (resposta.cancelado) return
+      if (!resposta.valido) {
+        toast.showToast('Informe um peso válido em kg (ex.: 82,5).', 'error')
+        return
+      }
+      pesoKg = resposta.pesoKg
+    }
+
+    const res = await cumprirMeta({ uid: user.uid, usuarioDados, meta, pesoKg })
+    if (res.sucesso) {
+      toast.showToast(`Meta concluída! +${res.xpGanho} XP`, 'success')
+      if (res.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
+    } else if (res.jaConcluida) {
+      toast.showToast(`Meta já concluída hoje! +${meta.xp} XP`, 'info')
+    } else if (!res.emAndamento) {
+      toast.showToast(res.erro || 'Erro ao salvar progresso da meta.', 'error')
     }
   }
 
@@ -184,8 +219,6 @@ export default function HomeScreen({ onNavigate }) {
     }
   }
 
-  const rawMetas = usuarioDados?.metasConcluidasHoje
-  const metasConcluidas = Array.isArray(rawMetas) ? rawMetas : []
   const listaMetas = Array.isArray(METAS) ? METAS : []
   const exerciciosHoje = treinoHoje()
 
@@ -295,16 +328,26 @@ export default function HomeScreen({ onNavigate }) {
           <p className="text-xs text-gray-400 font-bold">
             <i className="fa-solid fa-list-check text-brand"></i> Metas do Dia:
           </p>
+          <p className="text-[9px] text-gray-500">Toque numa meta para concluí-la e ganhar XP.</p>
           <div className="space-y-1 text-[11px] text-gray-300">
             {listaMetas.length === 0 ? (
               <span className="text-gray-500">Sem metas cadastradas.</span>
             ) : (
-              listaMetas.map((m) => (
-                <div key={m.id || m.nome} className="flex items-center gap-1.5">
-                  <i className={`fa-solid ${metasConcluidas.includes(m.id) ? 'fa-check text-brand' : 'fa-xmark text-red-500'}`}></i>
-                  <span className={metasConcluidas.includes(m.id) ? 'line-through text-gray-500' : ''}>{m.nome}</span>
-                </div>
-              ))
+              listaMetas.map((m) => {
+                const feito = isMetaConcluida(usuarioDados, m)
+                return (
+                  <button
+                    key={m.id || m.nome}
+                    onClick={() => handleCumprirMeta(m)}
+                    title={feito ? 'Meta já concluída' : `Concluir: +${m.xp} XP`}
+                    className="w-full flex items-center gap-1.5 text-left rounded px-1 py-0.5 hover:bg-gray-800/70 transition-colors cursor-pointer"
+                  >
+                    <i className={`fa-solid ${feito ? 'fa-check text-brand' : 'fa-xmark text-red-500'}`}></i>
+                    <span className={feito ? 'line-through text-gray-500' : ''}>{m.nome}</span>
+                    <span className="ml-auto text-[10px] text-brand font-bold shrink-0">+{m.xp} XP</span>
+                  </button>
+                )
+              })
             )}
           </div>
         </div>
