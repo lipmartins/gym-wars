@@ -9,6 +9,7 @@ import {
   signInWithRedirect,
   getRedirectResult,
   sendEmailVerification,
+  sendPasswordResetEmail,
   applyActionCode
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore'
@@ -197,6 +198,47 @@ export function AuthProvider({ children }) {
         console.error('Erro ao escutar os dados privados do perfil:', error)
       }
     )
+  }
+
+  // Redefinição de senha ("Esqueci minha senha").
+  // SEGURANÇA: o link de redefinição só vai DIRETO para o e-mail da
+  // pessoa, via sendPasswordResetEmail. O app nunca gera, mostra ou
+  // recebe o link — não há nenhum atalho no app para redefinir a senha
+  // sem ter acesso à caixa desse e-mail. Só quem abre esse e-mail
+  // consegue criar a nova senha.
+  // Usa o fluxo padrão do Firebase, SEM actionCodeSettings: o link do
+  // e-mail abre a página do Firebase (.../__/auth/handler?mode=resetPassword),
+  // onde a pessoa digita a nova senha, e depois volta ao app para entrar.
+  // NÃO usar handleCodeInApp aqui: com ele o link abriria o app com
+  // ?mode=resetPassword&oobCode=..., e o app não tem tela para aplicar
+  // esse código — a senha nunca seria redefinida.
+  // ANTI-ENUMERAÇÃO: se o e-mail não estiver cadastrado, o Firebase
+  // pode retornar auth/user-not-found — nesse caso retornamos sucesso
+  // genérico de propósito, para não revelar a ninguém se aquele e-mail
+  // tem conta no app ou não. Se a proteção contra enumeração estiver
+  // ativa no projeto, o Firebase já aceita o envio sem erro e o
+  // comportamento é o mesmo.
+  const redefinirSenha = async (email) => {
+    const emailLimpo = (email || '').trim()
+    if (!emailLimpo) return { sucesso: false, erro: 'Digite seu e-mail.' }
+    try {
+      await sendPasswordResetEmail(auth, emailLimpo)
+      return { sucesso: true }
+    } catch (err) {
+      console.error('Erro ao enviar e-mail de redefinição de senha:', err)
+      if (err?.code === 'auth/user-not-found') {
+        // E-mail não cadastrado: resposta genérica de sucesso, sem vazar
+        // se a conta existe. Nenhum e-mail é enviado nesse caso.
+        return { sucesso: true }
+      }
+      if (err?.code === 'auth/invalid-email') {
+        return { sucesso: false, erro: 'E-mail inválido.' }
+      }
+      if (err?.code === 'auth/too-many-requests') {
+        return { sucesso: false, erro: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' }
+      }
+      return { sucesso: false, erro: 'Não foi possível enviar o e-mail. Tente novamente.' }
+    }
   }
 
   // Reenvia o e-mail de verificação para o usuário atualmente logado.
@@ -540,6 +582,7 @@ export function AuthProvider({ children }) {
     loginGoogle,
     loginEmail,
     cadastrarEmail,
+    redefinirSenha,
     realizarCheckinDiario,
     adicionarXp,
     atualizarUsuario,

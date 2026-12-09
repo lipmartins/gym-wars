@@ -23,10 +23,16 @@ function traduzirErroAuth(e) {
 }
 
 export default function AuthScreen() {
-  const { loginGoogle, loginEmail, cadastrarEmail } = useAuth()
+  const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha } = useAuth()
   const [aba, setAba] = useState('login')
   const [loading, setLoading] = useState(false)
   const [erroMsg, setErroMsg] = useState('')
+
+  // "Esqueci minha senha": painel inline na aba Entrar.
+  const [mostrarRedefinir, setMostrarRedefinir] = useState(false)
+  const [emailRedefinir, setEmailRedefinir] = useState('')
+  const [enviandoRedefinir, setEnviandoRedefinir] = useState(false)
+  const [msgRedefinir, setMsgRedefinir] = useState({ tipo: '', texto: '' })
 
   const [logEmail, setLogEmail] = useState('')
   const [logSenha, setLogSenha] = useState('')
@@ -84,6 +90,37 @@ export default function AuthScreen() {
     }
   }
 
+  // "Esqueci minha senha": envia o e-mail de redefinição. O campo já
+  // vem preenchido com o e-mail digitado no login, se houver.
+  const abrirRedefinir = () => {
+    setEmailRedefinir(logEmail)
+    setMsgRedefinir({ tipo: '', texto: '' })
+    setMostrarRedefinir(true)
+  }
+
+  const handleRedefinirSenha = async () => {
+    if (enviandoRedefinir) return
+    if (!emailRedefinir.trim()) {
+      setMsgRedefinir({ tipo: 'erro', texto: 'Digite seu e-mail.' })
+      return
+    }
+    setEnviandoRedefinir(true)
+    setMsgRedefinir({ tipo: '', texto: '' })
+    try {
+      const res = await redefinirSenha(emailRedefinir)
+      if (res.sucesso) {
+        setMsgRedefinir({ tipo: 'sucesso', texto: 'E-mail de redefinição enviado. Verifique sua caixa de entrada e o spam.' })
+      } else {
+        setMsgRedefinir({ tipo: 'erro', texto: res.erro })
+      }
+    } catch (e) {
+      console.error(e)
+      setMsgRedefinir({ tipo: 'erro', texto: traduzirErroAuth(e) })
+    } finally {
+      setEnviandoRedefinir(false)
+    }
+  }
+
   // Senha forte (só no cadastro): no mínimo 8 caracteres, com pelo
   // menos uma letra e um número. O login não muda — contas antigas
   // continuam entrando com a senha que já têm.
@@ -132,14 +169,14 @@ export default function AuthScreen() {
       <div className="flex border-b border-gray-800 mb-4">
         <button
           type="button"
-          onClick={() => { setAba('login'); setErroMsg(''); }}
+          onClick={() => { setAba('login'); setErroMsg(''); setMostrarRedefinir(false); setMsgRedefinir({ tipo: '', texto: '' }); }}
           className={`flex-1 pb-2 font-bold text-sm ${aba === 'login' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
           Entrar
         </button>
         <button
           type="button"
-          onClick={() => { setAba('cadastro'); setErroMsg(''); }}
+          onClick={() => { setAba('cadastro'); setErroMsg(''); setMostrarRedefinir(false); setMsgRedefinir({ tipo: '', texto: '' }); }}
           className={`flex-1 pb-2 font-medium text-sm ${aba === 'cadastro' ? 'text-brand border-b-2 border-brand' : 'text-gray-400'}`}
         >
           Criar Conta
@@ -176,6 +213,52 @@ export default function AuthScreen() {
           >
             {loading ? 'Carregando...' : 'Entrar'}
           </button>
+
+          <button
+            type="button"
+            onClick={abrirRedefinir}
+            className="w-full text-brand text-sm font-bold underline underline-offset-2 hover:opacity-80 transition-all"
+          >
+            Esqueci minha senha
+          </button>
+
+          {mostrarRedefinir && (
+            <div className="space-y-3 bg-gray-900 border border-gray-700 p-3 rounded-lg">
+              <p className="text-xs text-gray-400 leading-relaxed">
+                Digite seu e-mail e enviaremos um link para redefinir sua senha.
+              </p>
+              <div>
+                <label className="text-xs text-gray-400 block mb-1">E-mail</label>
+                <input
+                  type="email"
+                  value={emailRedefinir}
+                  onChange={(e) => setEmailRedefinir(e.target.value)}
+                  placeholder="seu@email.com"
+                  className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+                />
+              </div>
+              {msgRedefinir.texto && (
+                <div className={`p-3 rounded-xl text-xs text-center border ${msgRedefinir.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+                  {msgRedefinir.texto}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleRedefinirSenha}
+                disabled={enviandoRedefinir}
+                className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all text-sm"
+              >
+                {enviandoRedefinir ? 'Enviando...' : 'Enviar e-mail de redefinição'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMostrarRedefinir(false); setMsgRedefinir({ tipo: '', texto: '' }); }}
+                className="w-full text-gray-400 font-medium p-1 rounded-lg hover:text-white transition-all text-xs"
+              >
+                Voltar ao login
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
