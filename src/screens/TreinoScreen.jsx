@@ -4,9 +4,10 @@ import { useToast } from '../context/ToastContext'
 import Modal from '../components/Modal'
 // Garante o caminho correto das constantes (lib/constants ou constants dependendo da tua estrutura)
 import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATEGORIAS } from '../lib/constants'
+import { registrarCarga, formatarCarga } from '../utils/recordes'
 
-export default function TreinoScreen() {
-  const { usuarioDados, atualizarUsuario } = useAuth()
+export default function TreinoScreen({ onNavigate }) {
+  const { user, usuarioDados, atualizarUsuario } = useAuth()
   const toastObj = useToast()
 
   // Função auxiliar para disparar toasts com segurança (seja objeto ou função)
@@ -22,6 +23,13 @@ export default function TreinoScreen() {
   const [diaSelecionado, setDiaSelecionado] = useState(null)
   const [categoriaSel, setCategoriaSel] = useState('cardio')
   const [exercicioCustom, setExercicioCustom] = useState('')
+
+  // Recordes pessoais: exercício selecionado para registrar a carga
+  const [exercicioRecorde, setExercicioRecorde] = useState(null)
+  const [cargaInput, setCargaInput] = useState('')
+  const [seriesInput, setSeriesInput] = useState('')
+  const [repeticoesInput, setRepeticoesInput] = useState('')
+  const [salvandoCarga, setSalvandoCarga] = useState(false)
 
   // Normalizador de chaves de dias da semana
   const normalizarChaveDia = (str = '') => {
@@ -144,6 +152,79 @@ export default function TreinoScreen() {
     }
   }
 
+  // --- Recordes pessoais ---
+  // Os itens do treino são strings como "Supino Reto com Barra (3x10)":
+  // extrai o nome e as séries/repetições do plano para pré-preencher o form.
+  const extrairDadosExercicio = (texto) => {
+    const str = String(texto || '')
+    const match = str.match(/^(.*?)\s*\((\d+)\s*x\s*(\d*)\)\s*$/)
+    if (match) {
+      return {
+        nome: match[1].trim(),
+        series: match[2] || '',
+        repeticoes: match[3] || '',
+      }
+    }
+    return { nome: str.trim(), series: '', repeticoes: '' }
+  }
+
+  // Descobre a categoria do exercício na biblioteca (para agrupar na tela
+  // de recordes). Exercícios personalizados caem em "outros".
+  const encontrarCategoriaExercicio = (nome) => {
+    const banco = BANCO_EXERCICIOS || {}
+    const alvo = String(nome || '').trim().toLowerCase()
+    for (const catKey of Object.keys(banco)) {
+      if ((banco[catKey] || []).some((ex) => String(ex).trim().toLowerCase() === alvo)) {
+        return catKey
+      }
+    }
+    return 'outros'
+  }
+
+  const abrirModalRecorde = (textoExercicio) => {
+    const { nome, series, repeticoes } = extrairDadosExercicio(textoExercicio)
+    if (!nome) return
+    setExercicioRecorde({ nome, categoria: encontrarCategoriaExercicio(nome) })
+    setCargaInput('')
+    setSeriesInput(series)
+    setRepeticoesInput(repeticoes)
+  }
+
+  const fecharModalRecorde = () => {
+    setExercicioRecorde(null)
+    setCargaInput('')
+    setSeriesInput('')
+    setRepeticoesInput('')
+  }
+
+  const salvarCarga = async () => {
+    if (!exercicioRecorde || !user?.uid || salvandoCarga) return
+    setSalvandoCarga(true)
+    try {
+      const resultado = await registrarCarga(user.uid, {
+        exercicio: exercicioRecorde.nome,
+        categoria: exercicioRecorde.categoria,
+        carga: Number(String(cargaInput).replace(',', '.')),
+        series: Number(seriesInput),
+        repeticoes: Number(repeticoesInput),
+      })
+      if (resultado.recorde) {
+        notify(`🏆 Novo recorde! ${exercicioRecorde.nome} — ${formatarCarga(resultado.atual.carga)} kg`, 'success')
+      } else if (resultado.anterior) {
+        notify(
+          `Sem recorde desta vez. Recorde atual: ${formatarCarga(resultado.anterior.carga)} kg x ${resultado.anterior.repeticoes} reps.`,
+          'info'
+        )
+      }
+      fecharModalRecorde()
+    } catch (err) {
+      console.error('Erro ao registrar carga:', err)
+      notify(err?.message || 'Não foi possível registrar a carga.', 'error')
+    } finally {
+      setSalvandoCarga(false)
+    }
+  }
+
   const categorias = EXERCICIO_CATEGORIAS || {}
   const bancoExercicios = BANCO_EXERCICIOS || {}
   const diasChaves = DIAS_SEMANA_CHAVES || ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
@@ -181,6 +262,12 @@ export default function TreinoScreen() {
 
       {abaAtiva === 'treino' && (
         <div className="space-y-4">
+          <button
+            onClick={() => onNavigate && onNavigate('recordes')}
+            className="w-full bg-cardBg p-3 rounded-xl border border-gray-800 text-xs font-bold text-brand flex items-center justify-center gap-2 hover:border-brand/60 transition-colors cursor-pointer"
+          >
+            <i className="fa-solid fa-trophy"></i> Meus Recordes
+          </button>
           {diasChaves.map((diaKey) => {
             const rawLista = treinoMensal[normalizarChaveDia(diaKey)]
             const lista = Array.isArray(rawLista) ? rawLista : []
@@ -194,8 +281,16 @@ export default function TreinoScreen() {
                   ) : (
                     lista.map((ex, idx) => (
                       <div key={idx} className="flex justify-between items-center bg-gray-900 p-2 rounded border border-gray-800/50">
-                        <span className="text-gray-200 font-medium">{ex}</span>
-                        <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 p-1 cursor-pointer">
+                        <span className="text-gray-200 font-medium flex-1 min-w-0">{ex}</span>
+                        <button
+                          onClick={() => abrirModalRecorde(ex)}
+                          title="Registrar carga"
+                          className="text-brand text-xs hover:text-white p-1 cursor-pointer flex items-center gap-1 shrink-0"
+                        >
+                          <i className="fa-solid fa-trophy"></i>
+                          <span className="hidden sm:inline">Registrar carga</span>
+                        </button>
+                        <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 p-1 cursor-pointer shrink-0">
                           <i className="fa-solid fa-trash"></i>
                         </button>
                       </div>
@@ -311,6 +406,66 @@ export default function TreinoScreen() {
               Adicionar
             </button>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!exercicioRecorde}
+        onClose={fecharModalRecorde}
+        title={`Registrar carga — ${exercicioRecorde?.nome || ''}`}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-gray-400">
+            Informe a carga que você usou neste exercício. Se superar seu recorde, ele é atualizado automaticamente.
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            <label className="space-y-1">
+              <span className="text-xs font-bold text-brand block">Carga (kg)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.5"
+                placeholder="Ex.: 40"
+                value={cargaInput}
+                onChange={(e) => setCargaInput(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-bold text-brand block">Séries</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                placeholder="Ex.: 3"
+                value={seriesInput}
+                onChange={(e) => setSeriesInput(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-bold text-brand block">Repetições</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                placeholder="Ex.: 10"
+                value={repeticoesInput}
+                onChange={(e) => setRepeticoesInput(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+              />
+            </label>
+          </div>
+          <button
+            onClick={salvarCarga}
+            disabled={salvandoCarga}
+            className="w-full bg-brand text-black font-bold text-xs px-3 py-2.5 rounded-lg cursor-pointer hover:opacity-90 disabled:opacity-50"
+          >
+            {salvandoCarga ? 'Salvando...' : 'Salvar carga'}
+          </button>
         </div>
       </Modal>
     </section>

@@ -1,6 +1,11 @@
 import React, { useState } from 'react'
+import { buscarItemPorId } from '../utils/loja'
 
-export default function Avatar({ photoURL, nome, size = 'md' }) {
+// Avatar com suporte opcional a moldura da loja (item 7).
+// `frame`: item de moldura do catálogo (objeto) ou o id dele (string);
+// por padrão, sem moldura. Quando equipada, um anel colorido envolve
+// o avatar, na cor do item (item.cor).
+export default function Avatar({ photoURL, nome, size = 'md', frame = null }) {
   const sizeClasses = {
     sm: 'w-10 h-10 text-sm',
     md: 'w-14 h-14 text-base',
@@ -10,6 +15,13 @@ export default function Avatar({ photoURL, nome, size = 'md' }) {
   const dimensionClass = sizeClasses[size] || sizeClasses.md
   const inicial = nome ? nome.charAt(0).toUpperCase() : '?'
 
+  // Aceita o item inteiro ou só o id; moldura inválida = sem moldura.
+  const frameItem = typeof frame === 'string' ? buscarItemPorId(frame) : frame
+  const corMoldura = frameItem?.tipo === 'moldura' ? frameItem.cor : null
+  const estiloMoldura = corMoldura
+    ? { borderColor: corMoldura, boxShadow: `0 0 12px ${corMoldura}66` }
+    : undefined
+
   // Se a foto salva falhar ao carregar, volta a exibir a inicial
   // em vez de deixar o círculo em branco. Guardar a URL que falhou
   // (em vez de um booleano) faz uma foto nova voltar a ser exibida.
@@ -18,7 +30,10 @@ export default function Avatar({ photoURL, nome, size = 'md' }) {
   const temFotoValida = photoURL && typeof photoURL === 'string' && photoURL.trim() !== '' && photoURL !== urlComErro
 
   return (
-    <div className={`${dimensionClass} rounded-full overflow-hidden border-2 border-brand bg-gray-800 flex items-center justify-center relative shadow-md shrink-0`}>
+    <div
+      className={`${dimensionClass} rounded-full overflow-hidden border-2 ${corMoldura ? '' : 'border-brand'} bg-gray-800 flex items-center justify-center relative shadow-md shrink-0`}
+      style={estiloMoldura}
+    >
       {temFotoValida ? (
         <img
           src={photoURL}

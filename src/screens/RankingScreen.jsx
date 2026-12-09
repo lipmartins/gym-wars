@@ -8,7 +8,10 @@ import {
   LIMITE_EXIBICAO,
   arquivarMesAnteriorSeNecessario,
   buscarRankingMesAnterior,
+  rotuloMes,
 } from '../utils/rankingMensal'
+import { ligaPorId, registrarLigaMesAnterior } from '../utils/ligas'
+import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
 
 // Ranking de usuários por XP — mesma lógica de ordenação que o
@@ -76,6 +79,16 @@ export default function RankingScreen({ onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tentativa, aba, user?.uid, usuarioDados])
 
+  // Liga do mês anterior: na primeira leitura de um mês novo, salva a
+  // liga do mês que terminou em ligaMesAnterior (ver utils/ligas.js).
+  // Roda uma única vez por abertura da tela; best-effort.
+  const ligaMesAnteriorRegistrada = useRef(false)
+  useEffect(() => {
+    if (!user?.uid || !usuarioDados || ligaMesAnteriorRegistrada.current) return
+    ligaMesAnteriorRegistrada.current = true
+    registrarLigaMesAnterior(user.uid, usuarioDados)
+  }, [user?.uid, usuarioDados])
+
   // Mês anterior: arquiva o ranking do mês que terminou (se ainda não
   // existir snapshot dele) e carrega o snapshot mais recente para exibir.
   // Roda uma única vez por abertura da tela e nunca quebra o ranking atual:
@@ -116,6 +129,15 @@ export default function RankingScreen({ onNavigate }) {
         <p className="text-xs text-gray-400">
           Os guerreiros com mais XP no Gym Wars. Complete treinos e check-ins para subir de nível.
         </p>
+        {/* Liga do mês anterior (salva em ligaMesAnterior no perfil) */}
+        {usuarioDados?.ligaMesAnterior?.mes ? (
+          <p className="text-xs text-gray-400 flex items-center gap-2 flex-wrap">
+            Mês anterior ({rotuloMes(usuarioDados.ligaMesAnterior.mes)}):
+            <LigaBadge liga={ligaPorId(usuarioDados.ligaMesAnterior.liga)} />
+          </p>
+        ) : (
+          <p className="text-xs text-gray-500">Mês anterior: —</p>
+        )}
       </div>
 
       <div className="flex bg-cardBg p-1 rounded-2xl border border-gray-800">
@@ -203,6 +225,12 @@ export default function RankingScreen({ onNavigate }) {
                   <p className="text-[11px] text-gray-400">
                     Nível {rpg.nivel} <span className={rpg.titleColor}>• {rpg.titulo}</span>
                   </p>
+                  {/* Liga mensal do próprio usuário (XP do mês corrente) */}
+                  {isMe && (
+                    <div className="mt-1">
+                      <LigaBadge xpMensal={d.xpMensal || 0} />
+                    </div>
+                  )}
                 </div>
                 <span className="text-brand font-bold text-sm whitespace-nowrap">
                   {xpExibido} XP

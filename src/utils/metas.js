@@ -135,7 +135,7 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
 
       const updates = {
         metasConcluidasHoje: base,
-        ...incrementosXp(xpTotal, dados.mesTemporada),
+        ...incrementosXp(xpTotal, dados),
         dataUltimaAtividade: hoje,
         historicoDias,
       }

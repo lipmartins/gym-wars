@@ -16,21 +16,38 @@ import {
 // O XP é somado com increment() — nunca com valor absoluto — então
 // nenhuma escrita consegue zerar ou sobrescrever o XP acumulado.
 // `mesTemporada` só é preenchido quando está vazio (nunca reescrito).
+//
+// Junto com o XP, a mesma chamada concede:
+// - `moedas`: 1:1 com o XP ganho (item 7, loja com XP). A loja gasta
+//   SÓ moedas — comprar nunca desconta xp/xpTemporada do ranking.
+// - `xpMensal` / `mesXp`: XP do mês corrente (item 7, ligas mensais).
+//   Quando `mesXp` é diferente do mês corrente, o mês reinicia com
+//   valor absoluto (`xpMensal: quantidade`); senão soma com increment().
 
 /**
- * Monta o objeto de update com os incrementos de XP.
+ * Monta o objeto de update com os incrementos de XP, moedas e XP mensal.
  * Usado tanto pelo updateDoc de concederXp quanto dentro de transações.
  * @param {number} quantidade
- * @param {string} [mesTemporadaAtual] - valor atual do campo no documento
+ * @param {Object} [dadosUsuario] - dados atuais do documento do usuário
+ *   (ou os campos necessários: mesTemporada, mesXp)
  * @returns {Object}
  */
-export function incrementosXp(quantidade, mesTemporadaAtual) {
+export function incrementosXp(quantidade, dadosUsuario = {}) {
+  const mesCorrente = currentMonthKey()
   const updates = {
     xp: increment(quantidade),
     xpTemporada: increment(quantidade),
+    moedas: increment(quantidade),
   }
-  if (!mesTemporadaAtual) {
-    updates.mesTemporada = currentMonthKey()
+  if (!dadosUsuario.mesTemporada) {
+    updates.mesTemporada = mesCorrente
+  }
+  // XP mensal: reinicia no primeiro ganho de um mês novo; senão acumula.
+  if (dadosUsuario.mesXp !== mesCorrente) {
+    updates.xpMensal = quantidade
+    updates.mesXp = mesCorrente
+  } else {
+    updates.xpMensal = increment(quantidade)
   }
   return updates
 }
@@ -51,7 +68,7 @@ export async function concederXp(uid, quantidade) {
     const snap = await getDoc(userRef)
     if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
 
-    await updateDoc(userRef, incrementosXp(qtd, snap.data().mesTemporada))
+    await updateDoc(userRef, incrementosXp(qtd, snap.data()))
     return { sucesso: true }
   } catch (err) {
     console.error('Erro ao conceder XP:', err)
@@ -109,7 +126,7 @@ export async function executarCheckinDiario(uid, urlFoto) {
       const primeiraAcaoDoDia = dados.dataUltimaAtividade !== hoje
 
       txn.update(userRef, {
-        ...incrementosXp(CHECKIN_XP, dados.mesTemporada),
+        ...incrementosXp(CHECKIN_XP, dados),
         forca: increment(CHECKIN_FORCA),
         resistencia: increment(CHECKIN_RES),
         disciplina: increment(CHECKIN_DISC),

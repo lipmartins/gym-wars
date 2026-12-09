@@ -214,3 +214,23 @@ export function gerarNickname(nome: string, uid: string): string {
 export function gerarChatPrivadoId(nick1: string, nick2: string): string {
   return [nick1, nick2].sort().join('_chat_');
 }
+
+// Missão surpresa do dia (item 4 da 4ª rodada): uma missão por dia, sorteada
+// de forma determinística (a mesma para todos os usuários no mesmo dia),
+// valendo XP extra — separada das metas normais, sem duplicar XP com elas.
+export const MISSAO_XP = 10;
+
+export type MissaoSurpresa = { id: string; nome: string; descricao: string; icone: string };
+
+export const MISSOES_SURPRESA: MissaoSurpresa[] = [
+  { id: 'agachamentos_30',  nome: '30 agachamentos',          descricao: 'Complete 30 agachamentos (com ou sem peso) em qualquer momento do dia.', icone: 'fa-person-squatting' },
+  { id: 'agua_3l',          nome: '3 litros de água',         descricao: 'Beba 3 litros de água ao longo do dia e mantenha a hidratação em dia.',   icone: 'fa-glass-water' },
+  { id: 'alongamento_15min', nome: '15 min de alongamento',   descricao: 'Dedique 15 minutos a alongar o corpo inteiro, com calma e respiração.',    icone: 'fa-spa' },
+  { id: 'passos_8k',        nome: '8.000 passos',             descricao: 'Caminhe até somar 8.000 passos no dia — vale escada, rua e esteira.',      icone: 'fa-person-walking' },
+  { id: 'flexoes_20',       nome: '20 flexões',               descricao: 'Faça 20 flexões de braço (pode dividir em séries ao longo do dia).',      icone: 'fa-dumbbell' },
+  { id: 'meditacao_10min',  nome: '10 min de meditação',      descricao: 'Pare por 10 minutos, respire fundo e medite — mente forte, corpo forte.',  icone: 'fa-brain' },
+  { id: 'bike_5km',         nome: '5 km de bicicleta',        descricao: 'Pedale 5 km — na rua, na ergométrica ou no spinning da academia.',       icone: 'fa-bicycle' },
+  { id: 'abdominais_100',   nome: '100 abdominais',           descricao: 'Some 100 abdominais no dia, divididos em quantas séries precisar.',       icone: 'fa-fire' },
+  { id: 'agua_fruta',       nome: '2 litros de água + 1 fruta', descricao: 'Beba 2 litros de água e coma pelo menos 1 fruta ao longo do dia.',      icone: 'fa-apple-whole' },
+  { id: 'treino_30min',     nome: '30 min de treino',         descricao: 'Treine por pelo menos 30 minutos — qualquer modalidade conta.',            icone: 'fa-person-running' },
+];

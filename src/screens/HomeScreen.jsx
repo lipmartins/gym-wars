@@ -8,8 +8,9 @@ import { carregarRanking } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
+import { obterPosicaoAtual, calcularDistanciaM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
-import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, query, where, getDocs, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -30,10 +31,29 @@ export default function HomeScreen({ onNavigate }) {
   const [compartilhando, setCompartilhando] = useState(false)
   const [fotoCheckinURL, setFotoCheckinURL] = useState(null)
 
+  // Check-in com localização (item 3, 4ª rodada)
+  // Posição capturada antes de abrir o seletor de foto; fica num ref para
+  // não re-renderizar a tela e é limpa ao fim de cada tentativa de check-in.
+  const posicaoCheckinRef = useRef(null)
+  const [obtendoLocalizacao, setObtendoLocalizacao] = useState(false)
+  // Modal "Minha Academia"
+  const [academiaModalOpen, setAcademiaModalOpen] = useState(false)
+  const [nomeAcademia, setNomeAcademia] = useState('')
+  const [posicaoAcademia, setPosicaoAcademia] = useState(null)
+  const [capturandoLocalizacao, setCapturandoLocalizacao] = useState(false)
+  const [salvandoAcademia, setSalvandoAcademia] = useState(false)
+
   const hojeStr = todayISO() // Formato YYYY-MM-DD
   // Derivado do perfil: verdadeiro quando o último check-in foi hoje.
   // (Antes era estado + efeito; o snapshot do Firestore atualiza sozinho.)
   const checkinFeitoHoje = usuarioDados?.dataUltimoCheckin === hojeStr
+  // Selo de verificação: só vale o check-in de hoje (o campo fica no perfil
+  // até o próximo check-in, por isso a data é conferida).
+  const checkinHojeVerificado =
+    checkinFeitoHoje &&
+    usuarioDados?.ultimoCheckinLocalizacao?.verificada === true &&
+    usuarioDados?.ultimoCheckinLocalizacao?.data === hojeStr
+  const academia = usuarioDados?.academia || null
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
@@ -71,6 +91,107 @@ export default function HomeScreen({ onNavigate }) {
     return []
   }
 
+  // Antes de abrir o seletor de foto, tenta obter a localização do aparelho
+  // para verificar o check-in na academia. Se a permissão for negada ou a
+  // posição não estiver disponível, avisa com um toast informativo e o
+  // check-in continua funcionando normalmente (sem verificação).
+  const handleIniciarCheckin = async () => {
+    if (checkinFeitoHoje || uploading) return
+    setObtendoLocalizacao(true)
+    const pos = await obterPosicaoAtual()
+    posicaoCheckinRef.current = pos.erro ? null : pos
+    if (pos.erro) {
+      toast.showToast(
+        pos.erro === 'permissao_negada'
+          ? 'Localização não permitida — o check-in será feito sem verificação de academia.'
+          : 'Não foi possível obter sua localização — o check-in será feito sem verificação de academia.',
+        'info'
+      )
+    }
+    setObtendoLocalizacao(false)
+    fileInputRef.current?.click()
+  }
+
+  // "Minha Academia": abre o modal com os dados já cadastrados (se houver).
+  const abrirModalAcademia = () => {
+    setNomeAcademia(academia?.nome || '')
+    setPosicaoAcademia(
+      typeof academia?.lat === 'number' && typeof academia?.lng === 'number'
+        ? { lat: academia.lat, lng: academia.lng }
+        : null
+    )
+    setAcademiaModalOpen(true)
+  }
+
+  // Captura a posição atual para cadastrar como localização da academia.
+  const handleCapturarLocalizacaoAcademia = async () => {
+    setCapturandoLocalizacao(true)
+    const pos = await obterPosicaoAtual()
+    setCapturandoLocalizacao(false)
+    if (pos.erro) {
+      toast.showToast(
+        pos.erro === 'permissao_negada'
+          ? 'Permita o acesso à localização para cadastrar sua academia.'
+          : 'Não foi possível obter sua localização. Tente novamente.',
+        'error'
+      )
+      return
+    }
+    setPosicaoAcademia(pos)
+    toast.showToast('Localização capturada!', 'success')
+  }
+
+  // Salva a academia no documento do usuário:
+  // academia: { nome, lat, lng, raioM: 500 }
+  const handleSalvarAcademia = async () => {
+    if (!user?.uid) return
+    const nome = nomeAcademia.trim()
+    if (!nome) {
+      toast.showToast('Informe o nome da sua academia.', 'error')
+      return
+    }
+    if (!posicaoAcademia) {
+      toast.showToast('Toque em "Usar minha localização atual" para registrar onde fica sua academia.', 'error')
+      return
+    }
+    setSalvandoAcademia(true)
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        academia: {
+          nome,
+          lat: posicaoAcademia.lat,
+          lng: posicaoAcademia.lng,
+          raioM: RAIO_VERIFICACAO_PADRAO_M,
+        },
+      })
+      setAcademiaModalOpen(false)
+      toast.showToast(`Academia "${nome}" cadastrada! O check-in será verificado num raio de ${RAIO_VERIFICACAO_PADRAO_M} m.`, 'success')
+    } catch (err) {
+      console.error('Erro ao salvar academia:', err)
+      toast.showToast('Erro ao salvar sua academia. Tente novamente.', 'error')
+    } finally {
+      setSalvandoAcademia(false)
+    }
+  }
+
+  // Remove a academia cadastrada (o check-in volta a ser sem verificação).
+  const handleRemoverAcademia = async () => {
+    if (!user?.uid) return
+    setSalvandoAcademia(true)
+    try {
+      await updateDoc(doc(db, 'users', user.uid), { academia: null })
+      setPosicaoAcademia(null)
+      setNomeAcademia('')
+      setAcademiaModalOpen(false)
+      toast.showToast('Academia removida.', 'info')
+    } catch (err) {
+      console.error('Erro ao remover academia:', err)
+      toast.showToast('Erro ao remover a academia. Tente novamente.', 'error')
+    } finally {
+      setSalvandoAcademia(false)
+    }
+  }
+
   const handleCheckin = async (e) => {
     const file = e.target.files?.[0]
     if (!file || !user?.uid) return
@@ -104,13 +225,40 @@ export default function HomeScreen({ onNavigate }) {
         return
       }
 
+      // Verificação de localização (item 3, 4ª rodada): NÃO mexe na
+      // transação do check-in. Grava separadamente, via updateDoc, onde o
+      // usuário estava no momento do check-in e se estava dentro do raio
+      // da academia cadastrada. Se não há academia, posição ou permissão,
+      // o check-in vale do mesmo jeito — só fica sem verificação.
+      const pos = posicaoCheckinRef.current
+      let distanciaM = null
+      let verificada = false
+      if (academia && pos) {
+        distanciaM = Math.round(calcularDistanciaM(pos.lat, pos.lng, academia.lat, academia.lng))
+        verificada = distanciaM <= (academia.raioM || RAIO_VERIFICACAO_PADRAO_M)
+      }
+      updateDoc(doc(db, 'users', user.uid), {
+        ultimoCheckinLocalizacao: {
+          lat: pos?.lat ?? null,
+          lng: pos?.lng ?? null,
+          verificada,
+          distanciaM,
+          data: hojeStr,
+        },
+      }).catch((err) => console.error('Erro ao gravar localização do check-in:', err))
+
       // Registra o check-in no desafio semanal (fire-and-forget, sem bloquear o toast)
       registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP }).catch((err) =>
         console.error('Erro ao registrar check-in no desafio semanal:', err)
       )
 
       // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
-      toast.showToast(`Check-in realizado! +${CHECKIN_XP} XP`, 'success')
+      toast.showToast(
+        verificada
+          ? `Check-in verificado na academia! +${CHECKIN_XP} XP`
+          : `Check-in feito sem localização verificada. +${CHECKIN_XP} XP`,
+        'success'
+      )
 
       // Oferece compartilhar o check-in nos grupos (nada é postado sem confirmação)
       setFotoCheckinURL(url)
@@ -133,6 +281,7 @@ export default function HomeScreen({ onNavigate }) {
     } finally {
       checkinEmAndamentoRef.current = false
       setUploading(false)
+      posicaoCheckinRef.current = null
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -293,17 +442,36 @@ export default function HomeScreen({ onNavigate }) {
           </button>
         ) : (
           <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            onClick={handleIniciarCheckin}
+            disabled={uploading || obtendoLocalizacao}
             className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
           >
             {uploading ? (
               <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
+            ) : obtendoLocalizacao ? (
+              <><i className="fa-solid fa-location-crosshairs fa-spin"></i> Obtendo localização...</>
             ) : (
               <><i className="fa-solid fa-camera"></i> Foto na Academia (+50 XP | +10 Força | +5 Res | +3 Disc)</>
             )}
           </button>
         )}
+
+        {/* Selo de verificação do check-in de hoje */}
+        {checkinHojeVerificado && (
+          <p className="text-xs text-brand font-semibold flex items-center gap-1.5 bg-brand/10 border border-brand/40 rounded-lg px-3 py-2">
+            <i className="fa-solid fa-location-dot"></i>
+            Check-in verificado na academia{academia?.nome ? ` • ${academia.nome}` : ''}
+          </p>
+        )}
+
+        {/* Minha Academia: cadastro da academia para verificar o check-in */}
+        <button
+          onClick={abrirModalAcademia}
+          className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand/50 transition-all cursor-pointer"
+        >
+          <i className="fa-solid fa-location-dot text-brand"></i>
+          {academia?.nome ? `Minha Academia: ${academia.nome}` : 'Minha Academia — cadastrar para verificar o check-in'}
+        </button>
       </div>
 
       {/* Resumo Treino + Metas */}
@@ -382,6 +550,83 @@ export default function HomeScreen({ onNavigate }) {
           )}
         </div>
       </div>
+      {/* Modal: Minha Academia — cadastro para verificar o check-in */}
+      <Modal open={academiaModalOpen} onClose={() => setAcademiaModalOpen(false)} title="Minha Academia">
+        <div className="space-y-3">
+          <p className="text-sm text-gray-300">
+            Cadastre sua academia para verificar o check-in: quando você fizer o check-in
+            estando nela, ele aparece como verificado.
+          </p>
+
+          <div>
+            <label className="text-xs font-bold text-gray-400 block mb-1">Nome da academia</label>
+            <input
+              type="text"
+              value={nomeAcademia}
+              onChange={(e) => setNomeAcademia(e.target.value)}
+              placeholder="Ex.: Smart Fit Taboão"
+              maxLength={60}
+              className="w-full bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-brand"
+            />
+          </div>
+
+          <button
+            onClick={handleCapturarLocalizacaoAcademia}
+            disabled={capturandoLocalizacao}
+            className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:border-brand/50 transition-all disabled:opacity-50 cursor-pointer"
+          >
+            {capturandoLocalizacao ? (
+              <><i className="fa-solid fa-location-crosshairs fa-spin text-brand"></i> Capturando localização...</>
+            ) : (
+              <><i className="fa-solid fa-location-crosshairs text-brand"></i> Usar minha localização atual</>
+            )}
+          </button>
+
+          {posicaoAcademia && (
+            <p className="text-xs text-brand bg-brand/10 border border-brand/40 rounded-lg px-3 py-2 flex items-center gap-1.5">
+              <i className="fa-solid fa-check"></i>
+              Localização capturada: {posicaoAcademia.lat.toFixed(5)}, {posicaoAcademia.lng.toFixed(5)}
+            </p>
+          )}
+
+          <p className="text-xs text-gray-400 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 flex items-center gap-2">
+            <i className="fa-solid fa-circle-info text-brand"></i>
+            Raio de verificação: {RAIO_VERIFICACAO_PADRAO_M} m ao redor da academia
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              onClick={handleSalvarAcademia}
+              disabled={salvandoAcademia}
+              className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50"
+            >
+              {salvandoAcademia ? (
+                <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Salvando...</>
+              ) : (
+                'Salvar academia'
+              )}
+            </button>
+            <button
+              onClick={() => setAcademiaModalOpen(false)}
+              disabled={salvandoAcademia}
+              className="flex-1 bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          </div>
+
+          {academia && (
+            <button
+              onClick={handleRemoverAcademia}
+              disabled={salvandoAcademia}
+              className="w-full text-xs text-red-400 font-semibold py-1 hover:text-red-300 transition-all disabled:opacity-50"
+            >
+              <i className="fa-solid fa-trash mr-1"></i> Remover academia cadastrada
+            </button>
+          )}
+        </div>
+      </Modal>
+
       {/* Modal: compartilhar check-in nos grupos */}
       <Modal open={shareModalOpen} onClose={() => setShareModalOpen(false)} title="Compartilhar check-in">
         {carregandoGrupos ? (

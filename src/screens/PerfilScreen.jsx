@@ -1,14 +1,17 @@
-import React, { useState, useRef } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { calcularProgressoRPG } from '../lib/constants'
+import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import Avatar from '../components/Avatar'
+import LigaBadge from '../components/LigaBadge'
+import { registrarLigaMesAnterior } from '../utils/ligas'
 import Tutorial from '../components/Tutorial'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
+import { buscarItemPorId } from '../utils/loja'
 
 // Tela de perfil do usuário logado. O fragmento anterior deste arquivo
 // era apenas o JSX de um modal de recorte de foto, sem imports,
@@ -33,6 +36,33 @@ export default function PerfilScreen({ onNavigate }) {
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
   const xp = usuarioDados?.xp || 0
+
+  // Item equipado da Loja (título ou moldura): comprado com moedas, nunca
+  // com XP do ranking. Título substitui o título do nível; moldura envolve
+  // o avatar. Só um item equipado por vez (ver utils/loja.js).
+  const itemEquipado = usuarioDados?.itemEquipado || null
+  const itemEquipadoCatalogo = itemEquipado ? buscarItemPorId(itemEquipado.id) : null
+  const tituloExibido = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
+    ? itemEquipadoCatalogo.nome
+    : rpg.titulo
+  const corTitulo = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
+    ? itemEquipadoCatalogo.cor
+    : null
+  const molduraEquipada = itemEquipado?.tipo === 'moldura' ? itemEquipadoCatalogo : null
+
+  // Liga mensal: XP do mês corrente (xpMensal; ausência = 0).
+  const xpMensal = usuarioDados?.xpMensal || 0
+  const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
+
+  // Liga do mês anterior: na primeira leitura de um mês novo, salva a
+  // liga do mês que terminou em ligaMesAnterior (ver utils/ligas.js).
+  // Roda uma única vez por abertura da tela; best-effort.
+  const ligaMesAnteriorRegistrada = useRef(false)
+  useEffect(() => {
+    if (!user?.uid || !usuarioDados || ligaMesAnteriorRegistrada.current) return
+    ligaMesAnteriorRegistrada.current = true
+    registrarLigaMesAnterior(user.uid, usuarioDados)
+  }, [user?.uid, usuarioDados])
 
   // Troca da foto de perfil: upload via photoStorage, salva a URL no
   // Firestore (users/{uid}.photoURL) e no perfil do Firebase Auth.
@@ -139,7 +169,7 @@ export default function PerfilScreen({ onNavigate }) {
               title="Trocar foto de perfil"
               className="relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-70"
             >
-              <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="lg" />
+              <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="lg" frame={molduraEquipada} />
               {/* Ícone de câmera: indica que o avatar é tocável */}
               <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-brand text-black flex items-center justify-center border-2 border-cardBg shadow">
                 {trocandoFoto ? (
@@ -170,7 +200,14 @@ export default function PerfilScreen({ onNavigate }) {
             <h2 className="font-bold text-lg text-white truncate">{usuarioDados?.nome || user?.displayName || 'Atleta'}</h2>
             <p className="text-xs text-gray-400 truncate">@{usuarioDados?.nickname || 'atleta'}</p>
             <p className="text-xs text-gray-500 truncate">{usuarioDados?.email || user?.email || ''}</p>
-            <span className={`text-xs font-semibold ${rpg.titleColor}`}>{rpg.titulo}</span>
+            <span className={`text-xs font-semibold ${corTitulo ? '' : rpg.titleColor}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
+            {/* Liga mensal — XP do mês corrente */}
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <LigaBadge xpMensal={xpMensal} />
+              <span className="text-[11px] text-gray-400">
+                — {xpMensal.toLocaleString('pt-BR')} XP em {nomeMesAtual}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -299,6 +336,9 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'evolucao', label: 'Minha Evolução', icon: 'fa-camera' },
             { id: 'conquistas', label: 'Conquistas', icon: 'fa-medal' },
             { id: 'desafios', label: 'Desafios', icon: 'fa-calendar-week' },
+            { id: 'duelos', label: 'Duelos 1x1', icon: 'fa-swords' },
+            { id: 'recordes', label: 'Meus Recordes', icon: 'fa-trophy' },
+            { id: 'loja', label: 'Loja', icon: 'fa-store' },
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
             { id: 'spotify', label: 'Música', icon: 'fa-music' },

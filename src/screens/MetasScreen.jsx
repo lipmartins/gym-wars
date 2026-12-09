@@ -4,6 +4,14 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS } from '../lib/constants'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
+import MissaoDiaria from '../components/MissaoDiaria'
+import {
+  META_PASSOS_ID,
+  META_PASSOS_TOTAL,
+  obterPassosHoje,
+  registrarPassos,
+  sincronizarPassosAutomaticos,
+} from '../utils/passos'
 
 // Fonte de verdade das metas concluídas = Firestore (doc users/{uid}).
 // Não há mais cache localStorage: a UI otimista anterior marcava a meta
@@ -17,9 +25,86 @@ export default function MetasScreen({ onNavigate }) {
 
   const [subAba, setSubAba] = useState('metas') // 'metas' ou 'corporal'
 
+  // Passos de hoje (item 1 da quarta rodada)
+  const [passosInput, setPassosInput] = useState('')
+  const [salvandoPassos, setSalvandoPassos] = useState(false)
+  const [sincronizando, setSincronizando] = useState(false)
+  const [passosDetectados, setPassosDetectados] = useState(0)
+
   if (!usuarioDados) return null
 
   const metasLista = Array.isArray(METAS) ? METAS : []
+
+  // Passos de hoje (Firestore: passosHoje { data, total } — zera sozinho
+  // quando a data muda) e status da meta passos_10k.
+  const passosHoje = obterPassosHoje(usuarioDados)
+  const metaPassos = metasLista.find((m) => m.id === META_PASSOS_ID)
+  const metaPassosFeita = metaPassos ? isMetaConcluida(usuarioDados, metaPassos) : false
+  const pctPassos = Math.min(100, Math.round((passosHoje / META_PASSOS_TOTAL) * 100))
+
+  // Salvar o total de passos do dia (entrada manual). Ao atingir 10.000,
+  // registrarPassos conclui a meta passos_10k (XP via cumprirMeta, que é
+  // idempotente — nunca duplica o XP).
+  const handleSalvarPassos = async () => {
+    if (!user?.uid || salvandoPassos) return
+    const valor = Math.floor(Number(String(passosInput).replace(',', '.').trim()))
+    if (!Number.isFinite(valor) || valor < 0 || valor > 999999) {
+      toast.showToast('Informe um número válido de passos (0 a 999.999).', 'error')
+      return
+    }
+    setSalvandoPassos(true)
+    const res = await registrarPassos(user.uid, valor, usuarioDados)
+    setSalvandoPassos(false)
+    if (!res.sucesso) {
+      toast.showToast(res.erro || 'Erro ao salvar os passos.', 'error')
+      return
+    }
+    setPassosInput('')
+    if (res.metaConcluida && res.xpGanho) {
+      toast.showToast(`Meta de 10.000 passos concluída! +${res.xpGanho} XP`, 'success')
+      if (res.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
+    } else if (res.metaConcluida) {
+      toast.showToast('Meta de 10.000 passos já estava concluída hoje!', 'info')
+    } else {
+      toast.showToast(`Passos de hoje atualizados: ${res.total.toLocaleString('pt-BR')}`, 'success')
+    }
+  }
+
+  // Sincronização automática (BETA): conta passos com o sensor do aparelho
+  // durante uma sessão curta com o app aberto. Sem sensor ou com permissão
+  // negada, avisa e sugere a entrada manual — sem erro.
+  const handleSincronizarPassos = async () => {
+    if (!user?.uid || sincronizando) return
+    setSincronizando(true)
+    setPassosDetectados(0)
+    const res = await sincronizarPassosAutomaticos({ onPasso: (n) => setPassosDetectados(n) })
+    setSincronizando(false)
+    if (!res.disponivel) {
+      if (res.motivo === 'permissao_negada') {
+        toast.showToast('Permissão do sensor de movimento negada. Libere nas configurações do navegador e tente de novo.', 'error')
+      } else {
+        toast.showToast('Sincronização automática não suportada neste aparelho/navegador. Digite os passos manualmente.', 'info')
+      }
+      return
+    }
+    if (res.passosDetectados <= 0) {
+      toast.showToast('Nenhum passo detectado. Caminhe com o celular no bolso ou na mão e tente de novo.', 'info')
+      return
+    }
+    const salvo = await registrarPassos(user.uid, passosHoje + res.passosDetectados, usuarioDados)
+    if (!salvo.sucesso) {
+      toast.showToast(salvo.erro || 'Erro ao salvar os passos.', 'error')
+      return
+    }
+    toast.showToast(
+      `Sincronização beta: +${res.passosDetectados} passos detectados. Total hoje: ${salvo.total.toLocaleString('pt-BR')}`,
+      'success'
+    )
+    if (salvo.metaConcluida && salvo.xpGanho) {
+      toast.showToast(`Meta de 10.000 passos concluída! +${salvo.xpGanho} XP`, 'success')
+      if (salvo.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
+    }
+  }
 
   // Cumprir Meta (diária ou semanal) — mesma função do card da Home
   // (utils/metas.js): transação atômica + XP via concederXp.
@@ -90,6 +175,71 @@ export default function MetasScreen({ onNavigate }) {
           <div>
             <h2 className="text-2xl font-bold text-brand">Metas Diárias</h2>
             <p className="text-xs text-gray-400">Complete suas missões diárias para ganhar XP e Atributos!</p>
+          </div>
+
+          {/* Missão surpresa do dia (4ª rodada): +10 XP, uma por dia */}
+          <MissaoDiaria />
+
+          {/* CARTÃO: PASSOS DE HOJE — alimenta a meta de 10.000 passos */}
+          <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-bold text-white flex items-center gap-2">
+                <i className="fa-solid fa-person-walking text-emerald-400"></i> Passos de hoje
+              </p>
+              <span className="text-[10px] font-bold bg-gray-800 text-gray-400 px-2 py-0.5 rounded-full">BETA</span>
+            </div>
+
+            <p className="text-2xl font-bold text-brand">
+              {passosHoje.toLocaleString('pt-BR')}{' '}
+              <span className="text-sm text-gray-400 font-normal">/ {META_PASSOS_TOTAL.toLocaleString('pt-BR')} passos</span>
+            </p>
+            <div className="h-2.5 bg-gray-800 rounded-full overflow-hidden">
+              <div className="h-full bg-brand rounded-full transition-all" style={{ width: `${pctPassos}%` }} />
+            </div>
+            {metaPassosFeita ? (
+              <p className="text-xs text-brand font-semibold">✓ Meta de 10.000 passos concluída hoje! +10 XP</p>
+            ) : (
+              <p className="text-xs text-gray-400">
+                Faltam {(META_PASSOS_TOTAL - passosHoje).toLocaleString('pt-BR')} passos para concluir a meta e ganhar +10 XP.
+              </p>
+            )}
+
+            {/* Entrada manual do total do dia */}
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min="0"
+                max="999999"
+                inputMode="numeric"
+                value={passosInput}
+                onChange={(e) => setPassosInput(e.target.value)}
+                placeholder={`Ex.: ${passosHoje > 0 ? passosHoje : 8500}`}
+                className="flex-1 min-w-0 bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-brand"
+              />
+              <button
+                onClick={handleSalvarPassos}
+                disabled={salvandoPassos}
+                className="bg-brand text-black font-bold px-4 rounded-xl text-sm hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {salvandoPassos ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+
+            {/* Sincronização automática via sensor (beta) */}
+            <button
+              onClick={handleSincronizarPassos}
+              disabled={sincronizando}
+              className="w-full bg-gray-800 text-white font-bold p-2.5 rounded-xl text-xs flex items-center justify-center gap-2 hover:bg-gray-700 disabled:opacity-50 transition-all cursor-pointer"
+            >
+              <i className="fa-solid fa-rotate"></i>
+              {sincronizando
+                ? `Sincronizando... caminhe agora (${passosDetectados} detectados)`
+                : 'Sincronizar automaticamente'}
+            </button>
+            <p className="text-[11px] text-gray-500 leading-relaxed">
+              A sincronização automática é beta: conta passos só enquanto o app está aberto e depende do sensor do
+              aparelho. Para o total do dia, veja o app Saúde do celular e digite aqui.
+            </p>
           </div>
 
           <div className="space-y-3">

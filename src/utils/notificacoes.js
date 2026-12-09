@@ -24,7 +24,7 @@ import { currentMonthKey } from '../lib/constants'
 // por notificação:
 //   {
 //     tipo: 'convite_amizade' | 'convite_grupo' | 'ranking_ultrapassado'
-//         | 'desafio_terminando' | 'conquista' | 'geral',
+//         | 'desafio_terminando' | 'conquista' | 'duelo' | 'geral',
 //     titulo: string,        // título curto exibido na lista
 //     texto: string,         // corpo da notificação
 //     lida: boolean,
@@ -51,6 +51,7 @@ export const TIPOS_NOTIFICACAO = {
   ranking_ultrapassado: { rotulo: 'Ranking', cor: 'text-amber-400', rota: 'ranking' },
   desafio_terminando: { rotulo: 'Desafio semanal', cor: 'text-purple-400', rota: 'desafios' },
   conquista: { rotulo: 'Conquista desbloqueada', cor: 'text-yellow-400', rota: 'conquistas' },
+  duelo: { rotulo: 'Duelo', cor: 'text-red-400', rota: 'duelos' },
   geral: { rotulo: 'Gym Wars', cor: 'text-brand', rota: null },
 }
 
@@ -379,6 +380,20 @@ export function notificarUltrapassagemRanking(uid, nomeAmigo, amigoUid, xpAmigo)
     texto: `${nomeAmigo} está com ${xpAmigo || 0} XP na temporada, à sua frente. Treine e recupere sua posição!`,
     origemId: amigoUid || null,
     chaveUnica: amigoUid ? `ranking_ultrapassado_${amigoUid}_${currentMonthKey()}` : null,
+  })
+}
+
+// Duelo 1x1: convite, resposta ou resultado. O chamador monta título e
+// texto; `origemId` é o id do duelo e `chaveUnica` evita duplicar a
+// mesma notificação (ex.: convite + resposta + resultado do mesmo duelo
+// usam chaves diferentes).
+export function notificarDuelo(uidDestino, { titulo, texto, origemId = null, chaveUnica = null } = {}) {
+  return criarNotificacao(uidDestino, {
+    tipo: 'duelo',
+    titulo,
+    texto,
+    origemId,
+    chaveUnica,
   })
 }
 

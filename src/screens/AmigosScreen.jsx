@@ -5,6 +5,7 @@ import { db } from '../firebase'
 import { QrCode, ScanLine, Copy, Check, X } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
 import { notificarConviteAmizade } from '../utils/notificacoes'
+import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
   collection, 
   query, 
@@ -32,7 +33,10 @@ export default function AmigosScreen({ onNavigate }) {
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
   const [solicitacoesRecebidas, setSolicitacoesRecebidas] = useState([])
   const [solicitacoesEnviadas, setSolicitacoesEnviadas] = useState([])
-  const [todosUsuarios, setTodosUsuarios] = useState([]) 
+  const [todosUsuarios, setTodosUsuarios] = useState([])
+  // Uids de amigos com quem já existe um duelo ativo nesta semana
+  const [duelosAtivosUids, setDuelosAtivosUids] = useState(new Set())
+  const [desafiandoUid, setDesafiandoUid] = useState(null)
 
   // QR Code: exibir o próprio QR e ler o QR de outro usuário
   const [mostrarMeuQr, setMostrarMeuQr] = useState(false)
@@ -101,6 +105,47 @@ export default function AmigosScreen({ onNavigate }) {
     loadAmigos()
     return () => { mounted = false }
   }, [JSON.stringify(meusAmigosUids)])
+
+  // 2b. Duelos ativos nesta semana (para desabilitar "Desafiar" quando
+  // já existe um duelo pendente ou aceito com o amigo)
+  const recarregarDuelosAtivos = async () => {
+    if (!user?.uid) return
+    try {
+      const duelos = await listarDuelosDoUsuario(user.uid)
+      const ativos = duelos.filter(
+        (d) => d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO
+      )
+      const uids = new Set(
+        ativos.map((d) => (d.desafiadorUid === user.uid ? d.desafiadoUid : d.desafiadorUid))
+      )
+      setDuelosAtivosUids(uids)
+    } catch (err) {
+      console.error('Erro ao carregar duelos ativos:', err)
+    }
+  }
+
+  useEffect(() => {
+    let cancelado = false
+    async function carregar() {
+      if (!user?.uid) return
+      try {
+        const duelos = await listarDuelosDoUsuario(user.uid)
+        if (cancelado) return
+        const ativos = duelos.filter(
+          (d) => d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO
+        )
+        setDuelosAtivosUids(
+          new Set(
+            ativos.map((d) => (d.desafiadorUid === user.uid ? d.desafiadoUid : d.desafiadorUid))
+          )
+        )
+      } catch (err) {
+        console.error('Erro ao carregar duelos ativos:', err)
+      }
+    }
+    carregar()
+    return () => { cancelado = true }
+  }, [user?.uid])
 
   // 3. Carregar Solicitações Recebidas e Enviadas em Tempo Real
   useEffect(() => {
@@ -239,6 +284,24 @@ export default function AmigosScreen({ onNavigate }) {
       id: amigo.id,
       nome: amigo.nome || amigo.nickname
     })
+  }
+
+  // 8b. Desafiar amigo para um duelo 1x1 na semana atual
+  const handleDesafiarAmigo = async (amigo) => {
+    if (!user?.uid || amigo.id === user.uid) return
+    if (duelosAtivosUids.has(amigo.id)) {
+      toast.showToast('Você já tem um duelo ativo com este amigo nesta semana.', 'info')
+      return
+    }
+    setDesafiandoUid(amigo.id)
+    const resultado = await desafiarAmigo(user.uid, amigo.id)
+    setDesafiandoUid(null)
+    if (!resultado.sucesso) {
+      toast.showToast(resultado.erro || 'Erro ao enviar o desafio.', 'error')
+      return
+    }
+    await recarregarDuelosAtivos()
+    toast.showToast(`Desafio enviado para ${amigo.nome || amigo.nickname}!`, 'success')
   }
 
   // 9. Meu QR Code: gera a imagem codificando `gymwars:amigo:<nickname>`
@@ -574,7 +637,15 @@ export default function AmigosScreen({ onNavigate }) {
           )}
 
           <div className="space-y-2">
-            <h3 className="font-bold text-gray-300 text-xs">Sua Lista de Amigos</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-gray-300 text-xs">Sua Lista de Amigos</h3>
+              <button
+                onClick={() => onNavigate('duelos')}
+                className="text-[11px] font-bold text-brand flex items-center gap-1 hover:underline"
+              >
+                <i className="fa-solid fa-swords"></i> Meus duelos
+              </button>
+            </div>
             {amigosDetalhes.length === 0 ? (
               <p className="text-xs text-gray-500 italic">Você ainda não possui amigos adicionados.</p>
             ) : (
@@ -592,6 +663,18 @@ export default function AmigosScreen({ onNavigate }) {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleDesafiarAmigo(amigo)}
+                        disabled={duelosAtivosUids.has(amigo.id) || desafiandoUid === amigo.id}
+                        className={`font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 border ${
+                          duelosAtivosUids.has(amigo.id)
+                            ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
+                            : 'bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30'
+                        }`}
+                      >
+                        <i className="fa-solid fa-swords"></i>
+                        {desafiandoUid === amigo.id ? 'Enviando...' : duelosAtivosUids.has(amigo.id) ? 'Duelo ativo' : 'Desafiar'}
+                      </button>
                       <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1">
                         <i className="fa-solid fa-comment"></i> Chat
                       </button>
