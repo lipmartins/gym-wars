@@ -13,6 +13,18 @@ import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 import { buscarItemPorId } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
+import { atualizarDadosPrivados } from '../utils/perfilPrivado'
+
+// Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
+// curtos são os gravados no documento privado; os rótulos são os exibidos
+// na tela. Manter sincronizado com o select de cadastro.
+const OPCOES_OBJETIVO = [
+  { valor: 'Emagrecer', rotulo: 'Emagrecer & Queimar Gordura' },
+  { valor: 'Ganhar massa', rotulo: 'Ganhar Massa Muscular' },
+  { valor: 'Definição', rotulo: 'Definição Muscular' },
+  { valor: 'Força', rotulo: 'Aumento de Força' },
+  { valor: 'Saúde', rotulo: 'Saúde e Qualidade de Vida' },
+]
 
 // Tela de perfil do usuário logado. O fragmento anterior deste arquivo
 // era apenas o JSX de um modal de recorte de foto, sem imports,
@@ -31,6 +43,14 @@ export default function PerfilScreen({ onNavigate }) {
   const [novoNick, setNovoNick] = useState('')
   const [erroNick, setErroNick] = useState('')
   const [salvandoNick, setSalvandoNick] = useState(false)
+
+  // Troca de objetivo: select com as mesmas 5 opções do cadastro. Grava
+  // no documento privado (atualizarDadosPrivados) — o objetivo nunca vai
+  // para o documento público. O onSnapshot do AuthContext propaga o novo
+  // objetivo para o Perfil e a Home sem recarregar a página.
+  const [editandoObjetivo, setEditandoObjetivo] = useState(false)
+  const [novoObjetivo, setNovoObjetivo] = useState('')
+  const [salvandoObjetivo, setSalvandoObjetivo] = useState(false)
 
   // Tutorial "Como funciona": reabre o onboarding mesmo para quem já viu
   const [mostrarTutorial, setMostrarTutorial] = useState(false)
@@ -147,6 +167,38 @@ export default function PerfilScreen({ onNavigate }) {
       setErroNick('Não foi possível salvar. Tente novamente.')
     } finally {
       setSalvandoNick(false)
+    }
+  }
+
+  // Objetivo atual (documento privado, via usuarioDados mesclado) e o
+  // rótulo exibido. Se o valor guardado não for uma das 5 opções (dado
+  // antigo), o select abre no padrão 'Emagrecer' e o texto mostra o valor
+  // guardado (ou 'Não definido' se não houver nenhum).
+  const objetivoAtual = usuarioDados?.objetivo || ''
+  const objetivoValido = OPCOES_OBJETIVO.some((op) => op.valor === objetivoAtual) ? objetivoAtual : 'Emagrecer'
+  const rotuloObjetivoAtual = OPCOES_OBJETIVO.find((op) => op.valor === objetivoAtual)?.rotulo || objetivoAtual || 'Não definido'
+
+  // Troca de objetivo: grava o valor curto no documento privado. Se for o
+  // mesmo de antes, só fecha a edição.
+  const handleSalvarObjetivo = async () => {
+    if (!user?.uid) return
+    if (novoObjetivo === objetivoAtual) {
+      setEditandoObjetivo(false)
+      return
+    }
+    setSalvandoObjetivo(true)
+    try {
+      const resultado = await atualizarDadosPrivados(user.uid, { objetivo: novoObjetivo })
+      if (!resultado?.sucesso) {
+        throw new Error(resultado?.erro || 'Não foi possível salvar o objetivo.')
+      }
+      toast.showToast('Objetivo atualizado!', 'success')
+      setEditandoObjetivo(false)
+    } catch (err) {
+      console.error('Erro ao trocar objetivo:', err)
+      toast.showToast('Não foi possível salvar o objetivo. Tente novamente.', 'error')
+    } finally {
+      setSalvandoObjetivo(false)
     }
   }
 
@@ -283,6 +335,54 @@ export default function PerfilScreen({ onNavigate }) {
             {erroNick && <p className="text-[11px] text-red-400">{erroNick}</p>}
             <button
               onClick={() => setEditandoNick(false)}
+              className="text-[11px] text-gray-400 underline hover:text-white"
+            >
+              Cancelar
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Troca de objetivo */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 text-sm">
+        <h3 className="font-bold text-brand text-sm flex items-center gap-2">
+          <i className="fa-solid fa-bullseye"></i> Objetivo
+        </h3>
+        {!editandoObjetivo ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-white font-bold truncate">{rotuloObjetivoAtual}</p>
+              <p className="text-[11px] text-gray-500">Seu objetivo principal no app.</p>
+            </div>
+            <button
+              onClick={() => { setNovoObjetivo(objetivoValido); setEditandoObjetivo(true) }}
+              className="shrink-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs font-bold text-gray-200 hover:border-brand transition-colors"
+            >
+              Trocar
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <select
+                value={novoObjetivo}
+                onChange={(e) => setNovoObjetivo(e.target.value)}
+                className="flex-1 min-w-0 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
+              >
+                {OPCOES_OBJETIVO.map((op) => (
+                  <option key={op.valor} value={op.valor}>{op.rotulo}</option>
+                ))}
+              </select>
+              <button
+                onClick={handleSalvarObjetivo}
+                disabled={salvandoObjetivo}
+                className="bg-brand text-black font-bold px-4 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+              >
+                {salvandoObjetivo ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+            <button
+              onClick={() => setEditandoObjetivo(false)}
               className="text-[11px] text-gray-400 underline hover:text-white"
             >
               Cancelar
