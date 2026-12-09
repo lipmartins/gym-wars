@@ -19,6 +19,8 @@ import ConquistasScreen from './screens/ConquistasScreen';
 import DesafiosScreen from './screens/DesafiosScreen';
 import SpotifyScreen from './screens/SpotifyScreen';
 import BottomNav from './components/BottomNav';
+import CentroNotificacoes from './components/CentroNotificacoes';
+import Tutorial from './components/Tutorial';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
@@ -67,6 +69,11 @@ export default function App() {
   // Se estiver logado, exibe a tela principal com a barra de navegação
   return (
     <div className="min-h-screen bg-[#0d1117] text-white pb-20">
+      {/* Topo: título + central de notificações */}
+      <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
+        <h1 className="font-black text-lg text-white">Gym Wars</h1>
+        <CentroNotificacoes onNavigate={handleNavigate} />
+      </header>
       <main className="max-w-md mx-auto p-4">
         {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
@@ -84,6 +91,9 @@ export default function App() {
         {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'spotify' && <SpotifyScreen onNavigate={handleNavigate} context={navContext} />}
       </main>
+
+      {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
+      <Tutorial />
 
       {/* Barra de menu fixa na parte inferior */}
       <BottomNav abaAtiva={abaAtiva} onNavigate={handleNavigate} />

@@ -3,9 +3,12 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG } from '../lib/constants'
 import Avatar from '../components/Avatar'
+import Tutorial from '../components/Tutorial'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
+import { Pencil } from 'lucide-react'
+import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 
 // Tela de perfil do usuário logado. O fragmento anterior deste arquivo
 // era apenas o JSX de um modal de recorte de foto, sem imports,
@@ -18,6 +21,15 @@ export default function PerfilScreen({ onNavigate }) {
   const [erroLogout, setErroLogout] = useState(null)
   const [trocandoFoto, setTrocandoFoto] = useState(false)
   const fotoInputRef = useRef(null)
+
+  // Troca de nickname: campo editável com checagem de unicidade
+  const [editandoNick, setEditandoNick] = useState(false)
+  const [novoNick, setNovoNick] = useState('')
+  const [erroNick, setErroNick] = useState('')
+  const [salvandoNick, setSalvandoNick] = useState(false)
+
+  // Tutorial "Como funciona": reabre o onboarding mesmo para quem já viu
+  const [mostrarTutorial, setMostrarTutorial] = useState(false)
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
   const xp = usuarioDados?.xp || 0
@@ -62,6 +74,48 @@ export default function PerfilScreen({ onNavigate }) {
       console.error('Erro ao sair:', err)
       setErroLogout('Não foi possível sair. Tente novamente.')
       setSaindo(false)
+    }
+  }
+
+  // Troca de nickname: normaliza (minúsculas, sem '@'), valida o formato
+  // e só salva se nenhum outro usuário já usa esse nickname. O nickname é
+  // salvo sempre normalizado, então a comparação ignora maiúsculas/
+  // minúsculas. Como amigos, convites, clãs e chats usam o uid como chave
+  // e o nickname só como exibição (lida do doc users/{uid}), a troca não
+  // quebra nenhum vínculo — e o onSnapshot do AuthContext propaga o novo
+  // nickname para o Perfil, a Home e o Ranking sem recarregar a página.
+  const handleSalvarNickname = async () => {
+    const normalizado = normalizarNickname(novoNick)
+    const validacao = validarNickname(normalizado)
+    if (!validacao.valido) {
+      setErroNick(validacao.erro)
+      return
+    }
+    const atual = (usuarioDados?.nickname || '').toLowerCase()
+    if (normalizado === atual) {
+      setErroNick('Esse já é o seu nickname atual.')
+      return
+    }
+
+    setErroNick('')
+    setSalvandoNick(true)
+    try {
+      const livre = await verificarNicknameDisponivel(normalizado, user.uid)
+      if (!livre) {
+        setErroNick('Esse nickname já está em uso. Tente outro.')
+        return
+      }
+      const resultado = await atualizarUsuario({ nickname: normalizado })
+      if (!resultado?.sucesso) {
+        throw new Error(resultado?.erro || 'Não foi possível salvar o nickname.')
+      }
+      toast.showToast('Nickname atualizado!', 'success')
+      setEditandoNick(false)
+    } catch (err) {
+      console.error('Erro ao trocar nickname:', err)
+      setErroNick('Não foi possível salvar. Tente novamente.')
+    } finally {
+      setSalvandoNick(false)
     }
   }
 
@@ -148,6 +202,58 @@ export default function PerfilScreen({ onNavigate }) {
         </div>
       </div>
 
+      {/* Troca de nickname */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 text-sm">
+        <h3 className="font-bold text-brand text-sm flex items-center gap-2">
+          <Pencil className="w-4 h-4" /> Nickname
+        </h3>
+        {!editandoNick ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-white font-bold truncate">@{usuarioDados?.nickname || 'atleta'}</p>
+              <p className="text-[11px] text-gray-500">É assim que outros atletas te encontram no app.</p>
+            </div>
+            <button
+              onClick={() => { setNovoNick(usuarioDados?.nickname || ''); setErroNick(''); setEditandoNick(true) }}
+              className="shrink-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs font-bold text-gray-200 hover:border-brand transition-colors"
+            >
+              Trocar
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={novoNick}
+                onChange={(e) => setNovoNick(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleSalvarNickname() }}
+                placeholder="novo_nickname"
+                maxLength={20}
+                autoCapitalize="off"
+                autoCorrect="off"
+                className="flex-1 min-w-0 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
+              />
+              <button
+                onClick={handleSalvarNickname}
+                disabled={salvandoNick}
+                className="bg-brand text-black font-bold px-4 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+              >
+                {salvandoNick ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500">3 a 20 caracteres, só letras, números e underscore (_).</p>
+            {erroNick && <p className="text-[11px] text-red-400">{erroNick}</p>}
+            <button
+              onClick={() => setEditandoNick(false)}
+              className="text-[11px] text-gray-400 underline hover:text-white"
+            >
+              Cancelar
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Estatísticas */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
@@ -196,10 +302,11 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
             { id: 'spotify', label: 'Música', icon: 'fa-music' },
+            { id: 'como-funciona', label: 'Como funciona', icon: 'fa-circle-question' },
           ].map((item) => (
             <button
               key={item.id}
-              onClick={() => onNavigate && onNavigate(item.id)}
+              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
               <i className={`fa-solid ${item.icon} text-brand`}></i> {item.label}
@@ -223,6 +330,9 @@ export default function PerfilScreen({ onNavigate }) {
           )}
         </button>
       </div>
+
+      {/* Tutorial "Como funciona" (reabre o onboarding) */}
+      {mostrarTutorial && <Tutorial aberto={mostrarTutorial} onFechar={() => setMostrarTutorial(false)} />}
     </section>
   )
 }

@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds } from '../utils/firestoreHelpers'
+import {
+  LIMITE_EXIBICAO,
+  arquivarMesAnteriorSeNecessario,
+  buscarRankingMesAnterior,
+} from '../utils/rankingMensal'
 import Avatar from '../components/Avatar'
 
 // Ranking de usuários por XP — mesma lógica de ordenação que o
@@ -18,6 +23,11 @@ export default function RankingScreen({ onNavigate }) {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
   const [tentativa, setTentativa] = useState(0)
+
+  // Ranking do mês anterior (snapshot em rankings_mensais/{AAAA-MM}).
+  const [mesAnterior, setMesAnterior] = useState(null)
+  const [carregandoMesAnterior, setCarregandoMesAnterior] = useState(true)
+  const mesAnteriorTentado = useRef(false)
 
   const amigosUids = usuarioDados?.amigos || []
 
@@ -65,6 +75,34 @@ export default function RankingScreen({ onNavigate }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tentativa, aba, user?.uid, usuarioDados])
+
+  // Mês anterior: arquiva o ranking do mês que terminou (se ainda não
+  // existir snapshot dele) e carrega o snapshot mais recente para exibir.
+  // Roda uma única vez por abertura da tela e nunca quebra o ranking atual:
+  // qualquer falha só deixa a seção do mês anterior no estado vazio.
+  useEffect(() => {
+    if (mesAnteriorTentado.current) return
+    mesAnteriorTentado.current = true
+    let cancelado = false
+
+    async function carregarMesAnterior() {
+      setCarregandoMesAnterior(true)
+      try {
+        await arquivarMesAnteriorSeNecessario()
+        const snapshot = await buscarRankingMesAnterior()
+        if (!cancelado) setMesAnterior(snapshot)
+      } catch (err) {
+        console.error('Erro ao carregar ranking do mês anterior:', err)
+      } finally {
+        if (!cancelado) setCarregandoMesAnterior(false)
+      }
+    }
+
+    carregarMesAnterior()
+    return () => {
+      cancelado = true
+    }
+  }, [])
 
   const mostrarXpTemporada = aba === 'amigos'
   const semAmigos = aba === 'amigos' && amigosUids.length === 0
@@ -174,6 +212,97 @@ export default function RankingScreen({ onNavigate }) {
           })}
         </div>
       )}
+
+      {/* RANKING DO MÊS ANTERIOR — snapshot arquivado em rankings_mensais/{AAAA-MM} */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+        <div className="space-y-1">
+          <h3 className="font-bold text-sm text-white flex items-center gap-2">
+            <i className="fa-solid fa-history text-brand"></i> Ranking do mês anterior
+          </h3>
+          <p className="text-xs text-gray-400">
+            Quem terminou o mês passado no topo. O ranking do mês é arquivado automaticamente na virada do mês.
+          </p>
+        </div>
+
+        {carregandoMesAnterior ? (
+          <p className="text-gray-500 text-sm text-center py-6 animate-pulse">A carregar mês anterior...</p>
+        ) : !mesAnterior || !Array.isArray(mesAnterior.top) || mesAnterior.top.length === 0 ? (
+          <div className="bg-gray-900/40 p-6 rounded-xl border border-gray-800 text-center space-y-2">
+            <i className="fa-solid fa-trophy text-3xl text-gray-600"></i>
+            <p className="text-sm text-gray-400 font-bold">Ainda não há mês anterior registrado.</p>
+            <p className="text-xs text-gray-500">
+              O ranking de cada mês é arquivado na virada do mês. Quando o mês atual terminar, o vencedor aparecerá aqui.
+            </p>
+          </div>
+        ) : (
+          <>
+            <p className="text-xs text-gray-400">
+              Resultado de <span className="text-white font-bold">{mesAnterior.mesLabel || mesAnterior.mes}</span>
+            </p>
+
+            {/* Vencedor em destaque */}
+            {(() => {
+              const vencedor = mesAnterior.top[0]
+              const isMe = vencedor.uid === user?.uid
+              return (
+                <div className="bg-gradient-to-r from-yellow-500/20 via-brand/10 to-yellow-500/20 p-4 rounded-xl border border-yellow-500/40 flex items-center gap-3">
+                  <span className="text-yellow-400 text-2xl">
+                    <i className="fa-solid fa-crown"></i>
+                  </span>
+                  <Avatar photoURL={vencedor.photoURL} nome={vencedor.nome} size="md" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[11px] font-bold text-yellow-400 uppercase tracking-wider">
+                      Vencedor de {mesAnterior.mesLabel || mesAnterior.mes}
+                    </p>
+                    <p className="text-sm font-bold text-white truncate">
+                      {vencedor.nome || 'Atleta'}{' '}
+                      <span className="text-[10px] text-gray-500 font-normal">(@{vencedor.nickname || 'atleta'})</span>
+                      {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
+                    </p>
+                  </div>
+                  <span className="text-brand font-bold text-sm whitespace-nowrap">{vencedor.xp} XP</span>
+                </div>
+              )
+            })()}
+
+            {/* Lista do mês anterior (top 10 do snapshot) */}
+            <div className="space-y-1">
+              {mesAnterior.top.slice(0, LIMITE_EXIBICAO).map((d, i) => {
+                const isMe = d.uid === user?.uid
+                const posicao = i + 1
+                const medalha =
+                  posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
+                return (
+                  <div
+                    key={d.uid || i}
+                    className={`flex items-center gap-3 p-2 rounded-lg border ${
+                      isMe ? 'bg-brand/10 border-brand/50' : 'bg-gray-900/40 border-gray-800'
+                    }`}
+                  >
+                    <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
+                      {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
+                    </span>
+                    <Avatar photoURL={d.photoURL} nome={d.nome} size="sm" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-white truncate">
+                        {d.nome || 'Atleta'}{' '}
+                        <span className="text-[10px] text-gray-500 font-normal">(@{d.nickname || 'atleta'})</span>
+                        {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
+                      </p>
+                    </div>
+                    <span className="text-brand font-bold text-sm whitespace-nowrap">{d.xp} XP</span>
+                  </div>
+                )
+              })}
+              {mesAnterior.top.length > LIMITE_EXIBICAO && (
+                <p className="text-[11px] text-gray-500 text-center pt-1">
+                  E mais {mesAnterior.top.length - LIMITE_EXIBICAO} guerreiros no ranking de {mesAnterior.mesLabel || mesAnterior.mes}.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   )
 }

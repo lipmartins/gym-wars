@@ -17,6 +17,7 @@ function traduzirErroAuth(e) {
     'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',
     'auth/operation-not-allowed': 'Método de login não ativado no Firebase.',
     'auth/network-request-failed': 'Sem conexão com a internet.',
+    'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
   }
   return map[code] || e?.message || 'Erro inesperado.'
 }
@@ -215,6 +216,9 @@ export default function AuthScreen() {
           >
             {loading ? 'Criando...' : 'Criar Personagem RPG'}
           </button>
+          <p className="text-[11px] text-gray-500 text-center leading-relaxed">
+            Ao criar sua conta, enviaremos um e-mail de confirmação. Você só entra no app depois de confirmar seu e-mail.
+          </p>
         </div>
       )}
 

@@ -5,6 +5,7 @@ import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { todayISO } from '../lib/constants'
 import { CONQUISTAS, gerarIdConquistas } from '../utils/rpg'
+import { notificarConquista } from '../utils/notificacoes'
 
 // Tela de conquistas (troféus): mostra as 8 conquistas do app,
 // desbloqueia as que o usuário já atingiu, persiste no Firestore
@@ -52,6 +53,10 @@ export default function ConquistasScreen({ onNavigate }) {
       anunciadasRef.current.add(id)
       const conquista = CONQUISTAS.find((c) => c.id === id)
       if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}!`, 'success')
+      // Notificação instantânea da conquista (fire-and-forget)
+      notificarConquista(user.uid, id).catch((err) =>
+        console.error('Erro ao notificar conquista:', err)
+      )
     })
   }, [user?.uid, usuarioDados, desbloqueadas, showToast])
 

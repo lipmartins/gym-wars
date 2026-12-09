@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
+import { QrCode, ScanLine, Copy, Check, X } from 'lucide-react'
+import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
+import { notificarConviteAmizade } from '../utils/notificacoes'
 import { 
   collection, 
   query, 
@@ -30,6 +33,15 @@ export default function AmigosScreen({ onNavigate }) {
   const [solicitacoesRecebidas, setSolicitacoesRecebidas] = useState([])
   const [solicitacoesEnviadas, setSolicitacoesEnviadas] = useState([])
   const [todosUsuarios, setTodosUsuarios] = useState([]) 
+
+  // QR Code: exibir o próprio QR e ler o QR de outro usuário
+  const [mostrarMeuQr, setMostrarMeuQr] = useState(false)
+  const [qrDataUrl, setQrDataUrl] = useState('')
+  const [carregandoQr, setCarregandoQr] = useState(false)
+  const [copiado, setCopiado] = useState(false)
+  const [lendoQr, setLendoQr] = useState(false)
+  const [erroCamera, setErroCamera] = useState('')
+  const [nickManual, setNickManual] = useState('')
 
   const meusAmigosUids = usuarioDados?.amigos || []
 
@@ -153,12 +165,20 @@ export default function AmigosScreen({ onNavigate }) {
         return
       }
 
-      await addDoc(collection(db, 'solicitacoes_amizade'), {
+      const docRef = await addDoc(collection(db, 'solicitacoes_amizade'), {
         deUid: user.uid,
         paraUid: alvoId,
         status: 'pendente',
         criadoEm: new Date().toISOString()
       })
+
+      // Notificação instantânea para quem recebeu o convite (fire-and-forget:
+      // se falhar, a central deriva o convite pendente na próxima abertura)
+      notificarConviteAmizade(
+        alvoId,
+        usuarioDados?.nome || user?.displayName || 'Um atleta',
+        docRef.id
+      ).catch((err) => console.error('Erro ao notificar convite de amizade:', err))
 
       toast.showToast('Solicitação enviada!', 'success')
     } catch (err) {
@@ -219,6 +239,109 @@ export default function AmigosScreen({ onNavigate }) {
       id: amigo.id,
       nome: amigo.nome || amigo.nickname
     })
+  }
+
+  // 9. Meu QR Code: gera a imagem codificando `gymwars:amigo:<nickname>`
+  const handleMostrarMeuQr = async () => {
+    if (mostrarMeuQr) {
+      setMostrarMeuQr(false)
+      return
+    }
+    const nick = usuarioDados?.nickname
+    if (!nick) {
+      toast.showToast('Seu nickname ainda não foi carregado.', 'error')
+      return
+    }
+    setCarregandoQr(true)
+    try {
+      const url = await gerarQrDataUrl(criarConteudoQrAmigo(nick))
+      setQrDataUrl(url)
+      setMostrarMeuQr(true)
+    } catch (err) {
+      console.error('Erro ao gerar QR Code:', err)
+      toast.showToast('Não foi possível gerar o QR Code.', 'error')
+    } finally {
+      setCarregandoQr(false)
+    }
+  }
+
+  const handleCopiarNickname = async () => {
+    const nick = usuarioDados?.nickname
+    if (!nick) return
+    try {
+      await navigator.clipboard.writeText(nick)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch (err) {
+      toast.showToast('Não foi possível copiar o nickname.', 'error')
+    }
+  }
+
+  // 10. Ler QR Code: abre a câmera e decodifica o QR do amigo.
+  // O scanner é iniciado/parado por efeito, para o elemento
+  // #qr-reader já estar montado quando o Html5Qrcode for criado.
+  const handleQrLido = (texto) => {
+    const nick = extrairNicknameDoQr(texto)
+    if (!nick) {
+      toast.showToast('QR lido, mas não é um QR Code do Gym Wars.', 'error')
+      return
+    }
+    if (nick === (usuarioDados?.nickname || '').toLowerCase()) {
+      toast.showToast('Esse é o seu próprio QR Code!', 'info')
+      return
+    }
+    setLendoQr(false)
+    setNickBusca(nick)
+    toast.showToast(`QR lido! Usuário @${nick} encontrado abaixo.`, 'success')
+  }
+
+  useEffect(() => {
+    if (!lendoQr) return
+
+    let cancelado = false
+    let scanner = null
+
+    async function iniciarScanner() {
+      try {
+        // Import dinâmico: a lib de leitura só entra no bundle quando usada
+        const { Html5Qrcode } = await import('html5-qrcode')
+        if (cancelado) return
+        scanner = new Html5Qrcode('qr-reader')
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          (texto) => handleQrLido(texto),
+          () => { /* leituras sem sucesso são ignoradas */ }
+        )
+      } catch (err) {
+        if (cancelado) return
+        console.error('Erro ao iniciar câmera:', err)
+        setErroCamera('Não foi possível acessar a câmera. Verifique a permissão do navegador ou use a busca manual abaixo.')
+        setLendoQr(false)
+      }
+    }
+
+    iniciarScanner()
+
+    return () => {
+      cancelado = true
+      if (scanner) {
+        scanner.stop().then(() => scanner.clear()).catch(() => {})
+      }
+    }
+    // handleQrLido só usa setState/toast e o nickname atual; não precisa
+    // reiniciar o scanner a cada render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lendoQr])
+
+  // 11. Fallback sem câmera: busca manual pelo nickname
+  const handleBuscarNickManual = () => {
+    const nick = nickManual.replace(/@/g, '').trim().toLowerCase()
+    if (!nick) {
+      toast.showToast('Digite o nickname do amigo.', 'error')
+      return
+    }
+    setNickBusca(nick)
   }
 
   const usuariosFiltrados = nickBusca.trim() === '' ? [] : todosUsuarios.filter(u => {
@@ -319,6 +442,85 @@ export default function AmigosScreen({ onNavigate }) {
                 )}
               </div>
             )}
+          </div>
+
+          {/* QR Code para adicionar amigos */}
+          <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+            <h3 className="font-bold text-white text-xs flex items-center gap-2">
+              <QrCode className="w-4 h-4 text-brand" /> Adicionar por QR Code
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={handleMostrarMeuQr}
+                disabled={carregandoQr}
+                className="flex items-center justify-center gap-2 bg-gray-900 border border-gray-700 rounded-lg p-3 text-xs font-bold text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
+              >
+                <QrCode className="w-4 h-4 text-brand" />
+                {carregandoQr ? 'Gerando...' : 'Meu QR Code'}
+              </button>
+              <button
+                onClick={() => { setErroCamera(''); setMostrarMeuQr(false); setLendoQr(true) }}
+                className="flex items-center justify-center gap-2 bg-brand text-black rounded-lg p-3 text-xs font-bold hover:opacity-90 transition-opacity"
+              >
+                <ScanLine className="w-4 h-4" /> Ler QR Code
+              </button>
+            </div>
+
+            {mostrarMeuQr && qrDataUrl && (
+              <div className="flex flex-col items-center gap-2 pt-1">
+                <div className="bg-white p-3 rounded-xl">
+                  <img src={qrDataUrl} alt="QR Code do seu nickname" className="w-44 h-44" />
+                </div>
+                <p className="text-xs text-gray-400 text-center">Mostre para um amigo escanear e te adicionar</p>
+                <p className="text-xs font-bold text-brand">@{usuarioDados?.nickname}</p>
+                <button
+                  onClick={handleCopiarNickname}
+                  className="flex items-center gap-1.5 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-[11px] font-bold text-gray-200 hover:border-brand transition-colors"
+                >
+                  {copiado ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiado ? 'Copiado!' : 'Copiar nickname'}
+                </button>
+              </div>
+            )}
+
+            {lendoQr && (
+              <div className="space-y-2 pt-1">
+                <div id="qr-reader" className="w-full rounded-xl overflow-hidden bg-black"></div>
+                <p className="text-[11px] text-gray-400 text-center">Aponte a câmera para o QR Code do seu amigo</p>
+                <button
+                  onClick={() => setLendoQr(false)}
+                  className="w-full flex items-center justify-center gap-1.5 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-[11px] font-bold text-gray-300 hover:text-white transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancelar leitura
+                </button>
+              </div>
+            )}
+
+            {erroCamera && (
+              <p className="text-[11px] text-red-400">{erroCamera}</p>
+            )}
+
+            {/* Fallback sem câmera: digitar o nickname */}
+            <div className="pt-2 border-t border-gray-800">
+              <p className="text-[11px] text-gray-400 mb-2">Sem câmera? Digite o nickname do amigo:</p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="@nickname"
+                  value={nickManual}
+                  onChange={(e) => setNickManual(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleBuscarNickManual() }}
+                  className="flex-1 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
+                />
+                <button
+                  onClick={handleBuscarNickManual}
+                  className="bg-gray-800 text-gray-200 border border-gray-700 font-bold px-4 py-2 rounded-lg text-xs hover:text-white transition-colors"
+                >
+                  Buscar
+                </button>
+              </div>
+            </div>
           </div>
 
           {solicitacoesRecebidas.length > 0 && (

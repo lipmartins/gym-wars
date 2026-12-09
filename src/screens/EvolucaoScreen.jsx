@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Camera,
   Trash2,
@@ -13,6 +13,10 @@ import {
   ArrowLeft,
   Lock,
   GitCompareArrows,
+  ChartLine,
+  TrendingUp,
+  TrendingDown,
+  Minus,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -25,6 +29,8 @@ import {
   excluirRegistroEvolucao,
   migrarEvolucaoLegada,
 } from '../utils/evolucao'
+import { mesclarHistoricoPeso, resumirPeso, formatarPeso, formatarVariacaoPeso } from '../utils/peso'
+import GraficoPeso from '../components/GraficoPeso'
 
 export default function EvolucaoScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
@@ -81,6 +87,31 @@ export default function EvolucaoScreen({ onNavigate }) {
       .catch((err) => console.error('Erro na migração da evolução legada:', err))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roda uma única vez por abertura, quando o uid fica disponível
   }, [user?.uid])
+
+  // Histórico de peso para o gráfico: mescla o `historicoPeso` da meta
+  // semanal com o peso informado nos registros de evolução desta tela.
+  // (Antes do early return abaixo: Hooks não podem ser condicionais.)
+  const pontosPeso = useMemo(
+    () => mesclarHistoricoPeso(usuarioDados?.historicoPeso, registros),
+    [usuarioDados?.historicoPeso, registros]
+  )
+  const resumoPeso = useMemo(() => resumirPeso(pontosPeso), [pontosPeso])
+
+  // A cor da variação depende do objetivo: perder peso é bom para quem
+  // quer emagrecer, ganhar peso é bom para quem quer massa muscular.
+  const objetivo = usuarioDados?.objetivo || ''
+  const variacaoBoa =
+    !resumoPeso || resumoPeso.variacao === 0
+      ? null
+      : objetivo.includes('Emagrecer')
+        ? resumoPeso.variacao < 0
+        : objetivo.includes('Ganhar Massa')
+          ? resumoPeso.variacao > 0
+          : null
+  const corVariacao =
+    variacaoBoa === null ? 'text-gray-300' : variacaoBoa ? 'text-brand' : 'text-red-400'
+  const IconeVariacao =
+    !resumoPeso || resumoPeso.variacao === 0 ? Minus : resumoPeso.variacao < 0 ? TrendingDown : TrendingUp
 
   if (!usuarioDados) return null
 
@@ -272,6 +303,54 @@ export default function EvolucaoScreen({ onNavigate }) {
           {busySalvar ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
           {busySalvar ? 'Salvando...' : 'Salvar Registro de Evolução'}
         </button>
+      </div>
+
+      {/* EVOLUÇÃO DO PESO — gráfico de linha do peso ao longo do tempo */}
+      <div className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-4">
+        <div className="space-y-1">
+          <h3 className="font-bold text-sm text-white flex items-center gap-2">
+            <ChartLine className="w-4 h-4 text-brand" /> Evolução do Peso
+          </h3>
+          <p className="text-xs text-gray-400">
+            Seu peso ao longo do tempo, com base nos registros semanais e nos registros de evolução.
+          </p>
+        </div>
+
+        {!resumoPeso ? (
+          <div className="bg-darkBg/60 p-6 rounded-xl border border-gray-800 text-center space-y-2">
+            <Scale className="w-8 h-8 text-gray-600 mx-auto" />
+            <p className="text-sm text-gray-400 font-bold">Ainda não há registros de peso suficientes para o gráfico.</p>
+            <p className="text-xs text-gray-500 leading-relaxed">
+              Registre seu peso toda semana na meta &ldquo;Registrar o peso da semana&rdquo; (vale 5 XP) ou informe o
+              peso ao salvar um registro de evolução acima. Com 2 ou mais registros, o gráfico aparece aqui.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="bg-darkBg/60 rounded-xl border border-gray-800 px-2 py-3 space-y-0.5">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Peso atual</p>
+                <p className="text-base font-bold text-white">{formatarPeso(resumoPeso.atual)} kg</p>
+                <p className="text-[10px] text-gray-500">{formatarDataEvolucao(resumoPeso.ultimaData)}</p>
+              </div>
+              <div className="bg-darkBg/60 rounded-xl border border-gray-800 px-2 py-3 space-y-0.5">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Peso inicial</p>
+                <p className="text-base font-bold text-white">{formatarPeso(resumoPeso.inicial)} kg</p>
+                <p className="text-[10px] text-gray-500">{formatarDataEvolucao(resumoPeso.primeiraData)}</p>
+              </div>
+              <div className="bg-darkBg/60 rounded-xl border border-gray-800 px-2 py-3 space-y-0.5">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Variação</p>
+                <p className={`text-base font-bold flex items-center justify-center gap-1 ${corVariacao}`}>
+                  <IconeVariacao className="w-4 h-4" />
+                  {formatarVariacaoPeso(resumoPeso.variacao)}
+                </p>
+                <p className="text-[10px] text-gray-500">{resumoPeso.total} registros</p>
+              </div>
+            </div>
+
+            <GraficoPeso pontos={pontosPeso} />
+          </>
+        )}
       </div>
 
       {/* COMPARAÇÃO */}
