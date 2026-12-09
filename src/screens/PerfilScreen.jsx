@@ -190,7 +190,6 @@ export default function PerfilScreen({ onNavigate }) {
               type="file"
               ref={fotoInputRef}
               accept="image/*"
-              capture="environment"
               className="hidden"
               onChange={handleTrocarFoto}
             />

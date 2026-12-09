@@ -278,7 +278,6 @@ export default function EvolucaoScreen({ onNavigate }) {
           type="file"
           ref={fileRef}
           accept="image/*"
-          capture="environment"
           className="hidden"
           onChange={processarArquivo}
         />

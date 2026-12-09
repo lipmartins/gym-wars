@@ -467,7 +467,7 @@ export default function HomeScreen({ onNavigate }) {
           <span className="text-xs font-bold text-brand uppercase tracking-wider">Check-in de Treino</span>
           <span className="text-xs text-gray-400 capitalize">{DIAS_SEMANA_NOMES[todayDiaKey()]}</span>
         </div>
-        <input type="file" ref={fileInputRef} accept="image/*" capture="environment" className="hidden" onChange={handleCheckin} />
+        <input type="file" ref={fileInputRef} accept="image/*" className="hidden" onChange={handleCheckin} />
         
         {checkinFeitoHoje ? (
           <button
