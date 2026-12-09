@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, updateDoc, onSnapshot, increment } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
+import { gerarNickname } from '../lib/constants'
 
 const AuthContext = createContext({})
 
@@ -33,7 +34,7 @@ export function AuthProvider({ children }) {
       const novoPerfil = {
         uid: userAuth.uid,
         nome: userAuth.displayName || dadosExtras.nome || 'Guerreiro RPG',
-        nickname: (userAuth.displayName || dadosExtras.nome || 'guerreiro').toLowerCase().replace(/\s+/g, ''),
+        nickname: gerarNickname(userAuth.displayName || dadosExtras.nome || 'guerreiro', userAuth.uid),
         email: userAuth.email,
         nivel: 1,
         xp: 0,
@@ -75,11 +76,17 @@ export function AuthProvider({ children }) {
         await criarPerfilUsuarioSeNaoExiste(currentUser)
 
         // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
-        unsubscribeFirestore = onSnapshot(userRef, (docSnap) => {
-          if (docSnap.exists()) {
-            setUsuarioDados(docSnap.data())
+        unsubscribeFirestore = onSnapshot(
+          userRef,
+          (docSnap) => {
+            if (docSnap.exists()) {
+              setUsuarioDados(docSnap.data())
+            }
+          },
+          (error) => {
+            console.error('Erro ao escutar o perfil do usuário:', error)
           }
-        })
+        )
       } else {
         setUsuarioDados(null)
         if (unsubscribeFirestore) unsubscribeFirestore()
@@ -104,6 +111,19 @@ export function AuthProvider({ children }) {
       })
     } catch (err) {
       console.error('Erro ao adicionar XP:', err)
+    }
+  }
+
+  // Atualiza campos do perfil (usado pela TreinoScreen para salvar treino/dieta)
+  const atualizarUsuario = async (dados) => {
+    if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
+    try {
+      const userRef = doc(db, 'users', user.uid)
+      await updateDoc(userRef, dados)
+      return { sucesso: true }
+    } catch (err) {
+      console.error('Erro ao atualizar perfil:', err)
+      return { sucesso: false, erro: 'Erro ao salvar. Tente novamente.' }
     }
   }
 
@@ -171,6 +191,7 @@ export function AuthProvider({ children }) {
     cadastrarEmail,
     realizarCheckinDiario,
     adicionarXp,
+    atualizarUsuario,
     logout
   }
 

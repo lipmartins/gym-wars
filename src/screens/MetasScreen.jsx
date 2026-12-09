@@ -1,54 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Target, Camera, Trash2, Plus, Calendar, Loader2, Sparkles, Image as ImageIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS, todayISO } from '../lib/constants'
-import { doc, updateDoc } from 'firebase/firestore'
+import { doc, updateDoc, increment } from 'firebase/firestore'
 import { db } from '../firebase'
 import { uploadFotoUsuario } from '../utils/photoStorage'
-
-const LISTA_METAS_PADRAO = [
-  {
-    id: 'agua_2l',
-    nome: 'Beber 2 litros de água',
-    xp: 20,
-    icon: 'fa-droplet',
-    iconColor: 'text-blue-400',
-    atributos: { resistencia: 1 }
-  },
-  {
-    id: 'duas_frutas',
-    nome: 'Comer duas frutas',
-    xp: 20,
-    icon: 'fa-apple-whole',
-    iconColor: 'text-red-400',
-    atributos: { resistencia: 1 }
-  },
-  {
-    id: 'alongar',
-    nome: 'Alongar',
-    xp: 10,
-    icon: 'fa-child-reaching',
-    iconColor: 'text-green-400',
-    atributos: { forca: 1 }
-  },
-  {
-    id: 'meditar_5min',
-    nome: 'Meditar por 5 min',
-    xp: 5,
-    icon: 'fa-brain',
-    iconColor: 'text-purple-400',
-    atributos: { disciplina: 1 }
-  },
-  {
-    id: 'planejar_dia',
-    nome: 'Planejar as tarefas diárias',
-    xp: 5,
-    icon: 'fa-list-check',
-    iconColor: 'text-yellow-400',
-    atributos: { disciplina: 1 }
-  }
-]
 
 export default function MetasScreen() {
   const { usuarioDados, user } = useAuth()
@@ -82,49 +39,45 @@ export default function MetasScreen() {
     }
   })
 
-  // Sincroniza metas concluídas com Firestore
-  useEffect(() => {
-    if (!usuarioDados) return
-
-    const rawMetas = usuarioDados.dataUltimaAtividade === hojeStr ? usuarioDados.metasConcluidasHoje : []
-    const dadosBanco = Array.isArray(rawMetas) ? rawMetas : []
-
-    if (dadosBanco.length > 0) {
-      setConcluidasLocal(dadosBanco)
-      localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(dadosBanco))
-    }
-  }, [usuarioDados, hojeStr])
+  // Metas concluídas: união do cache local (otimista) com o Firestore.
+  // Derivado durante o render — sem efeito de sincronização.
+  const concluidasFirestore =
+    usuarioDados?.dataUltimaAtividade === hojeStr && Array.isArray(usuarioDados.metasConcluidasHoje)
+      ? usuarioDados.metasConcluidasHoje
+      : []
+  const concluidas = [...new Set([...concluidasLocal, ...concluidasFirestore])]
 
   if (!usuarioDados) return null
 
   const rawRegistros = usuarioDados.evolucaoCorporal || usuarioDados.evolucao_corporal
   const registrosCorporais = Array.isArray(rawRegistros) ? rawRegistros : []
-  const metasLista = Array.isArray(METAS) && METAS.length > 0 ? METAS : LISTA_METAS_PADRAO
+  const metasLista = Array.isArray(METAS) ? METAS : []
 
   // Cumprir Meta Diária
   const cumprirMeta = async (meta) => {
-    if (concluidasLocal.includes(meta.id)) return toast.showToast('Meta já concluída hoje!', 'info')
+    if (concluidas.includes(meta.id)) return toast.showToast('Meta já concluída hoje!', 'info')
     if (!user?.uid) return
 
-    const novasConcluidas = [...concluidasLocal, meta.id]
+    const novasConcluidas = [...concluidas, meta.id]
     setConcluidasLocal(novasConcluidas)
     localStorage.setItem(`metas_concluidas_${hojeStr}`, JSON.stringify(novasConcluidas))
 
-    const novoXpTotal = (usuarioDados.xp || 0) + meta.xp
-    const novoXpTemporada = (usuarioDados.xpTemporada || 0) + meta.xp
-
+    const statusDiaAtual = (usuarioDados.historicoDias || {})[hojeStr]
     const updates = {
       metasConcluidasHoje: novasConcluidas,
-      xp: novoXpTotal,
-      xpTemporada: novoXpTemporada,
+      xp: increment(meta.xp),
+      xpTemporada: increment(meta.xp),
       mesTemporada: usuarioDados.mesTemporada || mesAtualStr,
       dataUltimaAtividade: hojeStr,
-      historicoDias: { ...(usuarioDados.historicoDias || {}), [hojeStr]: 'metas' }
+      historicoDias: {
+        ...(usuarioDados.historicoDias || {}),
+        [hojeStr]: statusDiaAtual === 'treinou' ? 'treinou_e_metas' : 'metas',
+      },
     }
 
-    if (meta.atributos?.disciplina) updates.disciplina = (usuarioDados.disciplina || 0) + meta.atributos.disciplina
-    if (meta.atributos?.resistencia) updates.resistencia = (usuarioDados.resistencia || 0) + meta.atributos.resistencia
-    if (meta.atributos?.forca) updates.forca = (usuarioDados.forca || 0) + meta.atributos.forca
+    if (meta.attrs?.disciplina) updates.disciplina = increment(meta.attrs.disciplina)
+    if (meta.attrs?.resistencia) updates.resistencia = increment(meta.attrs.resistencia)
+    if (meta.attrs?.forca) updates.forca = increment(meta.attrs.forca)
 
     try {
       await updateDoc(doc(db, 'users', user.uid), updates)
@@ -265,7 +218,7 @@ export default function MetasScreen() {
 
           <div className="space-y-3">
             {metasLista.map((meta) => {
-              const feito = concluidasLocal.includes(meta.id)
+              const feito = concluidas.includes(meta.id)
               return (
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
                   <div>
@@ -274,9 +227,9 @@ export default function MetasScreen() {
                     </p>
                     <p className="text-xs text-brand font-semibold mt-0.5">
                       +{meta.xp} XP
-                      {meta.atributos?.forca ? ` | +${meta.atributos.forca} Força` : ''}
-                      {meta.atributos?.resistencia ? ` | +${meta.atributos.resistencia} Resistência` : ''}
-                      {meta.atributos?.disciplina ? ` | +${meta.atributos.disciplina} Disciplina` : ''}
+                      {meta.attrs?.forca ? ` | +${meta.attrs.forca} Força` : ''}
+                      {meta.attrs?.resistencia ? ` | +${meta.attrs.resistencia} Resistência` : ''}
+                      {meta.attrs?.disciplina ? ` | +${meta.attrs.disciplina} Disciplina` : ''}
                     </p>
                   </div>
                   <button

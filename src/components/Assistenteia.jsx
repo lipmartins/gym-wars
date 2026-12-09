@@ -28,7 +28,7 @@ export default function AssistenteIA({ usuario, onAtualizarPlano }) {
       setMensagens(prev => [...prev, { id: Date.now() + 1, sender: 'ia', text: resultado.texto }])
 
       if (resultado.novoPlano) {
-        onAtualizarPlano(resultado.novoPlano)
+        onAtualizarPlano?.(resultado.novoPlano)
         setMensagens(prev => [
           ...prev, 
           { id: Date.now() + 2, sender: 'ia', text: '⚡ Seu treino e plano alimentar foram atualizados com sucesso nas abas de Treino e Alimentação!' }

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { Music, Radio, ExternalLink, CheckCircle, Disc, Volume2, LogOut } from 'lucide-react'
+import React, { useState } from 'react'
+import { Radio, ExternalLink, CheckCircle, Disc, Volume2, LogOut } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 
 const PLAYLISTS_TREINO = [
@@ -35,7 +35,7 @@ export default function SpotifyScreen() {
   const handleConectar = () => {
     setConectado(true)
     localStorage.setItem('spotify_conectado', 'true')
-    toast.showToast('Spotify conectado com sucesso!', 'success')
+    toast.showToast('Playlists carregadas! Nenhuma conta do Spotify é conectada.', 'success')
   }
 
   const handleDesconectar = () => {
@@ -82,7 +82,7 @@ export default function SpotifyScreen() {
           <div className="space-y-1">
             <h3 className="text-lg font-bold text-white">Aumente o Foco nos Treinos</h3>
             <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
-              Conecte sua conta para ouvir playlists otimizadas diretamente enquanto realiza suas séries.
+              Ouça playlists públicas de treino diretamente aqui, sem conectar nenhuma conta do Spotify.
             </p>
           </div>
 
@@ -90,7 +90,7 @@ export default function SpotifyScreen() {
             onClick={handleConectar}
             className="w-full bg-green-500 hover:bg-green-400 text-black font-bold p-3.5 rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-green-500/10 cursor-pointer active:scale-98"
           >
-            <i className="fa-brands fa-spotify text-lg" /> Conectar com Spotify
+            <i className="fa-brands fa-spotify text-lg" /> Ouvir playlists de treino
           </button>
         </div>
       ) : (
@@ -99,7 +99,7 @@ export default function SpotifyScreen() {
           <div className="bg-cardBg p-3 rounded-2xl border border-gray-800 space-y-3">
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-bold text-green-500 flex items-center gap-1.5">
-                <CheckCircle className="w-3.5 h-3.5" /> Conta Conectada
+                <CheckCircle className="w-3.5 h-3.5" /> Playlists públicas
               </span>
               <span className="text-[10px] text-gray-400 flex items-center gap-1">
                 <Volume2 className="w-3 h-3 text-brand" /> Player Oficial

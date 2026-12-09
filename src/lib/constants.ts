@@ -86,6 +86,21 @@ export const BANCO_EXERCICIOS: Record<string, string[]> = {
   ],
 };
 
+export const EXERCICIO_CATEGORIAS: Record<string, { label: string; icon: string; color: string }> = Object.fromEntries(
+  Object.keys(BANCO_EXERCICIOS).map((chave) => {
+    const meta: Record<string, { label: string; icon: string; color: string }> = {
+      cardio: { label: 'Cardio', icon: 'fa-heart-pulse', color: 'text-red-400' },
+      peito: { label: 'Peito', icon: 'fa-person-running', color: 'text-blue-400' },
+      costas: { label: 'Costas', icon: 'fa-child', color: 'text-green-400' },
+      perna: { label: 'Pernas', icon: 'fa-person-walking', color: 'text-yellow-400' },
+      ombro: { label: 'Ombros', icon: 'fa-user-ninja', color: 'text-purple-400' },
+      bracos: { label: 'Braços', icon: 'fa-dumbbell', color: 'text-pink-400' },
+      trapezio: { label: 'Trapézio', icon: 'fa-person-pulling', color: 'text-orange-400' },
+    };
+    return [chave, meta[chave] ?? { label: chave, icon: 'fa-dumbbell', color: 'text-gray-400' }];
+  })
+) as Record<string, { label: string; icon: string; color: string }>;
+
 export const DIAS_SEMANA_CHAVES = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo'] as const;
 export type DiaKey = (typeof DIAS_SEMANA_CHAVES)[number];
 
@@ -102,11 +117,11 @@ export const DIAS_SEMANA_NOMES: Record<string, string> = {
 export type MetaAttrs = { forca?: number; resistencia?: number; disciplina?: number };
 
 export const METAS = [
-  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'droplet',    iconColor: 'text-blue-400'   },
-  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, attrs: { resistencia: 2 } as MetaAttrs, icon: 'apple',      iconColor: 'text-red-400'    },
-  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, attrs: { resistencia: 5 } as MetaAttrs, icon: 'footprints', iconColor: 'text-yellow-400' },
-  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, attrs: { forca: 3 }       as MetaAttrs, icon: 'dumbbell',   iconColor: 'text-purple-400' },
-  { id: 'salada',  nome: 'Comer salada',                xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'leaf',       iconColor: 'text-green-400'  },
+  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-droplet',    iconColor: 'text-blue-400'   },
+  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-apple',      iconColor: 'text-red-400'    },
+  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, attrs: { resistencia: 5 } as MetaAttrs, icon: 'fa-footprints', iconColor: 'text-yellow-400' },
+  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, attrs: { forca: 3 }       as MetaAttrs, icon: 'fa-dumbbell',   iconColor: 'text-purple-400' },
+  { id: 'salada',  nome: 'Comer salada',                xp: 10, attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-leaf',       iconColor: 'text-green-400'  },
 ] as const;
 
 export const OBJETIVOS = [

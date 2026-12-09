@@ -23,8 +23,6 @@ export default function TreinoScreen() {
   const [categoriaSel, setCategoriaSel] = useState('cardio')
   const [exercicioCustom, setExercicioCustom] = useState('')
 
-  if (!usuarioDados) return null
-
   // Normalizador de chaves de dias da semana
   const normalizarChaveDia = (str = '') => {
     const keyLower = str.toLowerCase()
@@ -40,7 +38,7 @@ export default function TreinoScreen() {
 
   // Memoização do cálculo de treino formatado
   const treinoMensal = useMemo(() => {
-    let raw = usuarioDados.treinoMensal || usuarioDados.treinoAtual || usuarioDados.treino || usuarioDados.treino_semanal || {}
+    let raw = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual || usuarioDados?.treino || usuarioDados?.treino_semanal || {}
 
     if (typeof raw === 'string') {
       try {
@@ -92,20 +90,21 @@ export default function TreinoScreen() {
   }, [usuarioDados])
 
   const planoAlimentar = useMemo(() => {
-    return usuarioDados.planoAlimentar || {
+    return usuarioDados?.planoAlimentar || {
       cafeDaManha: '',
       almoco: '',
       lanche: '',
       jantar: '',
       dicaEspecial: ''
     }
-  }, [usuarioDados.planoAlimentar])
+  }, [usuarioDados?.planoAlimentar])
 
   const adicionarExercicio = useCallback(async (ex) => {
     if (!diaSelecionado || !ex) return
+    const chaveDia = normalizarChaveDia(diaSelecionado) || 'seg'
     const novo = { ...treinoMensal }
-    const listaDia = Array.isArray(novo[diaSelecionado]) ? novo[diaSelecionado] : []
-    novo[diaSelecionado] = [...listaDia, ex]
+    const listaDia = Array.isArray(novo[chaveDia]) ? novo[chaveDia] : []
+    novo[chaveDia] = [...listaDia, ex]
 
     if (atualizarUsuario) {
       await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
@@ -114,9 +113,10 @@ export default function TreinoScreen() {
   }, [diaSelecionado, treinoMensal, atualizarUsuario, notify])
 
   const removerExercicio = useCallback(async (diaKey, idx) => {
+    const chaveDia = normalizarChaveDia(diaKey) || diaKey
     const novo = { ...treinoMensal }
-    if (Array.isArray(novo[diaKey])) {
-      novo[diaKey] = novo[diaKey].filter((_, i) => i !== idx)
+    if (Array.isArray(novo[chaveDia])) {
+      novo[chaveDia] = novo[chaveDia].filter((_, i) => i !== idx)
       if (atualizarUsuario) {
         await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
       }
@@ -149,6 +149,8 @@ export default function TreinoScreen() {
   const diasChaves = DIAS_SEMANA_CHAVES || ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
   const diasNomes = DIAS_SEMANA_NOMES || {}
 
+  if (!usuarioDados) return null
+
   return (
     <section className="space-y-4 pb-10">
       <div className="flex justify-between items-center">
@@ -180,7 +182,7 @@ export default function TreinoScreen() {
       {abaAtiva === 'treino' && (
         <div className="space-y-4">
           {diasChaves.map((diaKey) => {
-            const rawLista = treinoMensal[diaKey]
+            const rawLista = treinoMensal[normalizarChaveDia(diaKey)]
             const lista = Array.isArray(rawLista) ? rawLista : []
 
             return (

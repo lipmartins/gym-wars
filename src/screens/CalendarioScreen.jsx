@@ -36,7 +36,9 @@ export default function CalendarioScreen() {
     const status = hist[dataKey]
     let bgClass = 'bg-gray-900 border-gray-800 text-gray-500'
 
-    if (status === 'treinou') {
+    if (status === 'treinou_e_metas') {
+      bgClass = 'bg-emerald-500/20 border-emerald-500 text-emerald-400 font-bold ring-1 ring-blue-400'
+    } else if (status === 'treinou') {
       bgClass = 'bg-emerald-500/20 border-emerald-500 text-emerald-400 font-bold'
     } else if (status === 'metas') {
       bgClass = 'bg-blue-500/20 border-blue-500 text-blue-400 font-bold'
@@ -72,6 +74,9 @@ export default function CalendarioScreen() {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span> Faltou
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block ring-2 ring-blue-400"></span> Treinou + Metas
         </span>
       </div>
 

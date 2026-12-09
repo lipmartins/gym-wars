@@ -34,11 +34,18 @@ export default function ChatScreen({ context, onNavigate }) {
 
     const q = query(collectionRef, orderBy('createdAt', 'asc'))
 
-    const unsub = onSnapshot(q, (snap) => {
-      const arr = []
-      snap.forEach((docSnap) => arr.push({ id: docSnap.id, ...docSnap.data() }))
-      setMensagens(arr)
-    })
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const arr = []
+        snap.forEach((docSnap) => arr.push({ id: docSnap.id, ...docSnap.data() }))
+        setMensagens(arr)
+      },
+      (err) => {
+        console.error('Erro ao carregar mensagens do chat:', err)
+        toast.showToast('Não foi possível carregar as mensagens.', 'error')
+      }
+    )
 
     return () => unsub()
   }, [chatIdFinal, tipo])

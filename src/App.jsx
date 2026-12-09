@@ -1,15 +1,32 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
+import TreinoScreen from './screens/TreinoScreen';
+import RankingScreen from './screens/RankingScreen';
+import PerfilScreen from './screens/PerfilScreen';
+import AmigosScreen from './screens/AmigosScreen';
+import GruposScreen from './screens/GruposScreen';
+import ChatScreen from './screens/ChatScreen';
+import AssistenteScreen from './screens/AssistenteScreen';
+import CalendarioScreen from './screens/CalendarioScreen';
+import FotosScreen from './screens/FotosScreen';
+import MetasScreen from './screens/MetasScreen';
+import SpotifyScreen from './screens/SpotifyScreen';
 import BottomNav from './components/BottomNav';
+
+// Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
+// alcançadas por navegação interna a partir do Perfil e das telas de clãs)
+const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'spotify'];
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [abaAtiva, setAbaAtiva] = useState('home');
+  // Contexto extra de navegação (ex.: onNavigate('chat', { chatId, tipo }))
+  const [navContext, setNavContext] = useState(null);
 
   useEffect(() => {
     // Escuta mudanças de sessão em tempo real
@@ -19,6 +36,15 @@ export default function App() {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // Navegação central: aceita tanto onNavigate(aba) — como o BottomNav
+  // chama — quanto onNavigate(aba, contexto), como Amigos/Grupos/Chat
+  // chamam. Abas desconhecidas caem para 'home' para o <main> nunca
+  // ficar vazio.
+  const handleNavigate = useCallback((aba, contexto = null) => {
+    setAbaAtiva(ABAS_VALIDAS.includes(aba) ? aba : 'home');
+    setNavContext(contexto);
   }, []);
 
   // Mostra um indicador de carregamento enquanto o Firebase valida o token
@@ -39,12 +65,22 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0d1117] text-white pb-20">
       <main className="max-w-md mx-auto p-4">
-        {abaAtiva === 'home' && <HomeScreen onNavigate={setAbaAtiva} />}
-        {/* Adicione as outras telas conforme forem criadas */}
+        {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'spotify' && <SpotifyScreen onNavigate={handleNavigate} context={navContext} />}
       </main>
 
       {/* Barra de menu fixa na parte inferior */}
-      <BottomNav abaAtiva={abaAtiva} onNavigate={setAbaAtiva} />
+      <BottomNav abaAtiva={abaAtiva} onNavigate={handleNavigate} />
     </div>
   );
 }

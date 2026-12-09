@@ -32,7 +32,7 @@ export async function buscarUsuarioPorNick(nickname) {
 
   try {
     const q = query(
-      collection(db, 'usuarios'),
+      collection(db, 'users'),
       where('nickname', '==', nickFormatado),
       limit(1)
     )
@@ -59,7 +59,7 @@ export async function buscarUsuarioPorNick(nickname) {
 export async function carregarRanking(limiteQuantidade = 10) {
   try {
     const q = query(
-      collection(db, 'usuarios'),
+      collection(db, 'users'),
       orderBy('xp', 'desc'),
       limit(limiteQuantidade)
     )
@@ -85,7 +85,7 @@ export async function buscarUsuarioPorId(uid) {
   if (!uid || typeof uid !== 'string') return null
 
   try {
-    const userDocRef = doc(db, 'usuarios', uid)
+    const userDocRef = doc(db, 'users', uid)
     const userSnap = await getDoc(userDocRef)
 
     if (userSnap.exists()) {
@@ -110,7 +110,7 @@ export async function buscarUsuariosPorListaIds(uidsLista = []) {
     // Firestore limita cláusulas 'in' a no máximo 30 itens
     const idsLimitados = uidsLista.slice(0, 30)
     const q = query(
-      collection(db, 'usuarios'),
+      collection(db, 'users'),
       where(documentId(), 'in', idsLimitados)
     )
 

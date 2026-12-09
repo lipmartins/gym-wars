@@ -1,4 +1,5 @@
-import { supabase } from '../lib/supabase'
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
+import { storage } from '../firebase'
 
 /**
  * Redimensiona e comprime uma imagem no navegador antes do upload/conversão
@@ -69,14 +70,13 @@ const converterParaBase64 = (blob) => {
 }
 
 /**
- * Realiza o upload da foto do usuário no Supabase Storage com fallback comprimido para Base64.
+ * Realiza o upload da foto do usuário no Firebase Storage com fallback comprimido para Base64.
  * @param {string} uid ID do usuário
  * @param {File} file Arquivo selecionado no input
  * @param {string} tipo Categoria ('avatar', 'progresso', etc)
- * @param {string} bucketNome Nome do bucket do Supabase (padrão: 'avatars')
- * @returns {Promise<string>} URL pública ou String Base64 da imagem
+ * @returns {Promise<string>} URL pública de download ou String Base64 da imagem
  */
-export async function uploadFotoUsuario(uid, file, tipo = 'avatar', bucketNome = 'avatars') {
+export async function uploadFotoUsuario(uid, file, tipo = 'avatar') {
   if (!uid || !file) {
     throw new Error('Usuário (UID) e arquivo de imagem são obrigatórios.')
   }
@@ -93,30 +93,15 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', bucketNome =
   const ts = Date.now()
   const path = `usuarios/${uid}/${tipo}/${ts}.jpg`
 
-  // 2. Tentativa no Supabase Storage
+  // 2. Tentativa no Firebase Storage (bucket do projeto configurado em firebase.js)
   try {
-    const { error: supabaseError } = await supabase.storage
-      .from(bucketNome)
-      .upload(path, imagemOtimizada, { 
-        cacheControl: '3600', 
-        upsert: true,
-        contentType: 'image/jpeg'
-      })
-
-    if (!supabaseError) {
-      const { data: publicURLData } = supabase.storage
-        .from(bucketNome)
-        .getPublicUrl(path)
-
-      if (publicURLData?.publicUrl) {
-        console.log('Sucesso: Foto salva no Supabase Storage!')
-        return publicURLData.publicUrl
-      }
-    } else {
-      console.warn('Aviso: Supabase Storage falhou. Ativando fallback Base64...', supabaseError.message)
-    }
-  } catch (supErr) {
-    console.warn('Erro na tentativa do Supabase, ativando fallback Base64:', supErr)
+    const storageRef = ref(storage, path)
+    await uploadBytes(storageRef, imagemOtimizada, { contentType: 'image/jpeg' })
+    const downloadURL = await getDownloadURL(storageRef)
+    console.log('Sucesso: Foto salva no Firebase Storage!')
+    return downloadURL
+  } catch (storageErr) {
+    console.warn('Aviso: Firebase Storage falhou. Ativando fallback Base64...', storageErr)
   }
 
   // 3. Fallback: Converte a imagem comprimida em Base64
@@ -126,6 +111,6 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', bucketNome =
     return base64String
   } catch (base64Err) {
     console.error('Erro ao converter imagem para Base64:', base64Err)
-    throw new Error('Não foi possível processar a imagem nem via Supabase nem via Base64.')
+    throw new Error('Não foi possível processar a imagem nem via Firebase Storage nem via Base64.', { cause: base64Err })
   }
 }

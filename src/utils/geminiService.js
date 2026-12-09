@@ -18,6 +18,20 @@ export async function enviarMensagemChatIA(historicoMensagens = [], usuarioDados
 Você é o Mestre da IA, personal trainer e nutricionista de alta performance.
 Atleta: ${usuarioDados?.nome || 'Atleta'} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
 
+RESPONDA SEMPRE COM JSON PURO, SEM TEXTO FORA DO JSON, NESTE FORMATO:
+{
+  "texto": "resposta em texto para o atleta",
+  "novoPlano": null
+}
+- "texto": a resposta em texto para o atleta.
+- "novoPlano": null para perguntas gerais; ou um objeto quando o usuário pedir para gerar/ajustar treino ou dieta:
+  {
+    "tipo": "treino" | "dieta" | "ambos",
+    "treinoMensal": { "seg": [...], "ter": [...], "qua": [...], "qui": [...], "sex": [...], "sab": [...], "dom": [...] },
+    "planoAlimentar": { ... }
+  }
+- Inclua "treinoMensal" quando o tipo for "treino" ou "ambos", e "planoAlimentar" quando o tipo for "dieta" ou "ambos".
+
 REGRAS DE RESPOSTA (FORMATO JSON):
 1. Se o usuário pedir para gerar/ajustar TREINO: preencha "tipo": "treino" e a chave "treinoMensal" com todos os dias da semana (seg, ter, qua, qui, sex, sab, dom).
 2. Se o usuário pedir para gerar/ajustar DIETA/ALIMENTAÇÃO: preencha "tipo": "dieta" e a chave "planoAlimentar".
@@ -25,16 +39,20 @@ REGRAS DE RESPOSTA (FORMATO JSON):
 4. Para perguntas gerais, dúvidas ou conversas simples, defina "novoPlano": null.
 `
 
-  // Mapeia histórico mantendo o formato aceito pela API do Gemini
+  // Mapeia histórico mantendo o formato aceito pela API do Gemini.
+  // As telas enviam mensagens como { sender: 'user' | 'ia', text }.
   const contents = [
     {
       role: 'user',
       parts: [{ text: promptSistema }]
     },
-    ...historicoMensagens.map((msg) => ({
-      role: msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user',
-      parts: [{ text: msg.text || msg.content || '' }]
-    }))
+    ...historicoMensagens.map((msg) => {
+      const papel = msg.role || (msg.sender === 'ia' ? 'model' : 'user')
+      return {
+        role: papel === 'model' || papel === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.text || msg.content || '' }]
+      }
+    })
   ]
 
   // Modelo atualizado para gemini-1.5-flash ou gemini-2.0-flash
@@ -65,7 +83,9 @@ REGRAS DE RESPOSTA (FORMATO JSON):
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
 
     if (rawText) {
-      const parsed = JSON.parse(rawText)
+      // Remove cercas de markdown (```json ... ```) caso o modelo as inclua
+      const jsonLimpo = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+      const parsed = JSON.parse(jsonLimpo)
       return {
         texto: parsed.texto || 'Solicitação processada com sucesso!',
         novoPlano: parsed.novoPlano || null

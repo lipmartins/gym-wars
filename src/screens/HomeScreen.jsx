@@ -2,10 +2,10 @@ import React, { useEffect, useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
-import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES } from '../lib/constants'
+import { calcularProgressoRPG, todayISO, todayDiaKey, yesterdayISO, METAS, DIAS_SEMANA_NOMES } from '../lib/constants'
 import { carregarRanking } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
-import { doc, updateDoc } from 'firebase/firestore'
+import { doc, updateDoc, increment } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -16,24 +16,17 @@ export default function HomeScreen({ onNavigate }) {
   const fileInputRef = useRef(null)
 
   const hojeStr = todayISO() // Formato YYYY-MM-DD
-  const [checkinFeitoHoje, setCheckinFeitoHoje] = useState(false)
+  // Derivado do perfil: verdadeiro quando o último check-in foi hoje.
+  // (Antes era estado + efeito; o snapshot do Firestore atualiza sozinho.)
+  const checkinFeitoHoje = usuarioDados?.dataUltimoCheckin === hojeStr
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
-
-  // 1. Sincronização e Trava Diária de Check-in
-  useEffect(() => {
-    if (usuarioDados?.dataUltimaAtividade === hojeStr || usuarioDados?.dataUltimoCheckin === hojeStr) {
-      setCheckinFeitoHoje(true)
-    } else {
-      setCheckinFeitoHoje(false)
-    }
-  }, [usuarioDados?.dataUltimaAtividade, usuarioDados?.dataUltimoCheckin, hojeStr])
 
   // 2. Atualização do Ranking
   useEffect(() => {
     carregarRanking()
-      ? carregarRanking().then(res => setRanking(Array.isArray(res) ? res : [])).catch(() => {})
-      : setRanking([])
+      .then(res => setRanking(Array.isArray(res) ? res : []))
+      .catch(() => setRanking([]))
   }, [usuarioDados?.xpTemporada])
 
   // 3. Extração Inteligente do Treino do Dia
@@ -77,28 +70,35 @@ export default function HomeScreen({ onNavigate }) {
     try {
       const url = await uploadFotoUsuario(user.uid, file, 'checkin')
       const mesAtualStr = hojeStr.substring(0, 7)
-      const historicoDias = { ...(usuarioDados?.historicoDias || {}), [hojeStr]: 'treinou' }
-      
-      const xpGanho = 50
-      const novoXpTotal = (usuarioDados?.xp || 0) + xpGanho
-      const novoXpTemporada = (usuarioDados?.xpTemporada || 0) + xpGanho
+      const statusDiaAtual = (usuarioDados?.historicoDias || {})[hojeStr]
+      const historicoDias = {
+        ...(usuarioDados?.historicoDias || {}),
+        [hojeStr]: statusDiaAtual === 'metas' ? 'treinou_e_metas' : 'treinou',
+      }
+
+      // Streak: +1 se o último check-in foi ontem; recomeça em 1 caso contrário
+      const novoStreak =
+        usuarioDados?.dataUltimoCheckin === yesterdayISO()
+          ? (usuarioDados?.streak || 0) + 1
+          : 1
 
       const userRef = doc(db, 'users', user.uid)
       await updateDoc(userRef, {
-        xp: novoXpTotal,
-        xpTemporada: novoXpTemporada,
+        xp: increment(50),
+        xpTemporada: increment(50),
         mesTemporada: usuarioDados?.mesTemporada || mesAtualStr,
-        forca: (usuarioDados?.forca || 0) + 10,
-        resistencia: (usuarioDados?.resistencia || 0) + 5,
-        disciplina: (usuarioDados?.disciplina || 0) + 3,
-        checkinsTotal: (usuarioDados?.checkinsTotal || 0) + 1,
+        forca: increment(10),
+        resistencia: increment(5),
+        disciplina: increment(3),
+        checkinsTotal: increment(1),
+        streak: novoStreak,
         photoCheckinURL: url,
         historicoDias,
         dataUltimoCheckin: hojeStr,
         dataUltimaAtividade: hojeStr,
       })
 
-      setCheckinFeitoHoje(true)
+      // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
       toast.showToast('Check-in realizado! +50 XP', 'success')
     } catch (err) {
       console.error("Erro no check-in:", err)

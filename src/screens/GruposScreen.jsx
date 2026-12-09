@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
@@ -18,7 +18,7 @@ import {
 import { buscarUsuarioPorNick } from '../utils/firestoreHelpers'
 
 export default function GruposScreen({ onNavigate }) {
-  const { firebaseUser, usuarioDados } = useAuth()
+  const { user, usuarioDados } = useAuth()
   const toast = useToast()
   
   const [nomeGrupo, setNomeGrupo] = useState('')
@@ -27,6 +27,13 @@ export default function GruposScreen({ onNavigate }) {
   const [loading, setLoading] = useState(false)
   const [grupoSelecionado, setGrupoSelecionado] = useState(null)
   const [nickParaConvidar, setNickParaConvidar] = useState('')
+
+  // Espelho de grupoSelecionado para uso dentro do onSnapshot sem
+  // incluí-lo nas dependências (evitaria recriar a escuta em loop)
+  const grupoSelecionadoRef = useRef(null)
+  useEffect(() => {
+    grupoSelecionadoRef.current = grupoSelecionado
+  }, [grupoSelecionado])
 
   const amigosUids = usuarioDados?.amigos || []
 
@@ -41,7 +48,7 @@ export default function GruposScreen({ onNavigate }) {
       }
 
       try {
-        const promises = amigosUids.map((uid) => getDoc(doc(db, 'usuarios', uid)))
+        const promises = amigosUids.map((uid) => getDoc(doc(db, 'users', uid)))
         const snapshots = await Promise.all(promises)
         
         const lista = snapshots
@@ -60,26 +67,27 @@ export default function GruposScreen({ onNavigate }) {
 
   // Carregar os grupos do usuário em tempo real
   useEffect(() => {
-    if (!firebaseUser?.uid) return
+    if (!user?.uid) return
 
     const q = query(
       collection(db, 'grupos'),
-      where('membros', 'array-contains', firebaseUser.uid)
+      where('membros', 'array-contains', user.uid)
     )
 
     const unsub = onSnapshot(q, (snapshot) => {
       const lista = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
       setGrupos(lista)
-      
-      if (grupoSelecionado) {
-        const atualizado = lista.find(g => g.id === grupoSelecionado.id)
+
+      const selecionadoAtual = grupoSelecionadoRef.current
+      if (selecionadoAtual) {
+        const atualizado = lista.find(g => g.id === selecionadoAtual.id)
         if (atualizado) setGrupoSelecionado(atualizado)
         else setGrupoSelecionado(null)
       }
     })
 
     return () => unsub()
-  }, [firebaseUser?.uid])
+  }, [user?.uid])
 
   // Criar novo Clã
   const handleCriarGrupo = async (e) => {
@@ -90,15 +98,15 @@ export default function GruposScreen({ onNavigate }) {
     try {
       await addDoc(collection(db, 'grupos'), {
         nome: nomeGrupo.trim(),
-        criadorUid: firebaseUser.uid,
-        membros: [firebaseUser.uid],
+        criadorUid: user.uid,
+        membros: [user.uid],
         criadoEm: new Date().toISOString()
       })
 
       setNomeGrupo('')
-      toast('Clã criado com sucesso!', 'success')
+      toast.showToast('Clã criado com sucesso!', 'success')
     } catch (err) {
-      toast('Erro ao criar clã.', 'error')
+      toast.showToast('Erro ao criar clã.', 'error')
     } finally {
       setLoading(false)
     }
@@ -106,8 +114,8 @@ export default function GruposScreen({ onNavigate }) {
 
   // Apagar Clã
   const handleApagarGrupo = async (grupo) => {
-    if (grupo.criadorUid !== firebaseUser.uid) {
-      return toast('Apenas o líder pode apagar o clã.', 'error')
+    if (grupo.criadorUid !== user.uid) {
+      return toast.showToast('Apenas o líder pode apagar o clã.', 'error')
     }
 
     if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"?`)) return
@@ -115,9 +123,9 @@ export default function GruposScreen({ onNavigate }) {
     try {
       await deleteDoc(doc(db, 'grupos', grupo.id))
       setGrupoSelecionado(null)
-      toast('Clã apagado com sucesso.', 'info')
+      toast.showToast('Clã apagado com sucesso.', 'info')
     } catch (err) {
-      toast('Erro ao apagar o clã.', 'error')
+      toast.showToast('Erro ao apagar o clã.', 'error')
     }
   }
 
@@ -127,16 +135,16 @@ export default function GruposScreen({ onNavigate }) {
 
     try {
       if (grupoSelecionado.membros.includes(amigoUid)) {
-        return toast('Usuário já faz parte deste clã!', 'error')
+        return toast.showToast('Usuário já faz parte deste clã!', 'error')
       }
 
       await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
         membros: arrayUnion(amigoUid)
       })
 
-      toast('Amigo adicionado ao Clã!', 'success')
+      toast.showToast('Amigo adicionado ao Clã!', 'success')
     } catch (err) {
-      toast('Erro ao adicionar amigo.', 'error')
+      toast.showToast('Erro ao adicionar amigo.', 'error')
     }
   }
 
@@ -147,12 +155,12 @@ export default function GruposScreen({ onNavigate }) {
 
     try {
       const usuarioEncontrado = await buscarUsuarioPorNick(nickParaConvidar.trim())
-      if (!usuarioEncontrado) return toast('Usuário não encontrado!', 'error')
+      if (!usuarioEncontrado) return toast.showToast('Usuário não encontrado!', 'error')
 
       await handleAdicionarMembroPorUid(usuarioEncontrado.id)
       setNickParaConvidar('')
     } catch (err) {
-      toast('Erro ao buscar usuário.', 'error')
+      toast.showToast('Erro ao buscar usuário.', 'error')
     }
   }
 
@@ -165,9 +173,9 @@ export default function GruposScreen({ onNavigate }) {
       await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
         membros: arrayRemove(membroUid)
       })
-      toast('Membro removido do clã.', 'info')
+      toast.showToast('Membro removido do clã.', 'info')
     } catch (err) {
-      toast('Erro ao remover membro.', 'error')
+      toast.showToast('Erro ao remover membro.', 'error')
     }
   }
 
@@ -206,7 +214,7 @@ export default function GruposScreen({ onNavigate }) {
         ) : (
           <div className="space-y-3">
             {grupos.map((grupo) => {
-              const souCriador = grupo.criadorUid === firebaseUser?.uid
+              const souCriador = grupo.criadorUid === user?.uid
               const isSelected = grupoSelecionado?.id === grupo.id
 
               return (
@@ -326,9 +334,9 @@ export default function GruposScreen({ onNavigate }) {
                             className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
                           >
                             <span className="text-gray-300">
-                              {membroUid === firebaseUser?.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
+                              {membroUid === user?.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
                             </span>
-                            {souCriador && membroUid !== firebaseUser?.uid && (
+                            {souCriador && membroUid !== user?.uid && (
                               <button
                                 onClick={() => handleRemoverMembro(membroUid)}
                                 className="text-red-400 hover:text-red-300 text-[11px]"

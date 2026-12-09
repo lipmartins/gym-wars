@@ -14,7 +14,8 @@ import {
   arrayRemove, 
   deleteDoc, 
   addDoc,
-  getDocs
+  getDocs,
+  limit
 } from 'firebase/firestore'
 
 export default function AmigosScreen({ onNavigate }) {
@@ -32,26 +33,36 @@ export default function AmigosScreen({ onNavigate }) {
 
   const meusAmigosUids = usuarioDados?.amigos || []
 
-  // 1. Carregar todos os usuários para busca em tempo real (Coleção 'users')
+  // 1. Buscar usuários por nickname (consulta por prefixo, sem baixar a coleção inteira)
   useEffect(() => {
-    async function carregarTodosUsuarios() {
+    const termo = nickBusca.trim().toLowerCase()
+    if (!termo || !user?.uid) return
+
+    let cancelado = false
+    async function buscarUsuarios() {
       try {
-        const querySnapshot = await getDocs(collection(db, 'users'))
+        const q = query(
+          collection(db, 'users'),
+          where('nickname', '>=', termo),
+          where('nickname', '<=', termo + '\uf8ff'),
+          limit(25)
+        )
+        const querySnapshot = await getDocs(q)
+        if (cancelado) return
         const lista = []
         querySnapshot.forEach((docSnap) => {
-          if (docSnap.id !== user?.uid) {
+          if (docSnap.id !== user.uid) {
             lista.push({ id: docSnap.id, ...docSnap.data() })
           }
         })
         setTodosUsuarios(lista)
       } catch (err) {
-        console.error("Erro ao carregar usuários:", err)
+        console.error('Erro ao buscar usuários:', err)
       }
     }
-    if (user?.uid) {
-      carregarTodosUsuarios()
-    }
-  }, [user?.uid])
+    buscarUsuarios()
+    return () => { cancelado = true }
+  }, [nickBusca, user?.uid])
 
   // 2. Carregar Detalhes dos Amigos
   useEffect(() => {
@@ -259,7 +270,11 @@ export default function AmigosScreen({ onNavigate }) {
                 type="text"
                 placeholder="Pesquisar por nome ou @nickname..."
                 value={nickBusca}
-                onChange={(e) => setNickBusca(e.target.value)}
+                onChange={(e) => {
+                  setNickBusca(e.target.value)
+                  // Limpa os resultados ao apagar a busca (evento, não efeito)
+                  if (e.target.value.trim() === '') setTodosUsuarios([])
+                }}
                 className="w-full bg-gray-900 border border-gray-700 p-2.5 pl-8 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
               />
               <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-500 text-xs"></i>

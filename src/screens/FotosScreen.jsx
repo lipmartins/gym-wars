@@ -34,6 +34,7 @@ export default function FotosScreen() {
         foto: url,
         posicao: pos,
         data: dataHoje,
+        // eslint-disable-next-line react-hooks/purity -- Date.now() roda no handler de upload, não durante o render
         ts: Date.now(),
       }
 
