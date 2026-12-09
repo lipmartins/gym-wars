@@ -8,7 +8,8 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
-  sendEmailVerification
+  sendEmailVerification,
+  applyActionCode
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
@@ -24,6 +25,15 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }) {
+  // Link de confirmação de e-mail: volta para o app depois de confirmar.
+  // Sem isso, o link abre a página padrão do Firebase e a pessoa precisa
+  // voltar manualmente ao app e tocar em "Já confirmei". Com
+  // handleCodeInApp, o link abre o app com o código na URL e o app aplica
+  // o código com applyActionCode (ver o efeito abaixo).
+  const actionCodeSettings = {
+    url: 'https://gym-wars-np98.vercel.app',
+    handleCodeInApp: true,
+  }
   const [user, setUser] = useState(null)
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -195,7 +205,7 @@ export function AuthProvider({ children }) {
     const currentUser = auth.currentUser
     if (!currentUser) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
     try {
-      await sendEmailVerification(currentUser)
+      await sendEmailVerification(currentUser, actionCodeSettings)
       return { sucesso: true }
     } catch (err) {
       console.error('Erro ao reenviar e-mail de verificação:', err)
@@ -228,8 +238,14 @@ export function AuthProvider({ children }) {
     setBloqueioVerificacao(null)
     setAvisoVerificacaoAntiga(false)
     // O listener de auth não dispara de novo (não houve troca de sessão),
-    // então a escuta do perfil precisa ser iniciada aqui.
-    await criarPerfilUsuarioSeNaoExiste(auth.currentUser)
+    // então a escuta do perfil precisa ser iniciada aqui. Se a criação do
+    // perfil falhar, não pode travar o botão em "Verificando...": loga o
+    // erro e segue — a escuta já é iniciada logo depois.
+    try {
+      await criarPerfilUsuarioSeNaoExiste(auth.currentUser)
+    } catch (err) {
+      console.error('Erro ao criar perfil ao confirmar verificação:', err)
+    }
     iniciarEscutaPerfil(auth.currentUser)
     return { sucesso: true }
   }
@@ -275,6 +291,34 @@ export function AuthProvider({ children }) {
       })
   }, [])
 
+  // Retorno do link de confirmação de e-mail: com handleCodeInApp, o
+  // link abre o app com ?mode=verifyEmail&oobCode=... na URL. O código
+  // precisa ser aplicado aqui com applyActionCode — sem isso, o e-mail
+  // nunca seria confirmado (o link só abriria o app). Depois de aplicar,
+  // a confirmação é checada e o bloqueio é liberado sozinho.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('mode') !== 'verifyEmail') return
+    const oobCode = params.get('oobCode')
+    if (!oobCode) return
+    // Tira o código da URL para não reaplicá-lo ao recarregar a página.
+    window.history.replaceState({}, '', window.location.pathname)
+    let cancelado = false
+    applyActionCode(auth, oobCode)
+      .then(async () => {
+        if (cancelado) return
+        await confirmarVerificacao().catch(() => {})
+      })
+      .catch((err) => {
+        console.error('Erro ao aplicar o código de confirmação de e-mail:', err)
+      })
+    return () => {
+      cancelado = true
+    }
+    // Efeito de execução única na montagem do provedor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Escuta autenticação e sincroniza em tempo real com o Firestore.
   // Aplica a regra de verificação de e-mail:
   // - conta NOVA (perfil com exigeVerificacaoEmail) e e-mail não
@@ -284,83 +328,98 @@ export function AuthProvider({ children }) {
   // - login com Google já conta como verificado (emailVerified = true).
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
-      encerrarEscutaPerfil()
-
-      if (!currentUser) {
-        setUser(null)
-        setUsuarioDados(null)
-        setBloqueioVerificacao(null)
-        setAvisoVerificacaoAntiga(false)
-        setVerificandoAcesso(false)
-        setLoading(false)
-        return
-      }
-
       // Durante o cadastro, a flag é gerenciada pelo cadastrarEmail
       // (que já a ligou antes do createUser) — o listener não mexe nela.
       const emCadastro = cadastroEmAndamentoRef.current
-      if (!emCadastro) setVerificandoAcesso(true)
-
-      setUser(currentUser)
-
-      // Garante que o documento existe antes de ler a regra.
-      await criarPerfilUsuarioSeNaoExiste(currentUser)
-      const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
-      const perfil = perfilSnap.data() || {}
-
-      // Recarrega para ter o emailVerified atualizado (o objeto pode
-      // estar desatualizado se o usuário confirmou em outra aba).
       try {
-        await currentUser.reload()
-      } catch (err) {
-        console.error('Erro ao recarregar usuário:', err)
-      }
-      const verificado = auth.currentUser?.emailVerified === true
-      const ehContaNova = perfil.exigeVerificacaoEmail === true
-      const ehLoginSenha = (currentUser.providerData || []).some((p) => p.providerId === 'password')
+        encerrarEscutaPerfil()
 
-      // Durante o cadastro o bloqueio é aplicado no fim do cadastrarEmail;
-      // aqui só garantimos que o perfil existe.
-      if (!emCadastro && ehContaNova && !verificado) {
-        setBloqueioVerificacao(currentUser.email)
-        setAvisoVerificacaoAntiga(false)
-        setUsuarioDados(null)
-        setVerificandoAcesso(false)
-        setLoading(false)
-        return
-      }
-
-      setBloqueioVerificacao(null)
-      if (!verificado && ehLoginSenha) {
-        // Conta antiga sem verificação: acesso liberado, só o aviso.
-        setAvisoVerificacaoAntiga(true)
-      } else {
-        setAvisoVerificacaoAntiga(false)
-        // Conta nova que acabou de ser verificada (ou login com Google):
-        // mantém o perfil marcado como verificado.
-        if (ehContaNova && !perfil.emailVerificado) {
-          updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
-            console.error('Erro ao marcar e-mail como verificado:', err)
-          )
+        if (!currentUser) {
+          setUser(null)
+          setUsuarioDados(null)
+          setBloqueioVerificacao(null)
+          setAvisoVerificacaoAntiga(false)
+          return
         }
+
+        if (!emCadastro) setVerificandoAcesso(true)
+
+        setUser(currentUser)
+
+        // Garante que o documento existe antes de ler a regra.
+        await criarPerfilUsuarioSeNaoExiste(currentUser)
+        const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
+        const perfil = perfilSnap.data() || {}
+
+        // Recarrega para ter o emailVerified atualizado (o objeto pode
+        // estar desatualizado se o usuário confirmou em outra aba).
+        try {
+          await currentUser.reload()
+        } catch (err) {
+          console.error('Erro ao recarregar usuário:', err)
+        }
+        const verificado = auth.currentUser?.emailVerified === true
+        const ehContaNova = perfil.exigeVerificacaoEmail === true
+        const ehLoginSenha = (currentUser.providerData || []).some((p) => p.providerId === 'password')
+
+        // Durante o cadastro o bloqueio é aplicado no fim do cadastrarEmail;
+        // aqui só garantimos que o perfil existe.
+        if (!emCadastro && ehContaNova && !verificado) {
+          setBloqueioVerificacao(currentUser.email)
+          setAvisoVerificacaoAntiga(false)
+          setUsuarioDados(null)
+          setVerificandoAcesso(false)
+          setLoading(false)
+          return
+        }
+
+        setBloqueioVerificacao(null)
+        if (!verificado && ehLoginSenha) {
+          // Conta antiga sem verificação: acesso liberado, só o aviso.
+          setAvisoVerificacaoAntiga(true)
+        } else {
+          setAvisoVerificacaoAntiga(false)
+          // Conta nova que acabou de ser verificada (ou login com Google):
+          // mantém o perfil marcado como verificado.
+          if (ehContaNova && !perfil.emailVerificado) {
+            updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
+              console.error('Erro ao marcar e-mail como verificado:', err)
+            )
+          }
+        }
+
+        // Migração dos tokens de push antigos (campo público
+        // users/{uid}.fcmTokens) para a subcoleção privada
+        // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
+        // login; é idempotente e nunca lança erro.
+        migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+
+        // Migração dos dados pessoais (e-mail, peso, fotos antigas,
+        // objetivo) do documento público para users/{uid}/privado/dados.
+        // Roda em segundo plano e não bloqueia o login; é idempotente e
+        // nunca lança erro.
+        migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
+
+        // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
+        iniciarEscutaPerfil(currentUser)
+      } catch (err) {
+        // Qualquer falha ao criar/ler o perfil (rede, regras do Firestore)
+        // não pode travar o app na tela "A carregar Gym Wars...": volta
+        // para a tela de login em vez de ficar carregando para sempre.
+        console.error('Erro ao carregar sessão do usuário:', err)
+        if (!emCadastro) {
+          try {
+            await signOut(auth)
+          } catch (erroSaida) {
+            console.error('Erro ao encerrar sessão após falha de carregamento:', erroSaida)
+          }
+        }
+      } finally {
+        // A tela de carregamento sempre some, mesmo com erro. Durante o
+        // cadastro a flag pertence ao cadastrarEmail (não mexer aqui).
+        if (!emCadastro) setVerificandoAcesso(false)
+        setLoading(false)
       }
-
-      // Migração dos tokens de push antigos (campo público
-      // users/{uid}.fcmTokens) para a subcoleção privada
-      // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
-      // login; é idempotente e nunca lança erro.
-      migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
-
-      // Migração dos dados pessoais (e-mail, peso, fotos antigas,
-      // objetivo) do documento público para users/{uid}/privado/dados.
-      // Roda em segundo plano e não bloqueia o login; é idempotente e
-      // nunca lança erro.
-      migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
-
-      // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
-      iniciarEscutaPerfil(currentUser)
-      if (!emCadastro) setVerificandoAcesso(false)
-      setLoading(false)
     })
 
     return () => {
@@ -447,7 +506,7 @@ export function AuthProvider({ children }) {
       const newUser = userCredential.user
 
       try {
-        await sendEmailVerification(newUser)
+        await sendEmailVerification(newUser, actionCodeSettings)
       } catch (err) {
         // A conta já foi criada: não falha o cadastro por causa do envio.
         // A tela de confirmação permite reenviar o e-mail.
@@ -530,16 +589,53 @@ function TelaVerificacaoEmail({ email }) {
     return () => clearTimeout(timer)
   }, [cooldown])
 
+  // Checagem silenciosa: libera o bloqueio sozinho se o e-mail já foi
+  // confirmado (p.ex. a pessoa confirmou em outra aba e voltou ao app).
+  // Uma checagem por vez (ref) — nunca dispara em loop nem em paralelo.
+  const checandoRef = useRef(false)
+  const checarSilencioso = async () => {
+    if (checandoRef.current) return
+    checandoRef.current = true
+    try {
+      await confirmarVerificacao()
+    } catch {
+      // confirmarVerificacao retorna {sucesso:false} em vez de lançar;
+      // se lançar, a tela só continua esperando — nunca trava.
+    } finally {
+      checandoRef.current = false
+    }
+  }
+
+  // Uma checagem ao montar a tela.
+  useEffect(() => {
+    checarSilencioso()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Uma checagem cada vez que a janela volta a ter foco.
+  useEffect(() => {
+    const aoVoltarFoco = () => {
+      checarSilencioso()
+    }
+    window.addEventListener('focus', aoVoltarFoco)
+    return () => window.removeEventListener('focus', aoVoltarFoco)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const handleConfirmar = async () => {
     if (verificando) return
     setVerificando(true)
     setMsg({ tipo: '', texto: '' })
-    const res = await confirmarVerificacao()
-    if (!res.sucesso) {
-      setMsg({ tipo: 'erro', texto: res.erro })
+    try {
+      const res = await confirmarVerificacao()
+      if (!res.sucesso) {
+        setMsg({ tipo: 'erro', texto: res.erro })
+      }
+      // Se deu certo, o bloqueio é liberado e o app abre sozinho.
+    } finally {
+      // Sempre destrava o botão, mesmo se a checagem lançar erro.
+      setVerificando(false)
     }
-    // Se deu certo, o bloqueio é liberado e o app abre sozinho.
-    setVerificando(false)
   }
 
   const handleReenviar = async () => {
