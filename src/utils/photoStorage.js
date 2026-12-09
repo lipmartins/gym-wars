@@ -82,6 +82,18 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
     throw new Error('Usuário (UID) e arquivo de imagem são obrigatórios.')
   }
 
+  // Validação de tipo e tamanho ANTES de processar: o Storage só aceita
+  // imagens de até 5 MB (ver storage.rules). Sem validar aqui, o usuário
+  // só descobriria o erro depois de esperar o processamento.
+  const TIPOS_IMAGEM_ACEITOS = ['image/jpeg', 'image/png', 'image/webp']
+  const TAMANHO_MAXIMO_IMAGEM = 5 * 1024 * 1024 // 5 MB
+  if (!TIPOS_IMAGEM_ACEITOS.includes(file.type)) {
+    throw new Error('Envie uma imagem nos formatos JPG, PNG ou WebP.')
+  }
+  if (file.size > TAMANHO_MAXIMO_IMAGEM) {
+    throw new Error('A imagem é muito grande. Envie uma imagem de até 5 MB.')
+  }
+
   // 1. Redimensiona e comprime a imagem para evitar estourar o limite de 1MB do Firestore e economizar banda
   let imagemOtimizada
   try {

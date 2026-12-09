@@ -40,7 +40,7 @@ export default function AuthScreen() {
     getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
-          console.log("Usuário autenticado via Google Redirect:", result.user)
+          console.log('Usuário autenticado via Google Redirect:', result.user.uid)
         }
       })
       .catch((e) => {

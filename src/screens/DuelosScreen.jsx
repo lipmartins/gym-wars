@@ -122,7 +122,7 @@ export default function DuelosScreen({ onNavigate }) {
     setEncerrando(true)
     let encerrados = 0
     for (const d of paraEncerrar) {
-      const resultado = await encerrarDuelo(d.id)
+      const resultado = await encerrarDuelo(d.id, user.uid)
       if (resultado.sucesso) encerrados += 1
     }
     setEncerrando(false)

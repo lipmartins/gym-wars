@@ -1,0 +1,106 @@
+// =============================================================================
+//  Regras do Cloud Storage — Gym Wars (projeto gym-wars-71b27)
+//  -----------------------------------------------------------------------------
+//  ATENÇÃO — NÃO APLIQUE AGORA: o Storage NÃO está habilitado neste projeto
+//  (plano Spark; o Storage passou a exigir o Blaze desde fev/2026 e o upgrade
+//  foi adiado pelo usuário). Enquanto isso, os uploads do app FALHAM no
+//  Storage e caem no fallback Base64 dentro do Firestore — e estas regras não
+//  têm efeito nenhum sobre o Base64. Guarde este arquivo e aplique-o junto com
+//  o upgrade Blaze (ver relatorio.md, seção "O que depende do Blaze").
+//
+//  COMO APLICAR (depois do Blaze)
+//  1. Console do Firebase → Storage → "Começar" (cria o bucket padrão).
+//  2. Aba "Regras" → cole este arquivo inteiro → "Publicar".
+//  3. Teste: upload de avatar, foto de check-in e foto de evolução com uma
+//     conta comum; tente ler a foto de evolução de OUTRO usuário (deve falhar).
+//
+//  CAMINHOS USADOS PELO APP (levantados em src/utils/photoStorage.js e
+//  src/utils/evolucao.js):
+//    usuarios/{uid}/avatar/{ts}.jpg        — foto de perfil
+//    usuarios/{uid}/checkin/{ts}.jpg       — foto do check-in
+//    usuarios/{uid}/evolucao/{ts}.jpg      — fotos de progresso (tela Fotos, legado)
+//    evolucao/{uid}/{registroId}/{angulo}/{ts}.jpg — Minha Evolução (frente/costas/lado)
+//
+//  LIMITES IMPORTANTES
+//  - Só imagens (image/*) e no máximo 5 MB por arquivo. O código hoje NÃO
+//    valida tipo nem tamanho antes de enviar (ver relatorio.md, P2-10) —
+//    valide também no app para dar erro amigável antes do upload.
+//  - As regras valem para acesso pelo SDK do Firebase. A URL de download
+//    (getDownloadURL) é um token portador: quem tiver a URL abre a imagem sem
+//    passar por estas regras. Por isso as URLs das fotos de evolução NÃO podem
+//    ficar dentro de documentos legíveis por todos (users.historicoFotos) —
+//    ver relatorio.md, achado P0-3.
+// =============================================================================
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuth() && request.auth.uid == uid;
+    }
+
+    // Só imagens, até 5 MB.
+    function imagemValida() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // -------------------------------------------------------------------------
+    // Foto de perfil — leitura por qualquer usuário autenticado.
+    // Motivo: o avatar aparece no ranking, na lista de amigos, nos grupos e
+    // nos chats. A escrita é só do dono.
+    // -------------------------------------------------------------------------
+    match /usuarios/{uid}/avatar/{arquivo} {
+      allow read: if isAuth();
+      allow write: if isOwner(uid) && imagemValida();
+      allow delete: if isOwner(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Foto do check-in — leitura por qualquer usuário autenticado.
+    // Motivo: a foto é compartilhada no chat do grupo, onde outros membros
+    // precisam vê-la. A escrita é só do dono.
+    // -------------------------------------------------------------------------
+    match /usuarios/{uid}/checkin/{arquivo} {
+      allow read: if isAuth();
+      allow write: if isOwner(uid) && imagemValida();
+      allow delete: if isOwner(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Fotos de progresso da tela Fotos (legado) — SÓ O DONO.
+    // Estas fotos são o histórico corporal do usuário. Só ele lê, escreve e
+    // apaga.
+    // -------------------------------------------------------------------------
+    match /usuarios/{uid}/evolucao/{arquivo} {
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid) && imagemValida();
+      allow delete: if isOwner(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Minha Evolução (frente/costas/lado) — SÓ O DONO.
+    // É a área privada do app. Só o dono lê, escreve e apaga — inclusive para
+    // excluir um registro (o app chama deleteObject ao excluir).
+    // -------------------------------------------------------------------------
+    match /evolucao/{uid}/{registroId}/{angulo}/{arquivo} {
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid) && imagemValida();
+      allow delete: if isOwner(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Qualquer outro caminho é negado. Se o app passar a salvar arquivos em
+    // outro lugar, adicione um bloco aqui.
+    // -------------------------------------------------------------------------
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

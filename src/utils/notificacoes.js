@@ -1,8 +1,8 @@
-import { db } from '../firebase'
+import { db, auth } from '../firebase'
 import {
   collection,
-  addDoc,
   doc,
+  setDoc,
   getDoc,
   getDocs,
   query,
@@ -21,8 +21,11 @@ import { currentMonthKey } from '../lib/constants'
 // Central de notificações do Gym Wars.
 //
 // Modelo de dados: subcoleção `users/{uid}/notificacoes`, um documento
-// por notificação:
+// por notificação — o id do documento É a `chaveUnica` (dedupe
+// determinístico, sem precisar ler a subcoleção do destinatário):
 //   {
+//     deUid: string,       // quem criou a notificação (uid de quem está
+//                           // logado — a regra do Firestore confere)
 //     tipo: 'convite_amizade' | 'convite_grupo' | 'ranking_ultrapassado'
 //         | 'desafio_terminando' | 'conquista' | 'duelo' | 'geral',
 //     titulo: string,        // título curto exibido na lista
@@ -31,7 +34,8 @@ import { currentMonthKey } from '../lib/constants'
 //     criadoEm: string,      // ISO (mesmo padrão do resto do app)
 //     origemId: string|null, // id do objeto de origem (ex.: id da solicitação,
 //                           // do grupo, da conquista ou do amigo)
-//     chaveUnica: string|null, // dedupe: uma só notificação por chave
+//     chaveUnica: string,    // id do documento; nunca null (se não for
+//                           // informada, uma chave de fallback é gerada)
 //     rota: string|null,     // aba do App para abrir ao tocar (ex.: 'amigos')
 //   }
 //
@@ -60,36 +64,42 @@ export function metadadosTipo(tipo) {
 }
 
 // Cria uma notificação na subcoleção do usuário.
-// Se `chaveUnica` for informada e já existir uma notificação com a
-// mesma chave, nada é criado e o id existente é devolvido — é o que
-// impede notificações duplicadas (ex.: mesmo convite sincronizado
-// duas vezes). Nunca lança erro para quem chama.
+// O id do documento É a chaveUnica (dedupe determinístico): gravar duas
+// vezes com a mesma chave só reescreve o mesmo documento, sem precisar
+// ler a subcoleção do destinatário antes — com as regras novas, só o
+// dono pode ler a própria subcoleção, então a consulta antiga falhava
+// e os convites paravam de chegar. Se `chaveUnica` não for informada,
+// uma chave de fallback é gerada (a regra exige que ela nunca seja
+// null). O campo `deUid` registra quem enviou, para a regra conferir
+// o remetente. Devolve o id do documento criado (a chaveUnica).
+// Nunca lança erro para quem chama.
 export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, origemId = null, chaveUnica = null, rota = null, dados = null } = {}) {
   if (!uid || !titulo) return null
+  const deUid = auth.currentUser?.uid || null
+  if (!deUid) return null
+  const chave =
+    chaveUnica && String(chaveUnica).trim() !== ''
+      ? String(chaveUnica)
+      : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   try {
-    if (chaveUnica) {
-      const q = query(
-        collection(db, 'users', uid, 'notificacoes'),
-        where('chaveUnica', '==', chaveUnica),
-        limit(1)
-      )
-      const snap = await getDocs(q)
-      if (!snap.empty) return snap.docs[0].id
-    }
-
     const meta = metadadosTipo(tipo)
-    const ref = await addDoc(collection(db, 'users', uid, 'notificacoes'), {
-      tipo,
-      titulo,
-      texto: texto || '',
-      lida: false,
-      criadoEm: new Date().toISOString(),
-      origemId,
-      chaveUnica,
-      rota: rota || meta.rota,
-      ...(dados ? { dados } : {}),
-    })
-    return ref.id
+    await setDoc(
+      doc(db, 'users', uid, 'notificacoes', chave),
+      {
+        deUid,
+        tipo,
+        titulo,
+        texto: texto || '',
+        lida: false,
+        criadoEm: new Date().toISOString(),
+        origemId: origemId ?? null,
+        chaveUnica: chave,
+        rota: rota || meta.rota || null,
+        ...(dados && typeof dados === 'object' && !Array.isArray(dados) ? { dados } : {}),
+      },
+      { merge: true }
+    )
+    return chave
   } catch (err) {
     console.error('Erro ao criar notificação:', err)
     return null
@@ -442,9 +452,10 @@ export function notificarDuelo(uidDestino, { titulo, texto, origemId = null, cha
 //    sincronizarDesafioTerminando já cria a notificação quando faltam
 //    0 ou 1 dia para o fim da semana, sempre que o app abre.
 //
-// Regras do Firestore necessárias (não existem no repo — ver
-// docs/regras-firebase-evolucao.md como modelo):
+// Regras do Firestore (ver firestore.rules na raiz do repositório):
 //   match /users/{uid}/notificacoes/{notificacaoId} {
-//     allow read, write: if request.auth != null && request.auth.uid == uid;
-//   }
+//     allow read, delete: if isOwner(uid);
+//     allow update: só o campo `lida`;
+//     allow create: qualquer autenticado, com o id do documento igual à
+//       chaveUnica e deUid igual ao uid de quem cria.
 // ---------------------------------------------------------------------------

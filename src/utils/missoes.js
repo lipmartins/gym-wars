@@ -103,7 +103,7 @@ export async function concluirMissao(uid, usuarioDados) {
 
       txn.update(userRef, {
         missaoConcluidaEm: hoje,
-        ...incrementosXp(MISSAO_XP, dados.mesTemporada),
+        ...incrementosXp(MISSAO_XP, dados),
         dataUltimaAtividade: hoje,
       })
 

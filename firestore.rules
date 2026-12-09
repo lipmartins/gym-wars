@@ -1,0 +1,719 @@
+// =============================================================================
+//  Regras do Firestore — Gym Wars (projeto gym-wars-71b27)
+//  -----------------------------------------------------------------------------
+//  COMO USAR
+//  1. Faça as 3 correções de código listadas em relatorio.md (seção
+//     "Pré-requisitos de código") ANTES de aplicar estas regras — sem elas o
+//     app quebra (notificações param de chegar e missões podem falhar).
+//  2. Console do Firebase → Firestore Database → Regras → cole este arquivo
+//     INTEIRO, substituindo tudo (inclusive o catch-all antigo).
+//  3. Clique em "Publicar" e teste o fluxo principal (login, check-in, meta,
+//     chat, convite de amigo, duelo) com 2 contas.
+//  4. Não existe catch-all aqui de propósito: qualquer coleção/documento não
+//     listado abaixo é NEGADO por padrão.
+//
+//  PRINCÍPIOS
+//  - Menor privilégio: cada coleção só permite o que o código realmente faz.
+//  - XP e moedas têm teto por escrita (+100 XP / -800 moedas por compra) para
+//    limitar fraude — mas NÃO eliminam a fraude: quem souber usar o console do
+//    navegador pode repetir escritas. A proteção real exige Cloud Functions
+//    (ver relatorio.md, achado P0-2).
+//  - Fotos de evolução são privadas no Firestore, mas as URLs ficam dentro de
+//    documentos legíveis por todos (users.historicoFotos) — ver achado P0-3.
+// =============================================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuth() && request.auth.uid == uid;
+    }
+
+    // Verdadeiro quando o campo `nome` mudou nesta escrita.
+    function mudou(nome) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny([nome]);
+    }
+
+    // Verdadeiro quando o campo `nome` NÃO mudou (ou não existe em nenhum dos lados).
+    function naoMudou(nome) {
+      return !mudou(nome);
+    }
+
+    function nicknameValido(nick) {
+      return nick is string && nick.matches('^[a-z0-9_]{3,20}$');
+    }
+
+    function mesValido(m) {
+      return m is string && m.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function urlValida(u) {
+      return u is string && u.size() <= 500000;
+    }
+
+    // =========================================================================
+    // users/{uid} — perfil de cada usuário (doc id == uid do Firebase Auth)
+    // =========================================================================
+    // LEITURA: qualquer usuário autenticado pode ler qualquer perfil.
+    // Necessário para: ranking, busca de amigos por nickname, lista de membros
+    // de grupos, DMs e desafios. CONSEQUÊNCIA: tudo que estiver neste documento
+    // é visível para todos os usuários do app — inclusive e-mail, histórico de
+    // peso e tokens de push (ver relatorio.md, achado P1-5). As regras NÃO
+    // conseguem esconder campos dentro de um documento legível; a correção
+    // real é dividir o perfil em documento público + subcoleção privada.
+    match /users/{uid} {
+
+      allow read: if isAuth();
+
+      // CRIAÇÃO: só o próprio usuário, com o doc id igual ao uid.
+      // O nickname gerado automaticamente pode ter mais de 20 caracteres
+      // (gerarNickname não limita o tamanho do nome — ver achado P2-11), por
+      // isso na CRIAÇÃO aceitamos até 60 caracteres; a regra estrita de 3–20
+      // só vale quando o usuário TROCA o nickname (update).
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.matches('^[a-z0-9_]{3,60}$')
+        && request.resource.data.nivel == 1
+        && request.resource.data.xp == 0
+        && request.resource.data.xpTemporada == 0
+        && request.resource.data.moedas == 0
+        && request.resource.data.keys().hasOnly([
+          'uid', 'nome', 'nickname', 'email', 'photoURL', 'photoCheckinURL',
+          'fcmTokens', 'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
+          'forca', 'resistencia', 'disciplina', 'checkinsTotal', 'streak',
+          'dataUltimoCheckin', 'dataUltimaAtividade', 'metasConcluidasHoje',
+          'historicoDias', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
+          'pesoSemanaRegistro', 'treinoAtual', 'treinoMensal', 'planoAlimentar',
+          'conquistas', 'amigos', 'tutorialVisto', 'exigeVerificacaoEmail',
+          'emailVerificado', 'objetivo', 'mesXp', 'xpMensal', 'mesTemporada',
+          'passosHoje', 'missaoConcluidaEm', 'ligaMesAnterior', 'academia',
+          'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
+          'ultimaPosicaoRanking', 'notificacoesConquistasSincronizadas'
+        ]);
+
+      // ATUALIZAÇÃO PELO DONO: só os campos da lista, com os limites abaixo.
+      allow update: if isOwner(uid) && updateProprio(uid);
+
+      // ATUALIZAÇÃO POR OUTRO USUÁRIO: só a lista de amigos, e só para
+      // adicionar ou remover O PRÓPRIO uid. É assim que aceitar/recusar
+      // amizade funciona no código (AmigosScreen atualiza o documento do
+      // OUTRO usuário). Nenhum outro campo pode mudar.
+      allow update: if isAuth() && !isOwner(uid) && atualizacaoAmigosPorTerceiro(uid);
+
+      allow delete: if false; // perfis nunca são apagados pelo app.
+
+      function updateProprio(uid) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'nome', 'nickname', 'photoURL', 'photoCheckinURL', 'fcmTokens',
+            'xp', 'xpTemporada', 'moedas', 'forca', 'resistencia', 'disciplina',
+            'checkinsTotal', 'streak', 'dataUltimoCheckin', 'dataUltimaAtividade',
+            'metasConcluidasHoje', 'historicoDias', 'historicoPeso', 'historicoFotos',
+            'evolucaoCorporal', 'pesoSemanaRegistro', 'treinoAtual', 'treinoMensal',
+            'planoAlimentar', 'conquistas', 'amigos', 'tutorialVisto',
+            'exigeVerificacaoEmail', 'emailVerificado', 'objetivo', 'mesXp',
+            'xpMensal', 'mesTemporada', 'passosHoje', 'missaoConcluidaEm',
+            'ligaMesAnterior', 'academia', 'ultimoCheckinLocalizacao',
+            'itensComprados', 'itemEquipado', 'ultimaPosicaoRanking',
+            'notificacoesConquistasSincronizadas'
+          ])
+          // Campos imutáveis: nunca mudam depois da criação.
+          && naoMudou('uid') && naoMudou('email') && naoMudou('criadoEm')
+          && nivelValido()
+          && mesTemporadaValido()
+          && nicknameSeMudou()
+          && xpValido('xp') && xpValido('xpTemporada')
+          && xpMensalValido()
+          && moedasValido()
+          && atributoValido('forca') && atributoValido('resistencia') && atributoValido('disciplina')
+          && checkinsTotalValido() && streakValido()
+          && dataMonotonica('dataUltimoCheckin') && dataMonotonica('dataUltimaAtividade')
+          && listaDeStringsValida('amigos') && listaDeStringsValida('metasConcluidasHoje')
+          && listaDeStringsValida('conquistas') && listaDeStringsValida('itensComprados')
+          && listaLimitadaValida('historicoFotos', 100) && listaLimitadaValida('historicoPeso', 500)
+          && listaLimitadaValida('evolucaoCorporal', 100)
+          && mapaOuNuloValido('academia') && mapaOuNuloValido('ultimoCheckinLocalizacao')
+          && mapaOuNuloValido('passosHoje') && mapaOuNuloValido('ligaMesAnterior')
+          && mapaOuNuloValido('itemEquipado') && mapaOuNuloValido('treinoMensal')
+          && mapaOuNuloValido('planoAlimentar') && mapaOuNuloValido('treinoAtual')
+          && mapaOuNuloValido('historicoDias')
+          && textoCurtoValido('nome', 80) && textoCurtoValido('objetivo', 50)
+          && textoCurtoValido('pesoSemanaRegistro', 10) && textoCurtoValido('missaoConcluidaEm', 10)
+          && textoCurtoValido('mesXp', 7)
+          && urlSeMudouValida('photoURL') && urlSeMudouValida('photoCheckinURL')
+          && booleanoSeMudouValido('tutorialVisto') && booleanoSeMudouValido('emailVerificado')
+          && booleanoSeMudouValido('exigeVerificacaoEmail')
+          && booleanoSeMudouValido('notificacoesConquistasSincronizadas')
+          && inteiroSeMudouValido('ultimaPosicaoRanking')
+          && fcmTokensValido()
+          && itemEquipadoValido();
+      }
+
+      // O campo nivel nunca aumenta pelo app (nível é calculado no cliente);
+      // ele só pode ser preenchido com 1 em documentos antigos que não o têm.
+      function nivelValido() {
+        return request.resource.data.get('nivel', 1) == 1
+          && (naoMudou('nivel') || !('nivel' in resource.data));
+      }
+
+      // mesTemporada é preenchido uma vez e nunca reescrito (é a âncora da
+      // temporada). ATENÇÃO: o bug em src/utils/missoes.js:106 reescreve este
+      // campo a cada missão — corrija o código antes de aplicar estas regras.
+      function mesTemporadaValido() {
+        return (naoMudou('mesTemporada') || !('mesTemporada' in resource.data))
+          && (request.resource.data.get('mesTemporada', null) == null
+              || mesValido(request.resource.data.get('mesTemporada', '')));
+      }
+
+      // Troca de nickname: regra estrita 3–20. Nicknames antigos (gerados
+      // automaticamente, possivelmente com mais de 20 caracteres) continuam
+      // válidos enquanto não forem trocados.
+      function nicknameSeMudou() {
+        return !mudou('nickname') || nicknameValido(request.resource.data.nickname);
+      }
+
+      // XP só cresce, no máximo +100 por escrita (maior ganho legítimo é o
+      // check-in, +50). Repetir escritas ainda é possível — ver relatorio.md.
+      function xpValido(campo) {
+        return !mudou(campo)
+          || (request.resource.data.get(campo, 0) is int
+              && request.resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) <= 100);
+      }
+
+      // xpMensal: quando o mês vira, o valor é ZERADO e recomeça do ganho
+      // (escrita absoluta ≤ 100); dentro do mês, só cresce até +100.
+      function xpMensalValido() {
+        return !mudou('xpMensal')
+          || (request.resource.data.xpMensal is int && request.resource.data.xpMensal >= 0
+              && (mudou('mesXp')
+                  ? request.resource.data.xpMensal <= 100
+                  : (request.resource.data.xpMensal - resource.data.get('xpMensal', 0) >= 0
+                     && request.resource.data.xpMensal - resource.data.get('xpMensal', 0) <= 100)));
+      }
+
+      // Moedas: crescem no máximo +100 por escrita (mesmo teto do XP) e só
+      // podem DIMINUIR numa compra: até -800 e somente se exatamente 1 item
+      // foi adicionado a itensComprados na mesma escrita. LIMITAÇÃO: as regras
+      // não conhecem o preço do item — um usuário pode comprar o item mais
+      // caro pagando menos moedas. Preço real só com Cloud Function.
+      function moedasValido() {
+        return !mudou('moedas')
+          || (request.resource.data.moedas is int && request.resource.data.moedas >= 0
+              && (request.resource.data.moedas - resource.data.get('moedas', 0) >= 0
+                  ? request.resource.data.moedas - resource.data.get('moedas', 0) <= 100
+                  : (resource.data.get('moedas', 0) - request.resource.data.moedas <= 800
+                     && mudou('itensComprados')
+                     && request.resource.data.itensComprados.toSet()
+                          .difference(resource.data.get('itensComprados', []).toSet()).size() == 1
+                     && resource.data.get('itensComprados', []).toSet()
+                          .difference(request.resource.data.itensComprados.toSet()).size() == 0)));
+      }
+
+      // Atributos (força/resistência/disciplina): só crescem, no máximo +10
+      // por escrita (maior ganho legítimo é o check-in, +10 de força).
+      function atributoValido(campo) {
+        return !mudou(campo)
+          || (request.resource.data.get(campo, 0) is int
+              && request.resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) <= 10);
+      }
+
+      // Total de check-ins: só cresce, +1 por escrita (a trava de 1 check-in
+      // por dia é feita pela transação no código + dataUltimoCheckin).
+      function checkinsTotalValido() {
+        return !mudou('checkinsTotal')
+          || (request.resource.data.checkinsTotal is int
+              && request.resource.data.checkinsTotal - resource.data.get('checkinsTotal', 0) >= 0
+              && request.resource.data.checkinsTotal - resource.data.get('checkinsTotal', 0) <= 1);
+      }
+
+      // Streak: só pode virar 1 (recomeço) ou crescer +1. Documentos antigos
+      // sem o campo podem recebê-lo com 0.
+      function streakValido() {
+        return !mudou('streak')
+          || (request.resource.data.streak is int && request.resource.data.streak >= 0
+              && (request.resource.data.streak == 1
+                  || request.resource.data.streak - resource.data.get('streak', 0) == 1
+                  || (!('streak' in resource.data) && request.resource.data.streak == 0)));
+      }
+
+      // Datas (YYYY-MM-DD) só podem avançar, nunca voltar. Impede o truque de
+      // voltar dataUltimoCheckin/dataUltimaAtividade para ganhar XP de novo
+      // no mesmo dia (as metas são liberadas quando a data muda).
+      function dataMonotonica(campo) {
+        return !mudou(campo)
+          || (request.resource.data.get(campo, '') is string
+              && request.resource.data.get(campo, '') >= resource.data.get(campo, ''));
+      }
+
+      function listaDeStringsValida(campo) {
+        return !mudou(campo) || request.resource.data.get(campo, []) is list;
+      }
+
+      function listaLimitadaValida(campo, max) {
+        return !mudou(campo)
+          || (request.resource.data.get(campo, []) is list
+              && request.resource.data.get(campo, []).size() <= max);
+      }
+
+      function mapaOuNuloValido(campo) {
+        return !mudou(campo)
+          || request.resource.data.get(campo, null) == null
+          || request.resource.data.get(campo, null) is map;
+      }
+
+      function textoCurtoValido(campo, max) {
+        return !mudou(campo)
+          || (request.resource.data.get(campo, '') is string
+              && request.resource.data.get(campo, '').size() <= max);
+      }
+
+      function urlSeMudouValida(campo) {
+        return !mudou(campo) || urlValida(request.resource.data.get(campo, ''));
+      }
+
+      function booleanoSeMudouValido(campo) {
+        return !mudou(campo) || request.resource.data.get(campo, false) is bool;
+      }
+
+      function inteiroSeMudouValido(campo) {
+        return !mudou(campo) || request.resource.data.get(campo, 0) is int;
+      }
+
+      // fcmTokens: lista de tokens de push (strings). O ideal é migrar para a
+      // subcoleção users/{uid}/fcmTokens (regras abaixo) e tirar do documento
+      // público — ver relatorio.md, achado P1-5.
+      function fcmTokensValido() {
+        return !mudou('fcmTokens') || request.resource.data.fcmTokens is list;
+      }
+
+      // Só é possível equipar um item que já foi comprado (está em itensComprados).
+      function itemEquipadoValido() {
+        return !mudou('itemEquipado')
+          || request.resource.data.itemEquipado == null
+          || (request.resource.data.itemEquipado is map
+              && request.resource.data.itemEquipado.get('id', '') is string
+              && request.resource.data.itemEquipado.get('id', '')
+                 in resource.data.get('itensComprados', []));
+      }
+
+      // Escrita de terceiro na lista de amigos: só pode adicionar ou remover
+      // o próprio uid, nada mais.
+      function atualizacaoAmigosPorTerceiro(uid) {
+        let adicionados = request.resource.data.amigos.toSet()
+          .difference(resource.data.get('amigos', []).toSet());
+        let removidos = resource.data.get('amigos', []).toSet()
+          .difference(request.resource.data.amigos.toSet());
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amigos'])
+          && ((adicionados == [request.auth.uid].toSet() && removidos.size() == 0)
+              || (removidos == [request.auth.uid].toSet() && adicionados.size() == 0));
+      }
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/notificacoes/{id} — central de notificações
+      // -----------------------------------------------------------------------
+      // LEITURA/EXCLUSÃO: só o dono. ATUALIZAÇÃO: só marcar como lida.
+      // CRIAÇÃO: qualquer usuário autenticado, mas só no formato exato do
+      // código (src/utils/notificacoes.js) e com o remetente identificado:
+      // o campo deUid tem que ser o uid de quem está criando, e o id do
+      // documento TEM que ser a chaveUnica — é isso que impede notificações
+      // duplicadas sem precisar ler o documento de outra pessoa.
+      // EXIGE a correção em src/utils/notificacoes.js: (1) gravar com
+      // setDoc usando chaveUnica como id (em vez de consultar antes);
+      // (2) garantir que chaveUnica nunca seja null; (3) incluir o campo
+      // deUid com o uid de quem está logado.
+      match /notificacoes/{notificacaoId} {
+        allow read, delete: if isOwner(uid);
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lida'])
+          && request.resource.data.lida is bool;
+        allow create: if isAuth()
+          && notificacaoId == request.resource.data.chaveUnica
+          && request.resource.data.deUid == request.auth.uid
+          && request.resource.data.tipo in [
+            'convite_amizade', 'convite_grupo', 'ranking_ultrapassado',
+            'desafio_terminando', 'conquista', 'duelo', 'geral'
+          ]
+          && request.resource.data.titulo is string
+          && request.resource.data.titulo.size() >= 1
+          && request.resource.data.titulo.size() <= 120
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() <= 500
+          && request.resource.data.lida == false
+          && request.resource.data.criadoEm is string
+          && request.resource.data.criadoEm.size() <= 40
+          && (request.resource.data.origemId == null
+              || request.resource.data.origemId is string)
+          && request.resource.data.chaveUnica is string
+          && request.resource.data.chaveUnica.size() >= 1
+          && request.resource.data.chaveUnica.size() <= 120
+          && (request.resource.data.rota == null
+              || (request.resource.data.rota is string
+                  && request.resource.data.rota.size() <= 40))
+          && (!('dados' in request.resource.data) || request.resource.data.dados is map)
+          && request.resource.data.keys().hasOnly([
+            'deUid', 'tipo', 'titulo', 'texto', 'lida', 'criadoEm',
+            'origemId', 'chaveUnica', 'rota', 'dados'
+          ]);
+      }
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/evolucao/{id} — fotos privadas de evolução (frente/costas/lado)
+      // -----------------------------------------------------------------------
+      // Só o dono lê, cria, atualiza e apaga. As FOTOS EM SI ficam no Storage
+      // (regras em storage.rules); aqui ficam só as URLs e o peso.
+      // Campos reais do código (src/utils/evolucao.js): id, data, peso,
+      // frente, lado, costas, ownerUid, criadoEm (serverTimestamp).
+      // ATENÇÃO: as fotos antigas da tela Fotos ficam em
+      // users/{uid}.historicoFotos, que é legível por todos — ver P0-3.
+      match /evolucao/{registroId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.id == registroId
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 10
+          && (request.resource.data.peso == null
+              || (request.resource.data.peso is number
+                  && request.resource.data.peso >= 0 && request.resource.data.peso <= 500))
+          && request.resource.data.frente is string
+          && request.resource.data.frente.size() <= 500000
+          && request.resource.data.lado is string
+          && request.resource.data.lado.size() <= 500000
+          && request.resource.data.costas is string
+          && request.resource.data.costas.size() <= 500000
+          && request.resource.data.criadoEm == request.time
+          && request.resource.data.keys().hasOnly([
+            'id', 'data', 'peso', 'frente', 'lado', 'costas',
+            'ownerUid', 'criadoEm'
+          ]);
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'peso', 'frente', 'lado', 'costas'
+          ])
+          && naoMudou('id') && naoMudou('data') && naoMudou('ownerUid') && naoMudou('criadoEm')
+          && (!mudou('peso') || request.resource.data.peso == null
+              || (request.resource.data.peso is number
+                  && request.resource.data.peso >= 0 && request.resource.data.peso <= 500))
+          && (!mudou('frente') || urlValida(request.resource.data.frente))
+          && (!mudou('lado') || urlValida(request.resource.data.lado))
+          && (!mudou('costas') || urlValida(request.resource.data.costas));
+      }
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/recordes/{id} — recordes pessoais (carga/séries/reps)
+      // -----------------------------------------------------------------------
+      // Só o dono. Um documento por exercício, com id = nome normalizado
+      // (src/utils/recordes.js). Não valem XP, então o risco é baixo (o
+      // usuário só engana a si mesmo), mas os limites evitam lixo no banco.
+      // O registro é feito por transação com tx.set — quando o recorde é
+      // superado, o documento é sobrescrito inteiro (por isso o update
+      // aceita a mesma forma da criação).
+      match /recordes/{recordeId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && recordeValido();
+        allow update: if isOwner(uid) && recordeValido();
+
+        function recordeValido() {
+          return request.resource.data.exercicio is string
+            && request.resource.data.exercicio.size() >= 1
+            && request.resource.data.exercicio.size() <= 80
+            && request.resource.data.categoria is string
+            && request.resource.data.categoria.size() <= 40
+            && request.resource.data.carga is number
+            && request.resource.data.carga > 0 && request.resource.data.carga <= 1000
+            && request.resource.data.series is int
+            && request.resource.data.series >= 1 && request.resource.data.series <= 50
+            && request.resource.data.repeticoes is int
+            && request.resource.data.repeticoes >= 1 && request.resource.data.repeticoes <= 500
+            && request.resource.data.data is string
+            && request.resource.data.data.size() <= 10
+            && request.resource.data.keys().hasOnly([
+              'exercicio', 'categoria', 'carga', 'series', 'repeticoes', 'data'
+            ]);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/fcmTokens/{tokenId} — tokens de push (MIGRAÇÃO RECOMENDADA)
+      // -----------------------------------------------------------------------
+      // Hoje os tokens ficam no campo users/{uid}.fcmTokens, que é legível por
+      // todos os usuários autenticados. Quando o código migrar para esta
+      // subcoleção, os tokens passam a ser visíveis só pelo dono. Até lá, este
+      // bloco não é usado pelo app — pode ser aplicado junto sem efeito.
+      match /fcmTokens/{tokenId} {
+        allow read, write, delete: if isOwner(uid);
+      }
+    }
+
+    // =========================================================================
+    // usuarios/{userId} — coleção LEGADA (não é usada pelo código atual)
+    // =========================================================================
+    // O código atual não lê nem escreve aqui (só existe a pasta
+    // `usuarios/` no Storage, que é outra coisa). Mantido só para não quebrar
+    // nada se houver dados antigos: cada um só vê o próprio documento e
+    // ninguém pode criar/alterar. Verifique no console se a coleção tem
+    // documentos; se estiver vazia, apague-a e remova este bloco.
+    match /usuarios/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // grupos/{grupoId} — grupos/clãs
+    // =========================================================================
+    // LEITURA: só membros (o app consulta com array-contains no próprio uid,
+    // o que combina com esta regra).
+    // CRIAÇÃO: o criador, já como único membro.
+    // ATUALIZAÇÃO: só a lista de membros — qualquer membro pode ADICIONAR
+    // alguém (comportamento atual do app); só o CRIADOR pode REMOVER alguém.
+    // A lista nunca pode ficar vazia.
+    // EXCLUSÃO: só o criador.
+    match /grupos/{grupoId} {
+      allow read: if isAuth() && request.auth.uid in resource.data.membros;
+      allow create: if isAuth()
+        && request.resource.data.criadorUid == request.auth.uid
+        && request.resource.data.membros == [request.auth.uid]
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 1
+        && request.resource.data.nome.size() <= 60
+        && request.resource.data.criadoEm is string
+        && request.resource.data.keys().hasOnly(['nome', 'criadorUid', 'membros', 'criadoEm']);
+      allow update: if isAuth()
+        && request.auth.uid in resource.data.membros
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
+        && request.resource.data.membros is list
+        && request.resource.data.membros.size() >= 1
+        && request.resource.data.membros.size() <= 200
+        && (resource.data.membros.toSet()
+              .difference(request.resource.data.membros.toSet()).size() == 0
+            || resource.data.criadorUid == request.auth.uid);
+      allow delete: if isAuth() && resource.data.criadorUid == request.auth.uid;
+
+      // -----------------------------------------------------------------------
+      // grupos/{grupoId}/mensagens/{id} — chat do grupo
+      // -----------------------------------------------------------------------
+      // Só membros do grupo leem e escrevem. Quem envia tem que ser o próprio
+      // usuário (senderId == uid). Só o autor apaga a própria mensagem.
+      // Texto limitado a 2000 caracteres; fotoURL aceita Base64 (o fallback
+      // atual) até 500 KB.
+      match /mensagens/{mensagemId} {
+        allow read: if isAuth()
+          && request.auth.uid in get(/databases/$(database)/documents/grupos/$(grupoId)).data.membros;
+        allow create: if isAuth()
+          && request.auth.uid in get(/databases/$(database)/documents/grupos/$(grupoId)).data.membros
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.user is string
+          && request.resource.data.user.size() >= 1
+          && request.resource.data.user.size() <= 80
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() >= 1
+          && request.resource.data.texto.size() <= 2000
+          && request.resource.data.createdAt == request.time
+          && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
+          && (!('tipo' in request.resource.data)
+              || request.resource.data.tipo in ['texto', 'checkin'])
+          && request.resource.data.keys().hasOnly([
+            'senderId', 'user', 'texto', 'createdAt', 'fotoURL', 'tipo'
+          ]);
+        allow update: if false;
+        allow delete: if isAuth() && resource.data.senderId == request.auth.uid;
+      }
+    }
+
+    // =========================================================================
+    // chats_privados/{chatId} — conversas 1 a 1
+    // =========================================================================
+    // O id do documento é os dois uids ordenados e unidos por "_" (o código
+    // gera assim). Só os dois participantes leem. O documento em si nunca é
+    // atualizado nem apagado pelo app.
+    match /chats_privados/{chatId} {
+      allow read: if isAuth() && request.auth.uid in resource.data.participantes;
+      allow create: if isAuth()
+        && request.resource.data.participantes.size() == 2
+        && request.auth.uid in request.resource.data.participantes
+        && request.resource.data.participantes[0] != request.resource.data.participantes[1]
+        && (chatId == request.resource.data.participantes[0] + '_' + request.resource.data.participantes[1]
+            || chatId == request.resource.data.participantes[1] + '_' + request.resource.data.participantes[0])
+        && request.resource.data.keys().hasOnly(['participantes']);
+      allow update, delete: if false;
+
+      // -----------------------------------------------------------------------
+      // chats_privados/{chatId}/mensagens/{id} — mensagens da DM
+      // -----------------------------------------------------------------------
+      // Só os participantes leem e escrevem; quem envia é o próprio usuário.
+      // Só o autor apaga a própria mensagem. O campo createdAt aqui é uma
+      // string ISO (o código usa new Date().toISOString(), diferente do chat
+      // de grupo, que usa serverTimestamp).
+      match /mensagens/{mensagemId} {
+        allow read: if isAuth()
+          && request.auth.uid in get(/databases/$(database)/documents/chats_privados/$(chatId)).data.participantes;
+        allow create: if isAuth()
+          && request.auth.uid in get(/databases/$(database)/documents/chats_privados/$(chatId)).data.participantes
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.user is string
+          && request.resource.data.user.size() >= 1
+          && request.resource.data.user.size() <= 80
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() >= 1
+          && request.resource.data.texto.size() <= 2000
+          && request.resource.data.createdAt is string
+          && request.resource.data.createdAt.size() <= 40
+          && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
+          && request.resource.data.keys().hasOnly([
+            'senderId', 'user', 'texto', 'createdAt', 'fotoURL'
+          ]);
+        allow update: if false;
+        allow delete: if isAuth() && resource.data.senderId == request.auth.uid;
+      }
+    }
+
+    // =========================================================================
+    // solicitacoes_amizade/{id} — pedidos de amizade
+    // =========================================================================
+    // Só quem enviou ou quem recebeu pode ver/apagar. Criação: quem envia é o
+    // próprio usuário, para outra pessoa, sempre como 'pendente'. O app nunca
+    // atualiza o status — aceitar apaga o documento e atualiza os dois
+    // perfis (ver regra de amigos em users/{uid}).
+    match /solicitacoes_amizade/{solicitacaoId} {
+      allow read, delete: if isAuth()
+        && (resource.data.deUid == request.auth.uid
+            || resource.data.paraUid == request.auth.uid);
+      allow create: if isAuth()
+        && request.resource.data.deUid == request.auth.uid
+        && request.resource.data.paraUid != request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.criadoEm is string
+        && request.resource.data.keys().hasOnly(['deUid', 'paraUid', 'status', 'criadoEm']);
+      allow update: if false;
+    }
+
+    // =========================================================================
+    // desafios_semanais/{semanaId} — placar semanal (1 doc por semana)
+    // =========================================================================
+    // LEITURA: qualquer usuário autenticado (o placar é público no app).
+    // CRIAÇÃO/ATUALIZAÇÃO: cada um só mexe na PRÓPRIA linha (participantes
+    // [uid]): no máximo +1 check-in e +100 XP por escrita. LIMITAÇÃO: as
+    // regras não contam quantas escritas a pessoa fez — repetir a chamada
+    // muitas vezes ainda infla o placar. Proteção real só com Cloud Function.
+    match /desafios_semanais/{semanaId} {
+      allow read: if isAuth();
+      allow create: if isAuth()
+        && request.resource.data.semanaInicio == semanaId
+        && request.resource.data.participantes.keys().hasOnly([request.auth.uid])
+        && request.resource.data.participantes[request.auth.uid].checkins is int
+        && request.resource.data.participantes[request.auth.uid].checkins >= 0
+        && request.resource.data.participantes[request.auth.uid].checkins <= 1
+        && request.resource.data.participantes[request.auth.uid].xp is int
+        && request.resource.data.participantes[request.auth.uid].xp >= 0
+        && request.resource.data.participantes[request.auth.uid].xp <= 100
+        && request.resource.data.keys().hasOnly(['semanaInicio', 'participantes']);
+      allow update: if isAuth()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantes'])
+        && request.resource.data.semanaInicio == resource.data.semanaInicio
+        && request.resource.data.participantes.diff(resource.data.participantes)
+             .affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.participantes[request.auth.uid].checkins is int
+        && request.resource.data.participantes[request.auth.uid].checkins
+             - resource.data.participantes.get(request.auth.uid, {}).get('checkins', 0) >= 0
+        && request.resource.data.participantes[request.auth.uid].checkins
+             - resource.data.participantes.get(request.auth.uid, {}).get('checkins', 0) <= 1
+        && request.resource.data.participantes[request.auth.uid].xp is int
+        && request.resource.data.participantes[request.auth.uid].xp
+             - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) >= 0
+        && request.resource.data.participantes[request.auth.uid].xp
+             - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) <= 100;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // rankings_mensais/{mes} — snapshot do ranking do mês anterior
+    // =========================================================================
+    // LEITURA: qualquer usuário autenticado. CRIAÇÃO: qualquer usuário
+    // autenticado, mas o documento é IMUTÁVEL depois de criado (sem update e
+    // sem delete) e precisa ter o formato certo. LIMITAÇÃO: as regras não
+    // conseguem conferir se o top 50 é verdadeiro — quem arquivar primeiro
+    // define o ranking. Um usuário malicioso pode arquivar um ranking falso.
+    // Proteção real só com Cloud Function agendada.
+    match /rankings_mensais/{mes} {
+      allow read: if isAuth();
+      allow create: if isAuth()
+        && request.resource.data.mes == mes
+        && request.resource.data.mesLabel is string
+        && request.resource.data.mesLabel.size() >= 1
+        && request.resource.data.mesLabel.size() <= 40
+        && request.resource.data.arquivadoEm == request.time
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0
+        && request.resource.data.total <= 50
+        && request.resource.data.total == request.resource.data.top.size()
+        && request.resource.data.top is list
+        && request.resource.data.top.size() <= 50
+        && request.resource.data.keys().hasOnly(['mes', 'mesLabel', 'arquivadoEm', 'total', 'top']);
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // duelos/{dueloId} — duelos 1x1 semanais
+    // =========================================================================
+    // LEITURA: só os dois participantes. CRIAÇÃO: só o desafiador, contra
+    // outra pessoa, sempre 'pendente' e sem vencedor. ATUALIZAÇÃO: só as
+    // transições válidas — o desafiado responde (pendente → aceito/recusado);
+    // qualquer participante encerra (aceito → encerrado) com o vencedor sendo
+    // um dos dois. EXCLUSÃO: nunca.
+    // ATENÇÃO: o bônus de +30 XP do vencedor é dado por uma escrita separada
+    // no perfil do vencedor (concederXp). Se quem encerrar for o PERDEDOR, as
+    // regras de users/{uid} bloqueiam o bônus e ele se perde — por isso o
+    // código precisa ser corrigido antes (ver relatorio.md, pré-requisito 2).
+    match /duelos/{dueloId} {
+      allow read: if isAuth()
+        && (resource.data.desafiadorUid == request.auth.uid
+            || resource.data.desafiadoUid == request.auth.uid);
+      allow create: if isAuth()
+        && request.resource.data.desafiadorUid == request.auth.uid
+        && request.resource.data.desafiadoUid != request.auth.uid
+        && request.resource.data.semanaId is string
+        && request.resource.data.semanaId.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.vencedorUid == null
+        && request.resource.data.criadoEm is string
+        && request.resource.data.keys().hasOnly([
+          'desafiadorUid', 'desafiadoUid', 'semanaId', 'status',
+          'vencedorUid', 'criadoEm'
+        ]);
+      allow update: if isAuth()
+        && (resource.data.desafiadorUid == request.auth.uid
+            || resource.data.desafiadoUid == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'vencedorUid'])
+        && ((resource.data.status == 'pendente'
+             && (request.resource.data.status == 'aceito'
+                 || request.resource.data.status == 'recusado')
+             && request.auth.uid == resource.data.desafiadoUid
+             && request.resource.data.vencedorUid == null)
+            || (resource.data.status == 'aceito'
+                && request.resource.data.status == 'encerrado'
+                && (request.resource.data.vencedorUid == resource.data.desafiadorUid
+                    || request.resource.data.vencedorUid == resource.data.desafiadoUid)));
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // SEM CATCH-ALL DE PROPÓSITO.
+    // Qualquer coleção ou documento não listado acima é negado por padrão.
+    // Se o app passar a usar uma coleção nova, ela precisa de um bloco aqui.
+    // -------------------------------------------------------------------------
+  }
+}

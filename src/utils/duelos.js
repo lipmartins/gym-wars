@@ -216,9 +216,20 @@ export async function placarDuelo(duelo) {
 // vencedorUid ainda for null. A marcação de encerrado acontece numa
 // transação, antes da concessão do bônus, para que uma segunda
 // chamada nunca conceda o bônus duas vezes.
-export async function encerrarDuelo(dueloId) {
+//
+// Só o VENCEDOR pode encerrar (quando há vencedor): o bônus é
+// creditado no perfil do vencedor, e com as regras novas só o próprio
+// usuário pode escrever no próprio perfil — se o perdedor encerrasse
+// primeiro, o bônus seria bloqueado e se perderia. Nesse caso a
+// função devolve erro sem marcar o duelo como encerrado, para o
+// vencedor encerrar quando abrir o app. Empate não tem bônus, então
+// qualquer participante pode encerrar.
+export async function encerrarDuelo(dueloId, uid) {
   if (!dueloId) {
     return { sucesso: false, erro: 'Duelo não informado.' }
+  }
+  if (!uid) {
+    return { sucesso: false, erro: 'Usuário não autenticado.' }
   }
 
   try {
@@ -252,6 +263,15 @@ export async function encerrarDuelo(dueloId) {
           : xpDesafiador > xpDesafiado
             ? duelo.desafiadorUid
             : duelo.desafiadoUid
+
+      // Só o vencedor encerra (quando há vencedor): o bônus é creditado
+      // no perfil dele e só ele pode escrever no próprio perfil. Se quem
+      // chama for o perdedor, não marca como encerrado — o vencedor
+      // encerra quando abrir o app. Empate não tem bônus, então qualquer
+      // participante pode encerrar.
+      if (vencedorUid && vencedorUid !== uid) {
+        return { sucesso: false, erro: 'Só o vencedor pode encerrar o duelo e receber o bônus.' }
+      }
 
       txn.update(ref, { status: STATUS_DUELO.ENCERRADO, vencedorUid })
 
