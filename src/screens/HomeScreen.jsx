@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
-import { carregarRanking, nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -17,6 +17,7 @@ export default function HomeScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
   const [ranking, setRanking] = useState([])
+  const [carregandoRanking, setCarregandoRanking] = useState(true)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
   // Trava local contra toque duplo no check-in (a trava definitiva é a
@@ -60,12 +61,29 @@ export default function HomeScreen({ onNavigate }) {
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
 
-  // 2. Atualização do Ranking
+  // 2. Ranking da Home: SÓ o usuário + amigos (nunca todos os cadastrados).
+  // A lista de amigos está em usuarioDados.amigos (uids); o ranking é
+  // ordenado por xpTemporada, igual à aba "Amigos" da tela de Ranking.
+  // (Antes era carregarRanking(), o ranking global de todos os usuários.)
   useEffect(() => {
-    carregarRanking()
-      .then(res => setRanking(Array.isArray(res) ? res : []))
-      .catch(() => setRanking([]))
-  }, [usuarioDados?.xpTemporada])
+    let cancelado = false
+    async function carregarRankingAmigos() {
+      setCarregandoRanking(true)
+      try {
+        const uids = [...new Set([user?.uid, ...(usuarioDados?.amigos || [])].filter(Boolean))]
+        const usuarios = await buscarUsuariosPorListaIds(uids)
+        if (cancelado) return
+        usuarios.sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0))
+        setRanking(usuarios)
+      } catch {
+        if (!cancelado) setRanking([])
+      } finally {
+        if (!cancelado) setCarregandoRanking(false)
+      }
+    }
+    carregarRankingAmigos()
+    return () => { cancelado = true }
+  }, [user?.uid, usuarioDados?.amigos, usuarioDados?.xpTemporada])
 
   // 3. Extração Inteligente do Treino do Dia
   const treinoHoje = () => {
@@ -563,8 +581,19 @@ export default function HomeScreen({ onNavigate }) {
           <i className="fa-solid fa-trophy"></i> Ranking da Temporada
         </h3>
         <div className="space-y-1 text-xs">
-          {ranking.length === 0 ? (
+          {carregandoRanking ? (
             <p className="text-gray-500">Carregando...</p>
+          ) : (usuarioDados?.amigos || []).length === 0 ? (
+            <div className="text-center py-2 space-y-2">
+              <p className="text-sm text-gray-400 font-bold">Você ainda não tem amigos no ranking.</p>
+              <p className="text-xs text-gray-500">Adicione amigos para disputar com eles!</p>
+              <button
+                onClick={() => onNavigate && onNavigate('amigos')}
+                className="mt-1 bg-brand text-black text-xs font-bold px-4 py-2 rounded-xl"
+              >
+                Adicionar amigos
+              </button>
+            </div>
           ) : (
             ranking.slice(0, 5).map((d, i) => {
               const isMe = d.id === user?.uid
