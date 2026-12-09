@@ -1,12 +1,13 @@
 import React, { useState } from 'react'
 import { enviarMensagemChatIA } from '../utils/geminiService'
+import { nomeExibicao } from '../utils/firestoreHelpers'
 
 export default function AssistenteIA({ usuario, onAtualizarPlano }) {
   const [mensagens, setMensagens] = useState([
     {
       id: 1,
       sender: 'ia',
-      text: `Saudações, ${usuario?.nome || 'Atleta'}! Sou o Mestre da IA. Me conte como está sua rotina de treinos, o que quer mudar ou como posso ajustar sua dieta hoje?`
+      text: `Saudações, ${nomeExibicao(usuario)}! Sou o Mestre da IA. Me conte como está sua rotina de treinos, o que quer mudar ou como posso ajustar sua dieta hoje?`
     }
   ])
   const [input, setInput] = useState('')

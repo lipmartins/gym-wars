@@ -3,7 +3,7 @@ import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG } from '../lib/constants'
-import { buscarUsuariosPorListaIds } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import {
   LIMITE_EXIBICAO,
   arquivarMesAnteriorSeNecessario,
@@ -44,10 +44,12 @@ export default function RankingScreen({ onNavigate }) {
         limit(50)
       )
       const querySnapshot = await getDocs(q)
-      return querySnapshot.docs.map((docSnap) => ({
+      // O mesmo atleta pode ter mais de um documento no `users` e apareceria
+      // várias vezes no ranking — dedup por uid e por nickname.
+      return deduplicarUsuarios(querySnapshot.docs.map((docSnap) => ({
         id: docSnap.id,
         ...docSnap.data(),
-      }))
+      })))
     }
 
     async function carregarAmigos() {
@@ -215,11 +217,10 @@ export default function RankingScreen({ onNavigate }) {
                 <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
                   {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
                 </span>
-                <Avatar photoURL={d.photoURL} nome={d.nome} size="sm" />
+                <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-white truncate">
-                    {d.nome || 'Atleta'}{' '}
-                    <span className="text-[10px] text-gray-500 font-normal">(@{d.nickname || 'atleta'})</span>
+                    @{nomeExibicao(d)}
                     {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                   </p>
                   <p className="text-[11px] text-gray-400">
@@ -277,14 +278,13 @@ export default function RankingScreen({ onNavigate }) {
                   <span className="text-yellow-400 text-2xl">
                     <i className="fa-solid fa-crown"></i>
                   </span>
-                  <Avatar photoURL={vencedor.photoURL} nome={vencedor.nome} size="md" />
+                  <Avatar photoURL={vencedor.photoURL} nome={nomeExibicao(vencedor)} size="md" />
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] font-bold text-yellow-400 uppercase tracking-wider">
                       Vencedor de {mesAnterior.mesLabel || mesAnterior.mes}
                     </p>
                     <p className="text-sm font-bold text-white truncate">
-                      {vencedor.nome || 'Atleta'}{' '}
-                      <span className="text-[10px] text-gray-500 font-normal">(@{vencedor.nickname || 'atleta'})</span>
+                      @{nomeExibicao(vencedor)}
                       {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                     </p>
                   </div>
@@ -295,7 +295,7 @@ export default function RankingScreen({ onNavigate }) {
 
             {/* Lista do mês anterior (top 10 do snapshot) */}
             <div className="space-y-1">
-              {mesAnterior.top.slice(0, LIMITE_EXIBICAO).map((d, i) => {
+              {deduplicarUsuarios(mesAnterior.top).slice(0, LIMITE_EXIBICAO).map((d, i) => {
                 const isMe = d.uid === user?.uid
                 const posicao = i + 1
                 const medalha =
@@ -310,11 +310,10 @@ export default function RankingScreen({ onNavigate }) {
                     <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
                       {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
                     </span>
-                    <Avatar photoURL={d.photoURL} nome={d.nome} size="sm" />
+                    <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-white truncate">
-                        {d.nome || 'Atleta'}{' '}
-                        <span className="text-[10px] text-gray-500 font-normal">(@{d.nickname || 'atleta'})</span>
+                        @{nomeExibicao(d)}
                         {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                       </p>
                     </div>

@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
-import { carregarRanking } from '../utils/firestoreHelpers'
+import { carregarRanking, nomeExibicao } from '../utils/firestoreHelpers'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -35,6 +35,9 @@ export default function HomeScreen({ onNavigate }) {
   // Posição capturada antes de abrir o seletor de foto; fica num ref para
   // não re-renderizar a tela e é limpa ao fim de cada tentativa de check-in.
   const posicaoCheckinRef = useRef(null)
+  // Promise da localização em andamento (para o check-in esperar por ela
+  // no máximo alguns segundos, sem travar a foto).
+  const posicaoPromiseRef = useRef(null)
   const [obtendoLocalizacao, setObtendoLocalizacao] = useState(false)
   // Modal "Minha Academia"
   const [academiaModalOpen, setAcademiaModalOpen] = useState(false)
@@ -95,10 +98,20 @@ export default function HomeScreen({ onNavigate }) {
   // para verificar o check-in na academia. Se a permissão for negada ou a
   // posição não estiver disponível, avisa com um toast informativo e o
   // check-in continua funcionando normalmente (sem verificação).
+  //
+  // O seletor de foto TEM QUE abrir dentro do gesto do toque: se a
+  // localização for pedida antes (await), o navegador perde o gesto e o
+  // clique programático no input é ignorado — o botão só mostrava o aviso
+  // de localização e o fluxo parava aí, sem nunca pedir a foto. Por isso
+  // o input abre PRIMEIRO, de forma síncrona, e a localização é buscada
+  // em paralelo, sem bloquear a foto.
   const handleIniciarCheckin = async () => {
     if (checkinFeitoHoje || uploading) return
+    fileInputRef.current?.click()
     setObtendoLocalizacao(true)
-    const pos = await obterPosicaoAtual()
+    const promise = obterPosicaoAtual()
+    posicaoPromiseRef.current = promise
+    const pos = await promise
     posicaoCheckinRef.current = pos.erro ? null : pos
     if (pos.erro) {
       toast.showToast(
@@ -109,7 +122,6 @@ export default function HomeScreen({ onNavigate }) {
       )
     }
     setObtendoLocalizacao(false)
-    fileInputRef.current?.click()
   }
 
   // "Minha Academia": abre o modal com os dados já cadastrados (se houver).
@@ -209,6 +221,16 @@ export default function HomeScreen({ onNavigate }) {
     }
     checkinEmAndamentoRef.current = true
 
+    // A localização é só informativa: se ela ainda estiver sendo buscada
+    // (o usuário escolheu a foto muito rápido), espera no máximo 3s por
+    // ela e prossegue de qualquer jeito — nunca trava o check-in.
+    if (posicaoPromiseRef.current) {
+      await Promise.race([
+        posicaoPromiseRef.current.catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ])
+    }
+
     setUploading(true)
     try {
       const url = await uploadFotoUsuario(user.uid, file, 'checkin')
@@ -282,6 +304,7 @@ export default function HomeScreen({ onNavigate }) {
       checkinEmAndamentoRef.current = false
       setUploading(false)
       posicaoCheckinRef.current = null
+      posicaoPromiseRef.current = null
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -336,7 +359,7 @@ export default function HomeScreen({ onNavigate }) {
     if (gruposSelecionados.length === 0 || !user?.uid) return
     setCompartilhando(true)
     try {
-      const nome = usuarioDados?.nome || usuarioDados?.nickname || 'Atleta'
+      const nome = nomeExibicao(usuarioDados)
       const exercicios = treinoHoje()
       let texto = `🏋️ ${nome} fez check-in na academia! +50 XP`
       if (exercicios.length > 0) {
@@ -371,16 +394,29 @@ export default function HomeScreen({ onNavigate }) {
   const listaMetas = Array.isArray(METAS) ? METAS : []
   const exerciciosHoje = treinoHoje()
 
+  // Enquanto o perfil real não chegou, mostra carregamento em vez de
+  // renderizar os valores padrão ("Atleta", "Saúde", "Novato", 0 XP) — eles
+  // piscavam na tela a cada abertura do app antes do snapshot chegar.
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-5 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar seu perfil...</p>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="space-y-5 fade-in">
       {/* Card principal do usuário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 relative overflow-hidden">
         <div className="flex items-center gap-3">
-          <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="md" />
+          <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" />
           <div className="flex-1">
             <div className="flex justify-between items-start">
               <div>
-                <h2 className="font-bold text-base text-white">{usuarioDados?.nome || 'Atleta'}</h2>
+                <h2 className="font-bold text-base text-white">{nomeExibicao(usuarioDados)}</h2>
                 <span className="text-xs font-semibold text-brand">{rpg.titulo}</span>
               </div>
               <div className="text-right">
@@ -443,7 +479,7 @@ export default function HomeScreen({ onNavigate }) {
         ) : (
           <button
             onClick={handleIniciarCheckin}
-            disabled={uploading || obtendoLocalizacao}
+            disabled={uploading}
             className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
           >
             {uploading ? (
@@ -540,7 +576,7 @@ export default function HomeScreen({ onNavigate }) {
                   }`}
                 >
                   <span className="font-bold text-gray-300">
-                    #{i + 1} {d.nome} <span className="text-[10px] text-gray-500">(@{d.nickname})</span>
+                    #{i + 1} @{nomeExibicao(d)}
                     {isMe && <span className="text-brand ml-1">(Você)</span>}
                   </span>
                   <span className="text-brand font-bold">{d.xpTemporada || 0} XP</span>

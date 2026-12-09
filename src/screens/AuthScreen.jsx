@@ -58,6 +58,10 @@ export default function AuthScreen() {
     } catch (e) {
       console.error(e)
       setErroMsg(traduzirErroAuth(e))
+    } finally {
+      // O loading SEMPRE volta, mesmo com erro — antes, alguns caminhos
+      // deixavam a tela travada em "Carregando..." com os botões
+      // desabilitados.
       setLoading(false)
     }
   }

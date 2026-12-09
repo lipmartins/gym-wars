@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { buscarUsuariosPorListaIds } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { diasDaSemana, lerDesafioSemana, semanaAnteriorId, semanaId } from '../utils/desafios'
 import Avatar from '../components/Avatar'
 
@@ -73,7 +73,7 @@ export default function DesafiosScreen({ onNavigate }) {
         setParticipantes(
           [...porId.values()].map((u) => ({
             id: u.id,
-            nome: u.nome,
+            nome: nomeExibicao(u),
             nickname: u.nickname,
             photoURL: u.photoURL,
             checkins: regs[u.id]?.checkins || 0,
@@ -203,13 +203,10 @@ export default function DesafiosScreen({ onNavigate }) {
               <p className="text-xs text-gray-400">Semana passada sem participantes.</p>
             ) : (
               <div className="flex items-center gap-3 p-2 rounded-lg border bg-brand/10 border-brand/50">
-                <Avatar photoURL={vencedorAnterior.photoURL} nome={vencedorAnterior.nome} size="sm" />
+                <Avatar photoURL={vencedorAnterior.photoURL} nome={nomeExibicao(vencedorAnterior)} size="sm" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-white truncate">
-                    {vencedorAnterior.nome || 'Atleta'}{' '}
-                    <span className="text-[10px] text-gray-500 font-normal">
-                      (@{vencedorAnterior.nickname || 'atleta'})
-                    </span>
+                    @{nomeExibicao(vencedorAnterior)}
                     {vencedorAnterior.id === user?.uid && (
                       <span className="text-brand ml-1 text-xs">(Você)</span>
                     )}
@@ -250,11 +247,10 @@ function RankingSemanal({ titulo, lista, valor, userUid }) {
                 `#${posicao}`
               )}
             </span>
-            <Avatar photoURL={p.photoURL} nome={p.nome} size="sm" />
+            <Avatar photoURL={p.photoURL} nome={nomeExibicao(p)} size="sm" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white truncate">
-                {p.nome || 'Atleta'}{' '}
-                <span className="text-[10px] text-gray-500 font-normal">(@{p.nickname || 'atleta'})</span>
+                @{nomeExibicao(p)}
                 {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
               </p>
             </div>

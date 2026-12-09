@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { NOMES_MESES } from '../lib/constants'
+import { nomeExibicao } from './firestoreHelpers'
 
 // Arquivamento do ranking mensal (item 2 da terceira rodada).
 //
@@ -126,7 +127,7 @@ export async function arquivarMesAnteriorSeNecessario() {
         return {
           uid: docSnap.id,
           nickname: d.nickname || 'atleta',
-          nome: d.nome || 'Atleta',
+          nome: nomeExibicao(d),
           photoURL: d.photoURL || null,
           xp: d.xpTemporada || 0,
         }

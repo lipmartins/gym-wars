@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore'
+import { nomeExibicao } from '../utils/firestoreHelpers'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -83,7 +84,7 @@ export default function ChatScreen({ context, onNavigate }) {
 
       await addDoc(collectionRef, {
         senderId: user.uid,
-        user: usuarioDados?.nome || usuarioDados?.nickname || 'Atleta',
+        user: nomeExibicao(usuarioDados),
         texto: t,
         createdAt: serverTimestamp(),
       })

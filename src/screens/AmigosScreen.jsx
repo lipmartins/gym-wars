@@ -5,6 +5,7 @@ import { db } from '../firebase'
 import { QrCode, ScanLine, Copy, Check, X } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
 import { notificarConviteAmizade } from '../utils/notificacoes'
+import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
   collection, 
@@ -71,7 +72,7 @@ export default function AmigosScreen({ onNavigate }) {
             lista.push({ id: docSnap.id, ...docSnap.data() })
           }
         })
-        setTodosUsuarios(lista)
+        setTodosUsuarios(deduplicarUsuarios(lista))
       } catch (err) {
         console.error('Erro ao buscar usuários:', err)
       }
@@ -221,7 +222,7 @@ export default function AmigosScreen({ onNavigate }) {
       // se falhar, a central deriva o convite pendente na próxima abertura)
       notificarConviteAmizade(
         alvoId,
-        usuarioDados?.nome || user?.displayName || 'Um atleta',
+        nomeExibicao(usuarioDados),
         docRef.id
       ).catch((err) => console.error('Erro ao notificar convite de amizade:', err))
 
@@ -282,7 +283,7 @@ export default function AmigosScreen({ onNavigate }) {
     onNavigate('chat', {
       tipo: 'privado',
       id: amigo.id,
-      nome: amigo.nome || amigo.nickname
+      nome: nomeExibicao(amigo)
     })
   }
 
@@ -301,7 +302,7 @@ export default function AmigosScreen({ onNavigate }) {
       return
     }
     await recarregarDuelosAtivos()
-    toast.showToast(`Desafio enviado para ${amigo.nome || amigo.nickname}!`, 'success')
+    toast.showToast(`Desafio enviado para ${nomeExibicao(amigo)}!`, 'success')
   }
 
   // 9. Meu QR Code: gera a imagem codificando `gymwars:amigo:<nickname>`
@@ -478,11 +479,11 @@ export default function AmigosScreen({ onNavigate }) {
                       <div key={u.id} className="flex items-center justify-between bg-gray-900/80 p-2.5 rounded-lg border border-gray-800">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand text-[10px]">
-                            {(u.nome || u.nickname || 'U')[0].toUpperCase()}
+                            {nomeExibicao(u)[0].toUpperCase()}
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-white">{u.nome || u.nickname}</p>
-                            <p className="text-[10px] text-gray-400">@{u.nickname} · Lvl {u.nivel || 1}</p>
+                            <p className="text-xs font-bold text-white">@{nomeExibicao(u)}</p>
+                            <p className="text-[10px] text-gray-400">Lvl {u.nivel || 1}</p>
                           </div>
                         </div>
 
@@ -595,8 +596,7 @@ export default function AmigosScreen({ onNavigate }) {
                 {solicitacoesRecebidas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
                     <div>
-                      <p className="text-xs font-bold text-white">{solic.usuarioRelacionado.nome || solic.usuarioRelacionado.nickname}</p>
-                      <p className="text-[10px] text-gray-400">@{solic.usuarioRelacionado.nickname}</p>
+                      <p className="text-xs font-bold text-white">@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
                     <div className="flex gap-2">
                       <button onClick={() => handleAceitarSolicitacao(solic)} className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg hover:opacity-90">
@@ -621,8 +621,7 @@ export default function AmigosScreen({ onNavigate }) {
                 {solicitacoesEnviadas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
                     <div>
-                      <p className="text-xs font-bold text-white">{solic.usuarioRelacionado.nome || solic.usuarioRelacionado.nickname}</p>
-                      <p className="text-[10px] text-gray-400">@{solic.usuarioRelacionado.nickname}</p>
+                      <p className="text-xs font-bold text-white">@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md">Pendente</span>
@@ -654,11 +653,11 @@ export default function AmigosScreen({ onNavigate }) {
                   <div key={amigo.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
-                        {(amigo.nome || amigo.nickname || 'U')[0].toUpperCase()}
+                        {nomeExibicao(amigo)[0].toUpperCase()}
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-white">{amigo.nome || amigo.nickname}</p>
-                        <p className="text-[10px] text-gray-400">@{amigo.nickname} · Lvl {amigo.nivel || 1}</p>
+                        <p className="text-xs font-bold text-white">@{nomeExibicao(amigo)}</p>
+                        <p className="text-[10px] text-gray-400">Lvl {amigo.nivel || 1}</p>
                       </div>
                     </div>
 
@@ -678,7 +677,7 @@ export default function AmigosScreen({ onNavigate }) {
                       <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1">
                         <i className="fa-solid fa-comment"></i> Chat
                       </button>
-                      <button onClick={() => handleExcluirAmigo(amigo.id, amigo.nome || amigo.nickname)} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs">
+                      <button onClick={() => handleExcluirAmigo(amigo.id, nomeExibicao(amigo))} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs">
                         <i className="fa-solid fa-trash"></i>
                       </button>
                     </div>
@@ -701,10 +700,10 @@ export default function AmigosScreen({ onNavigate }) {
                 <div key={amigo.id} onClick={() => handleAbrirChatComAmigo(amigo)} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800 hover:border-brand/40 cursor-pointer transition-all">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
-                      {(amigo.nome || amigo.nickname || 'U')[0].toUpperCase()}
+                      {nomeExibicao(amigo)[0].toUpperCase()}
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-white">{amigo.nome || amigo.nickname}</p>
+                      <p className="text-xs font-bold text-white">@{nomeExibicao(amigo)}</p>
                       <p className="text-[10px] text-gray-400">Clique para abrir a conversa</p>
                     </div>
                   </div>

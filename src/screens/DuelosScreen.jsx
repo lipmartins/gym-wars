@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { buscarUsuariosPorListaIds } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { diasDaSemana, semanaId } from '../utils/desafios'
 import {
   BONUS_VENCEDOR_DUELO,
@@ -92,9 +92,9 @@ export default function DuelosScreen({ onNavigate }) {
   }, [tentativa])
 
   const nomeDe = (uid) => {
-    if (uid === user?.uid) return usuarioDados?.nome || usuarioDados?.nickname || 'Você'
+    if (uid === user?.uid) return nomeExibicao(usuarioDados)
     const u = usuarios[uid]
-    return u?.nome || u?.nickname || 'Atleta'
+    return nomeExibicao(u)
   }
 
   const handleResponder = async (duelo, aceitar) => {

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { enviarMensagemChatIA } from '../utils/geminiService'
+import { nomeExibicao } from '../utils/firestoreHelpers'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 
@@ -13,7 +14,7 @@ export default function AssistenteScreen() {
     {
       id: 1,
       sender: 'ia',
-      text: `Saudações, ${usuarioDados?.nome || 'Atleta'}! Sou o Mestre da IA. Me diga: prefere ajustar seu treino ou seu plano de alimentação hoje?`
+      text: `Saudações, ${nomeExibicao(usuarioDados)}! Sou o Mestre da IA. Me diga: prefere ajustar seu treino ou seu plano de alimentação hoje?`
     }
   ])
   const [input, setInput] = useState('')
@@ -69,18 +70,28 @@ export default function AssistenteScreen() {
         }
 
         if (Object.keys(dadosParaAtualizar).length > 0 && user?.uid) {
-          const userRef = doc(db, 'users', user.uid)
-          await updateDoc(userRef, dadosParaAtualizar)
+          // A falha ao salvar NÃO pode esconder a resposta da IA: o plano
+          // já foi gerado — mostra o texto e avisa que o salvamento falhou
+          // (antes, o erro do updateDoc caía no catch geral e a resposta
+          // era substituída por "Erro ao processar sua mensagem").
+          try {
+            const userRef = doc(db, 'users', user.uid)
+            await updateDoc(userRef, dadosParaAtualizar)
 
-          if (novoPlano.tipo === 'treino') {
-            toast.showToast('Novo treino salvo!', 'success')
-            mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
-          } else if (novoPlano.tipo === 'dieta') {
-            toast.showToast('Nova dieta salva!', 'success')
-            mensagemRetorno += '\n\n⚡ **Seu plano alimentar foi atualizado na aba Alimentação!**'
-          } else {
-            toast.showToast('Treino e alimentação atualizados!', 'success')
-            mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
+            if (novoPlano.tipo === 'treino') {
+              toast.showToast('Novo treino salvo!', 'success')
+              mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
+            } else if (novoPlano.tipo === 'dieta') {
+              toast.showToast('Nova dieta salva!', 'success')
+              mensagemRetorno += '\n\n⚡ **Seu plano alimentar foi atualizado na aba Alimentação!**'
+            } else {
+              toast.showToast('Treino e alimentação atualizados!', 'success')
+              mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
+            }
+          } catch (errSalvar) {
+            console.error('Erro ao salvar plano gerado pela IA:', errSalvar)
+            toast.showToast('Plano gerado, mas não consegui salvá-lo. Tente pedir novamente.', 'error')
+            mensagemRetorno += '\n\n⚠️ **Não consegui salvar este plano no seu perfil — ele está acima, copie se quiser guardá-lo.**'
           }
         }
       }

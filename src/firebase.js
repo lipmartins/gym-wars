@@ -2,7 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
 // A chave de API web do Firebase vem SOMENTE da variável de ambiente
 // (arquivo .env no desenvolvimento, variáveis do projeto no Vercel).
@@ -37,11 +37,18 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 // bloqueado por falta dele. Se a chave não estiver configurada, o App
 // Check simplesmente não é inicializado e o app funciona normalmente —
 // nunca quebre o app por falta da chave.
+//
+// IMPORTANTE: a chave registrada no Firebase é reCAPTCHA ENTERPRISE, por
+// isso o provedor tem que ser ReCaptchaEnterpriseProvider. O
+// ReCaptchaV3Provider (usado antes) é para chaves v3 comuns: com a chave
+// Enterprise ele não consegue gerar o token, o que deixava o primeiro
+// acesso ao Firestore lento/travado (login do Google preso em
+// "Carregando..." e tela preta na abertura).
 const siteKeyRecaptcha = import.meta.env.VITE_RECAPTCHA_SITE_KEY
 if (siteKeyRecaptcha) {
   try {
     initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(siteKeyRecaptcha),
+      provider: new ReCaptchaEnterpriseProvider(siteKeyRecaptcha),
       isTokenAutoRefreshEnabled: true,
     })
   } catch (err) {

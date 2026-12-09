@@ -5,6 +5,7 @@ import {
   createUserWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged,
+  signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   sendEmailVerification
@@ -74,10 +75,16 @@ export function AuthProvider({ children }) {
       const extrasPublicos = { ...dadosExtras }
       delete extrasPublicos.objetivo
       delete extrasPublicos.email
+      // Nome de exibição: o nickname. O `nome` nunca mais nasce como o
+      // genérico "Guerreiro RPG" — sem displayName e sem nome informado,
+      // o nome de exibição é o próprio nickname gerado (o campo `nome`
+      // continua existindo, mas nenhuma tela o renderiza como nome).
+      const nomeBase = userAuth.displayName || dadosExtras.nome || 'guerreiro'
+      const nicknameGerado = gerarNickname(nomeBase, userAuth.uid)
       const novoPerfil = {
         uid: userAuth.uid,
-        nome: userAuth.displayName || dadosExtras.nome || 'Guerreiro RPG',
-        nickname: gerarNickname(userAuth.displayName || dadosExtras.nome || 'guerreiro', userAuth.uid),
+        nome: userAuth.displayName || dadosExtras.nome || nicknameGerado,
+        nickname: nicknameGerado,
         exigeVerificacaoEmail: loginSenha && !userAuth.emailVerified,
         emailVerificado: !!userAuth.emailVerified,
         nivel: 1,
@@ -398,9 +405,19 @@ export function AuthProvider({ children }) {
     return res
   }
 
-  // Login com Google via Redirect
+  // Login com Google: popup primeiro (conclui na própria página, sem
+  // navegação) e redirect só como fallback quando o popup é bloqueado
+  // pelo navegador. Antes era só redirect: se a navegação não
+  // acontecesse, a tela ficava travada em "Carregando...".
   const loginGoogle = async () => {
-    return await signInWithRedirect(auth, googleProvider)
+    try {
+      return await signInWithPopup(auth, googleProvider)
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+        return await signInWithRedirect(auth, googleProvider)
+      }
+      throw err
+    }
   }
 
   // Login por E-mail e Senha. A checagem de verificação acontece no

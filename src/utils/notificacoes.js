@@ -13,7 +13,7 @@ import {
   orderBy,
   limit,
 } from 'firebase/firestore'
-import { buscarUsuariosPorListaIds } from './firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from './firestoreHelpers'
 import { gerarIdConquistas, CONQUISTAS } from './rpg'
 import { diasDaSemana, semanaId } from './desafios'
 import { currentMonthKey } from '../lib/constants'
@@ -243,7 +243,7 @@ async function sincronizarConvitesAmizade(uid) {
     let nome = 'Um atleta'
     try {
       const deSnap = await getDoc(doc(db, 'users', solic.deUid))
-      if (deSnap.exists()) nome = deSnap.data().nome || deSnap.data().nickname || nome
+      if (deSnap.exists()) nome = deSnap.data().nickname || deSnap.data().nome || nome
     } catch (err) {
       console.error('Erro ao ler remetente do convite:', err)
     }
@@ -280,7 +280,7 @@ async function sincronizarUltrapassagemRanking(uid, usuarioDados) {
   const amigos = await buscarUsuariosPorListaIds(amigosUids)
   const todos = [
     { id: uid, nome: 'Você', xpTemporada: usuarioDados.xpTemporada || 0 },
-    ...amigos.map((a) => ({ id: a.id, nome: a.nome || a.nickname || 'Atleta', xpTemporada: a.xpTemporada || 0 })),
+    ...amigos.map((a) => ({ id: a.id, nome: nomeExibicao(a), xpTemporada: a.xpTemporada || 0 })),
   ].sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0))
 
   const minhaPosicao = todos.findIndex((p) => p.id === uid) + 1
@@ -415,7 +415,7 @@ export function notificarDuelo(uidDestino, { titulo, texto, origemId = null, cha
 //    Arquivo: src/screens/AmigosScreen.jsx
 //    Função: handleEnviarSolicitacaoPorAlvo(alvoId)
 //    Depois do addDoc em `solicitacoes_amizade`, chamar:
-//      notificarConviteAmizade(alvoId, usuarioDados?.nome || usuarioDados?.nickname, <id do doc criado>)
+//      notificarConviteAmizade(alvoId, nomeExibicao(usuarioDados), <id do doc criado>)
 //    (Hoje a notificação já chega por derivação ao abrir o app, com um
 //    pequeno atraso; este ponto a tornaria instantânea.)
 //
@@ -425,7 +425,7 @@ export function notificarDuelo(uidDestino, { titulo, texto, origemId = null, cha
 //    Hoje o membro entra direto no clã, sem fluxo de convite pendente —
 //    por isso não há nada para derivar. Se um fluxo de convite for
 //    criado, chamar notificarConviteGrupo(uidDestino, grupo.nome,
-//    grupo.id, usuarioDados?.nome) no momento do convite. Como
+//    grupo.id, nomeExibicao(usuarioDados)) no momento do convite. Como
 //    alternativa imediata, chamar notificarConviteGrupo() dentro de
 //    handleAdicionarMembroPorUid para avisar "você entrou no clã X"
 //    (o texto do helper cobre os dois casos).

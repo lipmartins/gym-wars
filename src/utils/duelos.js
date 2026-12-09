@@ -42,7 +42,7 @@ export const STATUS_DUELO = {
 
 function nomeExibicao(usuario) {
   if (!usuario) return 'Um atleta'
-  return usuario.nome || usuario.nickname || 'Um atleta'
+  return usuario.nickname || usuario.nome || 'Um atleta'
 }
 
 async function buscarNomeUsuario(uid) {

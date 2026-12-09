@@ -15,7 +15,7 @@ import {
   arrayRemove, 
   getDoc 
 } from 'firebase/firestore'
-import { buscarUsuarioPorNick } from '../utils/firestoreHelpers'
+import { buscarUsuarioPorNick, nomeExibicao } from '../utils/firestoreHelpers'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -288,8 +288,7 @@ export default function GruposScreen({ onNavigate }) {
                                   className="flex items-center justify-between bg-gray-900 p-2 rounded border border-gray-800"
                                 >
                                   <div>
-                                    <p className="text-xs font-semibold text-white">{amigo.nome || amigo.nickname}</p>
-                                    <p className="text-[10px] text-gray-400">@{amigo.nickname}</p>
+                                    <p className="text-xs font-semibold text-white">@{nomeExibicao(amigo)}</p>
                                   </div>
                                   {jáEhMembro ? (
                                     <span className="text-[10px] text-gray-500 italic">No Clã</span>

@@ -1,5 +1,7 @@
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
 
+import { nomeExibicao } from './firestoreHelpers'
+
 /**
  * Envia mensagem para a API do Gemini e retorna a resposta formatada juntamente com novo plano se solicitado.
  * @param {Array<{role: string, text: string}>} historicoMensagens 
@@ -16,7 +18,7 @@ export async function enviarMensagemChatIA(historicoMensagens = [], usuarioDados
 
   const promptSistema = `
 Você é o Mestre da IA, personal trainer e nutricionista de alta performance.
-Atleta: ${usuarioDados?.nome || 'Atleta'} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
+Atleta: ${nomeExibicao(usuarioDados)} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
 
 RESPONDA SEMPRE COM JSON PURO, SEM TEXTO FORA DO JSON, NESTE FORMATO:
 {
@@ -75,20 +77,55 @@ REGRAS DE RESPOSTA (FORMATO JSON):
     })
 
     if (!response.ok) {
-      const errorData = await response.json()
-      throw new Error(errorData.error?.message || `Status HTTP: ${response.status}`)
+      // O corpo do erro pode não ser JSON (p. ex. erro de rede/proxy) —
+      // se response.json() lançar, o erro original seria mascarado.
+      let detalhe = ''
+      try {
+        const errorData = await response.json()
+        detalhe = errorData.error?.message || ''
+      } catch {
+        try { detalhe = await response.text() } catch { detalhe = '' }
+      }
+      throw new Error(detalhe || `Status HTTP: ${response.status}`)
     }
 
     const data = await response.json()
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
+    const candidate = data.candidates?.[0] || null
+    const rawText = candidate?.content?.parts?.[0]?.text || ''
 
     if (rawText) {
       // Remove cercas de markdown (```json ... ```) caso o modelo as inclua
       const jsonLimpo = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
-      const parsed = JSON.parse(jsonLimpo)
+      let parsed = null
+      try {
+        parsed = JSON.parse(jsonLimpo)
+      } catch {
+        // Fallback: o modelo às vezes envolve o JSON em texto — extrai o
+        // maior trecho entre a primeira "{" e a última "}" e tenta de novo.
+        const inicio = jsonLimpo.indexOf('{')
+        const fim = jsonLimpo.lastIndexOf('}')
+        if (inicio >= 0 && fim > inicio) {
+          try { parsed = JSON.parse(jsonLimpo.slice(inicio, fim + 1)) } catch { parsed = null }
+        }
+      }
+      if (parsed) {
+        return {
+          texto: parsed.texto || 'Solicitação processada com sucesso!',
+          novoPlano: parsed.novoPlano || null
+        }
+      }
+      // O modelo respondeu texto válido, mas não no formato JSON esperado:
+      // mostra o texto em vez de descartar a resposta.
+      return { texto: rawText, novoPlano: null }
+    }
+
+    // Sem texto na resposta: pode ser bloqueio por segurança ou fim
+    // anômalo — informa o motivo em vez do erro genérico.
+    const bloqueio = data.promptFeedback?.blockReason || candidate?.finishReason
+    if (bloqueio && bloqueio !== 'STOP') {
       return {
-        texto: parsed.texto || 'Solicitação processada com sucesso!',
-        novoPlano: parsed.novoPlano || null
+        texto: '⚠️ A IA não pôde responder a esse pedido (conteúdo bloqueado). Tente reformular a pergunta.',
+        novoPlano: null
       }
     }
 

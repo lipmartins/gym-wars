@@ -12,6 +12,7 @@ import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 import { buscarItemPorId } from '../utils/loja'
+import { nomeExibicao } from '../utils/firestoreHelpers'
 
 // Tela de perfil do usuário logado. O fragmento anterior deste arquivo
 // era apenas o JSX de um modal de recorte de foto, sem imports,
@@ -170,7 +171,7 @@ export default function PerfilScreen({ onNavigate }) {
               title="Trocar foto de perfil"
               className="relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-70"
             >
-              <Avatar photoURL={usuarioDados?.photoURL} nome={usuarioDados?.nome} size="lg" frame={molduraEquipada} />
+              <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraEquipada} />
               {/* Ícone de câmera: indica que o avatar é tocável */}
               <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-brand text-black flex items-center justify-center border-2 border-cardBg shadow">
                 {trocandoFoto ? (
@@ -198,8 +199,7 @@ export default function PerfilScreen({ onNavigate }) {
             </span>
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="font-bold text-lg text-white truncate">{usuarioDados?.nome || user?.displayName || 'Atleta'}</h2>
-            <p className="text-xs text-gray-400 truncate">@{usuarioDados?.nickname || 'atleta'}</p>
+            <h2 className="font-bold text-lg text-white truncate">@{nomeExibicao(usuarioDados)}</h2>
             <p className="text-xs text-gray-500 truncate">{usuarioDados?.email || user?.email || ''}</p>
             <span className={`text-xs font-semibold ${corTitulo ? '' : rpg.titleColor}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
             {/* Liga mensal — XP do mês corrente */}
