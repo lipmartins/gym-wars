@@ -55,8 +55,8 @@ REGRAS DE RESPOSTA (FORMATO JSON):
     })
   ]
 
-  // Modelo atualizado para gemini-2.5-flash (o gemini-1.5-flash foi descontinuado)
-  const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
+  // Modelo atualizado para gemini-3.5-flash-lite (o gemini-2.5-flash deixou de estar disponível para chaves/projetos novos — a API retorna 404)
+  const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`
 
   try {
     const response = await fetch(URL, {
