@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   query,
   orderBy,
@@ -15,6 +16,7 @@ import {
 import { ref, deleteObject } from 'firebase/storage'
 import { db, storage } from '../firebase'
 import { uploadFotoUsuario } from './photoStorage'
+import { privadoDocRef } from './perfilPrivado'
 
 // Ângulos de foto de um registro de evolução, na ordem exibida na tela.
 export const ANGULOS_EVOLUCAO = [
@@ -122,21 +124,37 @@ export async function excluirRegistroEvolucao(uid, registro) {
 
 /**
  * Migração idempotente do legado: copia os registros do array
- * `evolucaoCorporal` (documento `users/{uid}`) para a subcoleção privada
- * `users/{uid}/evolucao` e depois limpa o campo no documento do usuário.
- * Só roda quando o array legado não está vazio E a subcoleção está vazia;
- * se a subcoleção já tiver registros, não faz nada. Não mexe em
- * `historicoFotos` (FotosScreen continua existindo).
+ * `evolucaoCorporal` para a subcoleção privada `users/{uid}/evolucao`
+ * e depois remove o campo de onde ele estava. O array pode estar no
+ * documento privado (depois da migração do perfil) ou ainda no documento
+ * público (contas antigas) — lê o privado primeiro e só usa o público
+ * como reserva. Só roda quando o array legado não está vazio E a
+ * subcoleção está vazia; se a subcoleção já tiver registros, não faz
+ * nada. Não mexe em `historicoFotos` (FotosScreen continua existindo).
  * @param {string} uid ID do usuário logado
  * @returns {Promise<number>} Quantidade de registros migrados (0 = nada a migrar)
  */
 export async function migrarEvolucaoLegada(uid) {
   if (!uid) return 0
 
-  const userRef = doc(db, 'users', uid)
-  const userSnap = await getDoc(userRef)
-  const legado = userSnap.exists() ? userSnap.data()?.evolucaoCorporal : null
-  if (!Array.isArray(legado) || legado.length === 0) return 0
+  // O array legado pode estar no documento privado (depois da migração
+  // do perfil) ou ainda no documento público (contas antigas).
+  let legado = null
+  let origemRef = null
+  const privadoSnap = await getDoc(privadoDocRef(uid))
+  const legadoPrivado = privadoSnap.exists() ? privadoSnap.data()?.evolucaoCorporal : null
+  if (Array.isArray(legadoPrivado) && legadoPrivado.length > 0) {
+    legado = legadoPrivado
+    origemRef = privadoDocRef(uid)
+  } else {
+    const userSnap = await getDoc(doc(db, 'users', uid))
+    const legadoPublico = userSnap.exists() ? userSnap.data()?.evolucaoCorporal : null
+    if (Array.isArray(legadoPublico) && legadoPublico.length > 0) {
+      legado = legadoPublico
+      origemRef = doc(db, 'users', uid)
+    }
+  }
+  if (!legado || !origemRef) return 0
 
   const existentesSnap = await getDocs(evolucaoCollectionRef(uid))
   if (!existentesSnap.empty) return 0
@@ -163,6 +181,9 @@ export async function migrarEvolucaoLegada(uid) {
   if (migrados === 0) return 0
 
   await batch.commit()
-  await updateDoc(userRef, { evolucaoCorporal: [] })
+  // Remove o campo da origem (deleteField, não lista vazia — as regras
+  // do documento público só permitem REMOVER esses campos, nunca
+  // reescrevê-los).
+  await updateDoc(origemRef, { evolucaoCorporal: deleteField() })
   return migrados
 }

@@ -3,6 +3,7 @@ import { doc, runTransaction, increment } from 'firebase/firestore'
 import { METAS_DIARIAS, todayISO, BONUS_DIA_PERFEITO_XP } from '../lib/constants'
 import { semanaId, registrarAcaoSemanal } from './desafios'
 import { incrementosXp } from './xp'
+import { privadoDocRef } from './perfilPrivado'
 
 // Lógica compartilhada de cumprir meta (item D.1): a MESMA função é usada
 // pelo card "Metas do Dia" da HomeScreen e pela MetasScreen — sem duplicar
@@ -92,6 +93,7 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
   try {
     const resultado = await runTransaction(db, async (txn) => {
       const userRef = doc(db, 'users', uid)
+      const privadoRef = privadoDocRef(uid)
       const snap = await txn.get(userRef)
 
       if (!snap.exists()) {
@@ -99,10 +101,14 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
       }
 
       const dados = snap.data()
+      // O registro semanal de peso vive no documento privado
+      // (users/{uid}/privado/dados) — a trava e a escrita são dele.
+      const privadoSnap = await txn.get(privadoRef)
+      const privado = privadoSnap.exists() ? privadoSnap.data() : {}
 
       // Trava definitiva (dentro da transação, com dados frescos):
       // meta semanal já registrada nesta semana.
-      if (ehSemanal && dados.pesoSemanaRegistro === semana) {
+      if (ehSemanal && privado.pesoSemanaRegistro === semana) {
         return { sucesso: false, jaConcluida: true }
       }
 
@@ -145,11 +151,14 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
       if (meta.attrs?.forca) updates.forca = increment(meta.attrs.forca)
 
       if (ehSemanal) {
-        updates.pesoSemanaRegistro = semana
-        updates.historicoPeso = [
-          ...(Array.isArray(dados.historicoPeso) ? dados.historicoPeso : []),
-          { data: hoje, peso: Number(pesoKg) },
-        ]
+        // Peso semanal vai para o documento privado (só o dono lê).
+        txn.set(privadoRef, {
+          pesoSemanaRegistro: semana,
+          historicoPeso: [
+            ...(Array.isArray(privado.historicoPeso) ? privado.historicoPeso : []),
+            { data: hoje, peso: Number(pesoKg) },
+          ],
+        }, { merge: true })
       }
 
       if (bonus) updates.bonusDiaPerfeitoEm = hoje

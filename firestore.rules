@@ -18,8 +18,9 @@
 //    limitar fraude — mas NÃO eliminam a fraude: quem souber usar o console do
 //    navegador pode repetir escritas. A proteção real exige Cloud Functions
 //    (ver relatorio.md, achado P0-2).
-//  - Fotos de evolução são privadas no Firestore, mas as URLs ficam dentro de
-//    documentos legíveis por todos (users.historicoFotos) — ver achado P0-3.
+//  - Fotos de evolução são privadas no Firestore, e as fotos antigas
+//    (`historicoFotos`) agora vivem no documento privado
+//    `users/{uid}/privado/dados` (só o dono lê) — ver achado P1-5.
 // =============================================================================
 
 rules_version = '2';
@@ -48,6 +49,15 @@ service cloud.firestore {
       return !mudou(nome);
     }
 
+    // Verdadeiro quando um campo PRIVADO (e-mail, peso, fotos, objetivo)
+    // não foi adicionado nem alterado neste documento público: ele só pode
+    // estar ausente no documento novo (removido pela migração para
+    // users/{uid}/privado/dados) ou igual ao valor antigo (conta ainda não
+    // migrada). Impede que dados pessoais voltem ao documento público.
+    function privadoSoRemovivel(nome) {
+      return !mudou(nome) || !(nome in request.resource.data);
+    }
+
     function nicknameValido(nick) {
       return nick is string && nick.matches('^[a-z0-9_]{3,20}$');
     }
@@ -66,10 +76,12 @@ service cloud.firestore {
     // LEITURA: qualquer usuário autenticado pode ler qualquer perfil.
     // Necessário para: ranking, busca de amigos por nickname, lista de membros
     // de grupos, DMs e desafios. CONSEQUÊNCIA: tudo que estiver neste documento
-    // é visível para todos os usuários do app — inclusive e-mail, histórico de
-    // peso e tokens de push (ver relatorio.md, achado P1-5). As regras NÃO
-    // conseguem esconder campos dentro de um documento legível; a correção
-    // real é dividir o perfil em documento público + subcoleção privada.
+    // é visível para todos os usuários do app — por isso NADA pessoal fica
+    // aqui: e-mail, peso, fotos antigas e objetivo vivem no documento privado
+    // `users/{uid}/privado/dados` (só o dono lê — ver bloco `privado` abaixo
+    // e relatorio.md, achado P1-5). Os campos privados só podem ser REMOVIDOS
+    // deste documento (migração), nunca adicionados ou alterados — ver
+    // `privadoSoRemovivel()` em updateProprio.
     match /users/{uid} {
 
       allow read: if isAuth();
@@ -81,7 +93,6 @@ service cloud.firestore {
       // só vale quando o usuário TROCA o nickname (update).
       allow create: if isOwner(uid)
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.email == request.auth.token.email
         && request.resource.data.nickname is string
         && request.resource.data.nickname.matches('^[a-z0-9_]{3,60}$')
         && request.resource.data.nivel == 1
@@ -89,17 +100,17 @@ service cloud.firestore {
         && request.resource.data.xpTemporada == 0
         && request.resource.data.moedas == 0
         && request.resource.data.keys().hasOnly([
-          'uid', 'nome', 'nickname', 'email', 'photoURL', 'photoCheckinURL',
+          'uid', 'nome', 'nickname', 'photoURL', 'photoCheckinURL',
           'fcmTokens', 'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
           'forca', 'resistencia', 'disciplina', 'checkinsTotal', 'streak',
           'dataUltimoCheckin', 'dataUltimaAtividade', 'metasConcluidasHoje',
-          'historicoDias', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
-          'pesoSemanaRegistro', 'treinoAtual', 'treinoMensal', 'planoAlimentar',
+          'historicoDias', 'treinoAtual', 'treinoMensal', 'planoAlimentar',
           'conquistas', 'amigos', 'tutorialVisto', 'exigeVerificacaoEmail',
-          'emailVerificado', 'objetivo', 'mesXp', 'xpMensal', 'mesTemporada',
-          'passosHoje', 'missaoConcluidaEm', 'ligaMesAnterior', 'academia',
-          'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
-          'ultimaPosicaoRanking', 'notificacoesConquistasSincronizadas'
+          'emailVerificado', 'mesXp', 'xpMensal', 'mesTemporada',
+          'passosHoje', 'missaoConcluidaEm', 'bonusDiaPerfeitoEm',
+          'ligaMesAnterior', 'academia', 'ultimoCheckinLocalizacao',
+          'itensComprados', 'itemEquipado', 'ultimaPosicaoRanking',
+          'notificacoesConquistasSincronizadas'
         ]);
 
       // ATUALIZAÇÃO PELO DONO: só os campos da lista, com os limites abaixo.
@@ -118,17 +129,27 @@ service cloud.firestore {
             'nome', 'nickname', 'photoURL', 'photoCheckinURL', 'fcmTokens',
             'xp', 'xpTemporada', 'moedas', 'forca', 'resistencia', 'disciplina',
             'checkinsTotal', 'streak', 'dataUltimoCheckin', 'dataUltimaAtividade',
-            'metasConcluidasHoje', 'historicoDias', 'historicoPeso', 'historicoFotos',
-            'evolucaoCorporal', 'pesoSemanaRegistro', 'treinoAtual', 'treinoMensal',
+            'metasConcluidasHoje', 'historicoDias', 'treinoAtual', 'treinoMensal',
             'planoAlimentar', 'conquistas', 'amigos', 'tutorialVisto',
-            'exigeVerificacaoEmail', 'emailVerificado', 'objetivo', 'mesXp',
+            'exigeVerificacaoEmail', 'emailVerificado', 'mesXp',
             'xpMensal', 'mesTemporada', 'passosHoje', 'missaoConcluidaEm',
-            'ligaMesAnterior', 'academia', 'ultimoCheckinLocalizacao',
-            'itensComprados', 'itemEquipado', 'ultimaPosicaoRanking',
-            'notificacoesConquistasSincronizadas'
+            'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
+            'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
+            'ultimaPosicaoRanking', 'notificacoesConquistasSincronizadas',
+            // Campos privados (e-mail, peso, fotos, objetivo): continuam na
+            // lista SÓ para a migração poder REMOVÊ-los do documento público.
+            // A função privadoSoRemovivel() abaixo nega qualquer adição ou
+            // alteração deles aqui — o lugar deles é users/{uid}/privado/dados.
+            'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
+            'pesoSemanaRegistro', 'objetivo'
           ])
           // Campos imutáveis: nunca mudam depois da criação.
-          && naoMudou('uid') && naoMudou('email') && naoMudou('criadoEm')
+          && naoMudou('uid') && naoMudou('criadoEm')
+          // Campos privados: só podem ser removidos (migração), nunca
+          // adicionados ou alterados no documento público.
+          && privadoSoRemovivel('email') && privadoSoRemovivel('historicoPeso')
+          && privadoSoRemovivel('historicoFotos') && privadoSoRemovivel('evolucaoCorporal')
+          && privadoSoRemovivel('pesoSemanaRegistro') && privadoSoRemovivel('objetivo')
           && nivelValido()
           && mesTemporadaValido()
           && nicknameSeMudou()
@@ -140,15 +161,14 @@ service cloud.firestore {
           && dataMonotonica('dataUltimoCheckin') && dataMonotonica('dataUltimaAtividade')
           && listaDeStringsValida('amigos') && listaDeStringsValida('metasConcluidasHoje')
           && listaDeStringsValida('conquistas') && listaDeStringsValida('itensComprados')
-          && listaLimitadaValida('historicoFotos', 100) && listaLimitadaValida('historicoPeso', 500)
-          && listaLimitadaValida('evolucaoCorporal', 100)
           && mapaOuNuloValido('academia') && mapaOuNuloValido('ultimoCheckinLocalizacao')
           && mapaOuNuloValido('passosHoje') && mapaOuNuloValido('ligaMesAnterior')
           && mapaOuNuloValido('itemEquipado') && mapaOuNuloValido('treinoMensal')
           && mapaOuNuloValido('planoAlimentar') && mapaOuNuloValido('treinoAtual')
           && mapaOuNuloValido('historicoDias')
-          && textoCurtoValido('nome', 80) && textoCurtoValido('objetivo', 50)
-          && textoCurtoValido('pesoSemanaRegistro', 10) && textoCurtoValido('missaoConcluidaEm', 10)
+          && textoCurtoValido('nome', 80)
+          && textoCurtoValido('missaoConcluidaEm', 10)
+          && textoCurtoValido('bonusDiaPerfeitoEm', 10)
           && textoCurtoValido('mesXp', 7)
           && urlSeMudouValida('photoURL') && urlSeMudouValida('photoCheckinURL')
           && booleanoSeMudouValido('tutorialVisto') && booleanoSeMudouValido('emailVerificado')
@@ -377,8 +397,8 @@ service cloud.firestore {
       // (regras em storage.rules); aqui ficam só as URLs e o peso.
       // Campos reais do código (src/utils/evolucao.js): id, data, peso,
       // frente, lado, costas, ownerUid, criadoEm (serverTimestamp).
-      // ATENÇÃO: as fotos antigas da tela Fotos ficam em
-      // users/{uid}.historicoFotos, que é legível por todos — ver P0-3.
+      // As fotos antigas da tela Fotos ficam em
+      // users/{uid}/privado/dados.historicoFotos (só o dono lê) — ver P1-5.
       match /evolucao/{registroId} {
         allow read, delete: if isOwner(uid);
         allow create: if isOwner(uid)
@@ -456,6 +476,48 @@ service cloud.firestore {
       // bloco não é usado pelo app — pode ser aplicado junto sem efeito.
       match /fcmTokens/{tokenId} {
         allow read, write, delete: if isOwner(uid);
+      }
+
+      // -----------------------------------------------------------------------
+      // users/{uid}/privado/{docId} — dados pessoais do perfil (P1-5)
+      // -----------------------------------------------------------------------
+      // Só o dono lê, cria, atualiza e apaga. O código usa um único
+      // documento aqui, `privado/dados`, com: e-mail, histórico de peso,
+      // semana do último peso, fotos antigas e objetivo
+      // (src/utils/perfilPrivado.js). O e-mail, quando presente, tem que
+      // ser o e-mail da conta — é isso que impede alguém de guardar o
+      // e-mail de outra pessoa no próprio documento privado.
+      match /privado/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && privadoValido();
+        allow update: if isOwner(uid) && privadoValido();
+        allow delete: if isOwner(uid);
+      }
+
+      // Validação do documento privado: só os 6 campos pessoais, com os
+      // mesmos limites que valiam quando eles estavam no documento público.
+      function privadoValido() {
+        return request.resource.data.keys().hasOnly([
+            'email', 'historicoPeso', 'pesoSemanaRegistro',
+            'evolucaoCorporal', 'historicoFotos', 'objetivo'
+          ])
+          && (!('email' in request.resource.data)
+              || request.resource.data.email == request.auth.token.email)
+          && (!('historicoPeso' in request.resource.data)
+              || (request.resource.data.historicoPeso is list
+                  && request.resource.data.historicoPeso.size() <= 500))
+          && (!('historicoFotos' in request.resource.data)
+              || (request.resource.data.historicoFotos is list
+                  && request.resource.data.historicoFotos.size() <= 100))
+          && (!('evolucaoCorporal' in request.resource.data)
+              || (request.resource.data.evolucaoCorporal is list
+                  && request.resource.data.evolucaoCorporal.size() <= 100))
+          && (!('objetivo' in request.resource.data)
+              || (request.resource.data.objetivo is string
+                  && request.resource.data.objetivo.size() <= 50))
+          && (!('pesoSemanaRegistro' in request.resource.data)
+              || (request.resource.data.pesoSemanaRegistro is string
+                  && request.resource.data.pesoSemanaRegistro.size() <= 10));
       }
     }
 
@@ -673,7 +735,7 @@ service cloud.firestore {
     // outra pessoa, sempre 'pendente' e sem vencedor. ATUALIZAÇÃO: só as
     // transições válidas — o desafiado responde (pendente → aceito/recusado);
     // qualquer participante encerra (aceito → encerrado) com o vencedor sendo
-    // um dos dois. EXCLUSÃO: nunca.
+    // um dos dois OU ninguém (empate: vencedorUid == null). EXCLUSÃO: nunca.
     // ATENÇÃO: o bônus de +30 XP do vencedor é dado por uma escrita separada
     // no perfil do vencedor (concederXp). Se quem encerrar for o PERDEDOR, as
     // regras de users/{uid} bloqueiam o bônus e ele se perde — por isso o
@@ -706,7 +768,8 @@ service cloud.firestore {
             || (resource.data.status == 'aceito'
                 && request.resource.data.status == 'encerrado'
                 && (request.resource.data.vencedorUid == resource.data.desafiadorUid
-                    || request.resource.data.vencedorUid == resource.data.desafiadoUid)));
+                    || request.resource.data.vencedorUid == resource.data.desafiadoUid
+                    || request.resource.data.vencedorUid == null)));
       allow delete: if false;
     }
 

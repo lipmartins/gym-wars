@@ -2,8 +2,7 @@ import React, { useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { uploadFotoUsuario } from '../utils/photoStorage'
-import { doc, updateDoc } from 'firebase/firestore'
-import { db } from '../firebase'
+import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 
 const POSICOES = [
   { id: 'frente', label: 'Frente' },
@@ -39,9 +38,13 @@ export default function FotosScreen() {
       }
 
       const novoHist = [nova, ...(usuarioDados.historicoFotos || [])]
-      
-      const userRef = doc(db, 'users', user.uid)
-      await updateDoc(userRef, { historicoFotos: novoHist })
+
+      // O histórico de fotos é dado pessoal: vai para o documento privado
+      // (só o dono lê), nunca para o documento público.
+      const res = await atualizarDadosPrivados(user.uid, { historicoFotos: novoHist })
+      if (!res.sucesso) {
+        throw new Error(res.erro || 'Erro ao salvar foto.')
+      }
 
       toast.showToast('Foto registrada com sucesso!', 'success')
     } catch (err) {

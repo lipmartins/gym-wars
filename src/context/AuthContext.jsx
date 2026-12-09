@@ -14,6 +14,7 @@ import { auth, db, googleProvider } from '../firebase'
 import { gerarNickname, currentMonthKey } from '../lib/constants'
 import { concederXp, executarCheckinDiario } from '../utils/xp'
 import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
+import { migrarPerfilPrivado } from '../utils/perfilPrivado'
 
 const AuthContext = createContext({})
 
@@ -38,6 +39,12 @@ export function AuthProvider({ children }) {
   const [verificandoAcesso, setVerificandoAcesso] = useState(false)
   // Assinatura do Firestore do perfil (para encerrar ao trocar de usuário).
   const unsubscribeFirestoreRef = useRef(null)
+  // Assinatura dos dados privados do perfil (mesmo ciclo de vida).
+  const unsubscribePrivadoRef = useRef(null)
+  // Últimos snapshots do perfil público e dos dados privados, combinados
+  // em usuarioDados (ver iniciarEscutaPerfil).
+  const perfilPublicoRef = useRef(null)
+  const perfilPrivadoRef = useRef(null)
   // Verdadeiro durante o cadastrarEmail: o listener de auth não deve
   // aplicar o bloqueio no meio do cadastro (o próprio cadastro conclui
   // o envio do e-mail e o perfil antes de liberar o listener).
@@ -61,11 +68,16 @@ export function AuthProvider({ children }) {
       // recebem a exigência. Contas antigas (criadas antes desta regra)
       // não têm o campo e nunca são bloqueadas — só recebem um aviso.
       const loginSenha = (userAuth.providerData || []).some((p) => p.providerId === 'password')
+      // `dadosExtras` pode trazer `objetivo` (e, por segurança, `email`):
+      // os dois são dados pessoais e vão para o documento privado
+      // (users/{uid}/privado/dados), nunca para o documento público.
+      const extrasPublicos = { ...dadosExtras }
+      delete extrasPublicos.objetivo
+      delete extrasPublicos.email
       const novoPerfil = {
         uid: userAuth.uid,
         nome: userAuth.displayName || dadosExtras.nome || 'Guerreiro RPG',
         nickname: gerarNickname(userAuth.displayName || dadosExtras.nome || 'guerreiro', userAuth.uid),
-        email: userAuth.email,
         exigeVerificacaoEmail: loginSenha && !userAuth.emailVerified,
         emailVerificado: !!userAuth.emailVerified,
         nivel: 1,
@@ -73,14 +85,23 @@ export function AuthProvider({ children }) {
         xpTemporada: 0,
         mesTemporada: currentMonthKey(),
         moedas: 0,
-        objetivo: dadosExtras.objetivo || 'Emagrecer',
         dataUltimoCheckin: '',
         checkinsTotal: 0,
         streak: 0,
         criadoEm: new Date().toISOString(),
-        ...dadosExtras
+        ...extrasPublicos
       }
       await setDoc(userRef, novoPerfil)
+      // Dados pessoais no documento privado (só o dono lê — ver regras).
+      // Se esta escrita falhar, o perfil público já existe e a migração
+      // no login completa o privado depois — o cadastro nunca falha aqui.
+      try {
+        const dadosPrivados = { objetivo: dadosExtras.objetivo || 'Emagrecer' }
+        if (userAuth.email) dadosPrivados.email = userAuth.email
+        await setDoc(doc(db, 'users', userAuth.uid, 'privado', 'dados'), dadosPrivados, { merge: true })
+      } catch (err) {
+        console.error('Erro ao criar os dados privados do perfil:', err)
+      }
       return
     }
 
@@ -105,12 +126,28 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Encerra a escuta do perfil no Firestore (troca de usuário / logout).
+  // Encerra as escutas do perfil no Firestore (troca de usuário / logout).
   const encerrarEscutaPerfil = () => {
     if (unsubscribeFirestoreRef.current) {
       unsubscribeFirestoreRef.current()
       unsubscribeFirestoreRef.current = null
     }
+    if (unsubscribePrivadoRef.current) {
+      unsubscribePrivadoRef.current()
+      unsubscribePrivadoRef.current = null
+    }
+    perfilPublicoRef.current = null
+    perfilPrivadoRef.current = null
+  }
+
+  // Combina o perfil público com os dados privados e atualiza o estado.
+  // Os dados privados vencem em caso de campo duplicado (não deveria
+  // haver, depois da migração — mas durante a transição o documento
+  // público ainda pode ter os campos antigos).
+  const aplicarDadosCombinados = () => {
+    const publico = perfilPublicoRef.current
+    if (!publico) return
+    setUsuarioDados({ ...publico, ...(perfilPrivadoRef.current || {}) })
   }
 
   // Escuta atualizações do perfil no Firestore em tempo real (XP, Nível, Checkin).
@@ -121,11 +158,26 @@ export function AuthProvider({ children }) {
       userRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          setUsuarioDados(docSnap.data())
+          perfilPublicoRef.current = docSnap.data()
+          aplicarDadosCombinados()
         }
       },
       (error) => {
         console.error('Erro ao escutar o perfil do usuário:', error)
+      }
+    )
+    // Escuta os dados privados (e-mail, peso, fotos antigas, objetivo)
+    // em users/{uid}/privado/dados e mescla no mesmo usuarioDados, para
+    // as telas não precisarem mudar. Se a leitura falhar, o app segue só
+    // com os dados públicos.
+    unsubscribePrivadoRef.current = onSnapshot(
+      doc(db, 'users', currentUser.uid, 'privado', 'dados'),
+      (docSnap) => {
+        perfilPrivadoRef.current = docSnap.exists() ? docSnap.data() : {}
+        aplicarDadosCombinados()
+      },
+      (error) => {
+        console.error('Erro ao escutar os dados privados do perfil:', error)
       }
     )
   }
@@ -291,6 +343,12 @@ export function AuthProvider({ children }) {
       // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
       // login; é idempotente e nunca lança erro.
       migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+
+      // Migração dos dados pessoais (e-mail, peso, fotos antigas,
+      // objetivo) do documento público para users/{uid}/privado/dados.
+      // Roda em segundo plano e não bloqueia o login; é idempotente e
+      // nunca lança erro.
+      migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
 
       // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
       iniciarEscutaPerfil(currentUser)

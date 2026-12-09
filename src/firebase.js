@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 
 // A chave de API web do Firebase vem SOMENTE da variável de ambiente
 // (arquivo .env no desenvolvimento, variáveis do projeto no Vercel).
@@ -28,6 +29,34 @@ const firebaseConfig = {
 
 // Garante que o initializeApp só corre se não existir uma instância criada
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
+
+// App Check (reCAPTCHA Enterprise): amarra as chamadas ao Firestore/Auth
+// ao app/site legítimo. O app já está registrado no console do Firebase
+// (GymWars-web, provedor Fraud Defense) e a exigência (enforcement) está
+// DESATIVADA — o App Check só gera o token e o envia junto; nada é
+// bloqueado por falta dele. Se a chave não estiver configurada, o App
+// Check simplesmente não é inicializado e o app funciona normalmente —
+// nunca quebre o app por falta da chave.
+const siteKeyRecaptcha = import.meta.env.VITE_RECAPTCHA_SITE_KEY
+if (siteKeyRecaptcha) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(siteKeyRecaptcha),
+      isTokenAutoRefreshEnabled: true,
+    })
+  } catch (err) {
+    console.warn(
+      'App Check não pôde ser inicializado; o app continua sem ele.',
+      err
+    )
+  }
+} else {
+  console.warn(
+    'App Check desativado: a variável VITE_RECAPTCHA_SITE_KEY não está ' +
+    'configurada. Configure-a no .env (desenvolvimento) e no Vercel ' +
+    '(Production e Preview) para ligar o App Check.'
+  )
+}
 
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()

@@ -3,8 +3,9 @@
 // gráfico, e resume os números exibidos na tela Minha Evolução.
 //
 // Fontes:
-// 1. `historicoPeso` — array no documento `users/{uid}`, alimentado pela
-//    meta semanal "Registrar o peso da semana" (ver utils/metas.js):
+// 1. `historicoPeso` — array no documento privado
+//    `users/{uid}/privado/dados`, alimentado pela meta semanal
+//    "Registrar o peso da semana" (ver utils/metas.js):
 //    [{ data: 'YYYY-MM-DD', peso: 82.5 }, ...]
 // 2. Registros da subcoleção privada `users/{uid}/evolucao` (ver
 //    utils/evolucao.js), que também guardam `peso` quando informado no
