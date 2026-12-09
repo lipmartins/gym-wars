@@ -235,7 +235,7 @@ export default function TreinoScreen({ onNavigate }) {
   return (
     <section className="space-y-4 pb-10">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-brand">Planejamento</h2>
+        <h2 className="text-2xl font-bold text-brand">Plano de Treino</h2>
         <span className="text-xs text-gray-400 flex items-center gap-1">
           <i className="fa-solid fa-cloud-arrow-up text-brand"></i> Salvo automático
         </span>

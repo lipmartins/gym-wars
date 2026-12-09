@@ -58,7 +58,7 @@ export default function App() {
   // Mostra um indicador de carregamento enquanto o Firebase valida o token
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-900 text-white">
+      <div className="flex h-screen items-center justify-center bg-darkBg text-white">
         <p className="animate-pulse text-lg font-bold">A carregar Gym Wars...</p>
       </div>
     );
@@ -71,10 +71,17 @@ export default function App() {
 
   // Se estiver logado, exibe a tela principal com a barra de navegação
   return (
-    <div className="min-h-screen bg-[#0d1117] text-white pb-20">
-      {/* Topo: título + central de notificações */}
+    <div className="min-h-screen bg-darkBg text-white pb-20">
+      {/* Topo: título (toque para voltar ao Início) + central de notificações */}
       <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
-        <h1 className="font-black text-lg text-white">Gym Wars</h1>
+        <button
+          type="button"
+          onClick={() => handleNavigate('home')}
+          title="Início"
+          className="font-black text-lg text-white flex items-center gap-2 hover:text-brand transition-colors cursor-pointer"
+        >
+          <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+        </button>
         <CentroNotificacoes onNavigate={handleNavigate} />
       </header>
       <main className="max-w-md mx-auto p-4">

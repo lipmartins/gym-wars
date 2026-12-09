@@ -157,6 +157,7 @@ export default function PerfilScreen({ onNavigate }) {
 
   return (
     <section className="space-y-5 fade-in">
+      <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
       {/* Cartão do usuário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-4">
         <div className="flex items-center gap-4">
@@ -291,34 +292,41 @@ export default function PerfilScreen({ onNavigate }) {
         )}
       </div>
 
-      {/* Estatísticas */}
+      {/* Estatísticas — grade 2x2 como no app antigo */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
           <i className="fa-solid fa-chart-simple"></i> Estatísticas
         </h3>
-        <div className="flex justify-between text-gray-300">
-          <span>Objetivo</span>
-          <span className="font-bold text-white">{usuarioDados?.objetivo || 'Não definido'}</span>
-        </div>
-        <div className="flex justify-between text-gray-300">
-          <span>Check-ins realizados</span>
-          <span className="font-bold text-white">{usuarioDados?.checkinsTotal || 0}</span>
-        </div>
-        <div className="flex justify-between text-gray-300">
-          <span>Sequência atual</span>
-          <span className="font-bold text-white">{usuarioDados?.streak || 0} dias</span>
-        </div>
-        <div className="flex justify-between text-gray-300">
-          <span>Moedas</span>
-          <span className="font-bold text-white">{usuarioDados?.moedas || 0}</span>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-fire text-orange-400"></i> Sequência
+            </p>
+            <p className="text-base font-bold text-white">{usuarioDados?.streak || 0} dias</p>
+          </div>
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-calendar-check text-brand"></i> Check-ins
+            </p>
+            <p className="text-base font-bold text-white">{usuarioDados?.checkinsTotal || 0}</p>
+          </div>
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-coins text-yellow-400"></i> Moedas
+            </p>
+            <p className="text-base font-bold text-white">{usuarioDados?.moedas || 0}</p>
+          </div>
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-bullseye text-brand"></i> Objetivo
+            </p>
+            <p className="text-base font-bold text-white truncate">{usuarioDados?.objetivo || 'Não definido'}</p>
+          </div>
         </div>
         {usuarioDados?.criadoEm && (
-          <div className="flex justify-between text-gray-300">
-            <span>Membro desde</span>
-            <span className="font-bold text-white">
-              {new Date(usuarioDados.criadoEm).toLocaleDateString('pt-BR')}
-            </span>
-          </div>
+          <p className="text-[11px] text-gray-500 text-center">
+            Membro desde {new Date(usuarioDados.criadoEm).toLocaleDateString('pt-BR')}
+          </p>
         )}
       </div>
 

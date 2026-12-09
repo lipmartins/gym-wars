@@ -123,8 +123,8 @@ export default function RankingScreen({ onNavigate }) {
   return (
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
-        <h2 className="font-bold text-base text-white flex items-center gap-2">
-          <i className="fa-solid fa-trophy text-brand"></i> Ranking da Temporada
+        <h2 className="font-bold text-base text-brand flex items-center gap-2">
+          <i className="fa-solid fa-trophy"></i> Ranking da Temporada
         </h2>
         <p className="text-xs text-gray-400">
           Os guerreiros com mais XP no Gym Wars. Complete treinos e check-ins para subir de nível.

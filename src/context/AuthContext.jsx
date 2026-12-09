@@ -544,7 +544,7 @@ function TelaVerificacaoEmail({ email }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#0d1117] text-white flex items-center justify-center p-4">
+    <div className="min-h-screen bg-darkBg text-white flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-4 fade-in">
         <div className="text-center pt-6 pb-2">
           <MailCheck className="w-12 h-12 text-brand mx-auto mb-3" />

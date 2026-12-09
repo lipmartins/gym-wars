@@ -78,8 +78,8 @@ export default function GraficoPeso({ pontos }) {
     >
       <defs>
         <linearGradient id={idGradiente} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#00FF87" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#00FF87" stopOpacity="0" />
+          <stop offset="0%" stopColor="#22c55e" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
         </linearGradient>
       </defs>
 
@@ -113,7 +113,7 @@ export default function GraficoPeso({ pontos }) {
       <path
         d={linha}
         fill="none"
-        stroke="#00FF87"
+        stroke="#22c55e"
         strokeWidth="2.5"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -140,8 +140,8 @@ export default function GraficoPeso({ pontos }) {
           cx={x(p)}
           cy={y(p.peso)}
           r={p === ultimo ? 5 : 3.5}
-          fill={p === ultimo ? '#00FF87' : '#0D0E15'}
-          stroke="#00FF87"
+          fill={p === ultimo ? '#22c55e' : '#0d1117'}
+          stroke="#22c55e"
           strokeWidth="2"
         >
           <title>{`${formatarDataEvolucao(p.data)} — ${formatarPeso(p.peso)} kg`}</title>
@@ -151,7 +151,7 @@ export default function GraficoPeso({ pontos }) {
         {formatarPeso(primeiro.peso)} kg
       </text>
       {ultimo !== primeiro && (
-        <text x={x(ultimo)} y={y(ultimo.peso) - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#00FF87">
+        <text x={x(ultimo)} y={y(ultimo.peso) - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#22c55e">
           {formatarPeso(ultimo.peso)} kg
         </text>
       )}
