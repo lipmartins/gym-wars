@@ -20,14 +20,13 @@ import DesafiosScreen from './screens/DesafiosScreen';
 import RecordesScreen from './screens/RecordesScreen';
 import DuelosScreen from './screens/DuelosScreen';
 import LojaScreen from './screens/LojaScreen';
-import SpotifyScreen from './screens/SpotifyScreen';
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
-const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'spotify'];
+const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja'];
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -102,7 +101,6 @@ export default function App() {
         {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'spotify' && <SpotifyScreen onNavigate={handleNavigate} context={navContext} />}
       </main>
 
       {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}

@@ -609,7 +609,15 @@ service cloud.firestore {
     // ocultoPor e apagadoEm (apagar a conversa só para si — ver regra de
     // update abaixo).
     match /chats_privados/{chatId} {
-      allow read: if isAuth() && request.auth.uid in resource.data.participantes;
+      // Leitura do documento do chat: o app faz getDoc para saber se o chat
+      // já existe antes de criá-lo. Um get de documento inexistente seria
+      // negado pela checagem de participantes (resource.data é nulo), e o
+      // setDoc nunca rodaria — por isso o chat nunca era criado e as
+      // mensagens (leitura e escrita, que dependem do documento pai)
+      // falhavam. Por isso o get permite documento inexistente; o list
+      // continua exigindo ser participante.
+      allow get: if isAuth() && (resource == null || request.auth.uid in resource.data.participantes);
+      allow list: if isAuth() && request.auth.uid in resource.data.participantes;
       allow create: if isAuth()
         && request.resource.data.participantes.size() == 2
         && request.auth.uid in request.resource.data.participantes
@@ -642,11 +650,17 @@ service cloud.firestore {
       // Só o autor apaga a própria mensagem. O campo createdAt é um
       // serverTimestamp (igual ao chat de grupo): a regra exige que ele seja
       // igual a request.time.
+      // Os participantes são derivados do próprio chatId (uid1_uid2), e não
+      // do documento pai: assim ler e enviar funcionam mesmo antes de o
+      // documento do chat existir (primeira abertura de um amigo novo), sem
+      // o erro "Não foi possível carregar as mensagens". O documento pai
+      // continua sendo a fonte oficial de participantes (a regra de create
+      // dele exige que participantes bata com o chatId).
       match /mensagens/{mensagemId} {
         allow read: if isAuth()
-          && request.auth.uid in get(/databases/$(database)/documents/chats_privados/$(chatId)).data.participantes;
+          && request.auth.uid in chatId.split('_');
         allow create: if isAuth()
-          && request.auth.uid in get(/databases/$(database)/documents/chats_privados/$(chatId)).data.participantes
+          && request.auth.uid in chatId.split('_')
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.user is string
           && request.resource.data.user.size() >= 1

@@ -448,7 +448,6 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'loja', label: 'Loja', icon: 'fa-store' },
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
-            { id: 'spotify', label: 'Música', icon: 'fa-music' },
             { id: 'como-funciona', label: 'Como funciona', icon: 'fa-circle-question' },
           ].map((item) => (
             <button
