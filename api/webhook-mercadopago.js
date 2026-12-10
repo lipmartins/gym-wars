@@ -4,37 +4,115 @@
 // aprovado E o valor pago confere com o preço do pacote no catálogo do
 // servidor. O crédito é feito pelo Admin SDK (que ignora as regras do
 // Firestore) e é idempotente: se a compra já está aprovada, não credita
-// de novo. O Mercado Pago reenvia a notificação se demorarmos — por isso
-// a função responde HTTP 200 rápido em todos os casos (inclusive quando
-// ignora a notificação). Nunca devolve o token nem detalhes internos.
-import admin from 'firebase-admin'
+// de novo.
+//
+// Segurança (AL-1/AL-2):
+// - A origem é autenticada pela assinatura do Mercado Pago (header
+//   x-signature, HMAC-SHA256 com o segredo do webhook). Sem o segredo
+//   configurado (MP_WEBHOOK_SECRET) o webhook REJEITA tudo (fail closed).
+// - O pagamento é amarrado à compra: confere uid, pacoteId e
+//   preference_id contra o documento em compras/{purchaseId}, e a moeda
+//   (BRL). Sem amarração, não credita.
+// - Falhas transitórias (MP fora do ar, compra não encontrada, Firestore)
+//   devolvem 500 para o Mercado Pago reenviar a notificação. 200 só para
+//   notificações processadas, já processadas (idempotência) ou
+//   definitivamente ignoráveis. Nunca devolve o token nem detalhes internos.
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { FieldValue } from 'firebase-admin/firestore'
 import { PACOTES_MOEDAS, getDb } from './_lib.js'
 
+// Definitivamente ignorável (não adianta o MP reenviar) → webhook 200.
+class NotificacaoIgnoravel extends Error {}
+// Assinatura ausente, inválida ou expirada → webhook 401.
+class AssinaturaInvalida extends Error {}
+// Transitório (o MP deve reenviar) → webhook 500.
+class FalhaTransitoria extends Error {}
+
+// Janela de validade da assinatura: protege contra replay de uma
+// notificação antiga com assinatura válida.
+const JANELA_ASSINATURA_SEG = 300
+
+// Valida a assinatura do Mercado Pago (x-signature + x-request-id).
+// Lança AssinaturaInvalida (assinatura ausente/inválida/expirada) ou
+// FalhaTransitoria (segredo não configurado — falhar fechado).
+function validarAssinaturaMp(req, pagamentoId) {
+  const secret = process.env.MP_WEBHOOK_SECRET
+  if (!secret) {
+    console.error('MP_WEBHOOK_SECRET não configurada — rejeitando webhook (fail closed)')
+    throw new FalhaTransitoria('Segredo do webhook não configurado')
+  }
+  const signature = req.headers?.['x-signature'] || ''
+  const requestId = req.headers?.['x-request-id'] || ''
+  const partes = Object.fromEntries(
+    String(signature)
+      .split(',')
+      .map((p) => {
+        const i = p.indexOf('=')
+        return i === -1 ? [p.trim(), ''] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]
+      })
+  )
+  const ts = partes.ts || ''
+  const v1 = partes.v1 || ''
+  if (!ts || !v1 || !requestId || !pagamentoId) {
+    throw new AssinaturaInvalida('Assinatura ausente ou incompleta')
+  }
+  const tsNum = Number(ts)
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > JANELA_ASSINATURA_SEG) {
+    throw new AssinaturaInvalida('Assinatura expirada ou timestamp inválido')
+  }
+  // String canônica conforme a documentação do Mercado Pago:
+  // "id:{data.id};request-id:{x-request-id};ts:{ts};"
+  const manifest = `id:${pagamentoId};request-id:${requestId};ts:${ts};`
+  const esperado = createHmac('sha256', secret).update(manifest).digest('hex')
+  const ok =
+    esperado.length === v1.length &&
+    timingSafeEqual(Buffer.from(esperado, 'utf8'), Buffer.from(v1, 'utf8'))
+  if (!ok) throw new AssinaturaInvalida('Assinatura inválida')
+}
+
 export default async function handler(req, res) {
+  // purchaseId fica disponível para o catch marcar tentativas suspeitas.
+  let purchaseId = null
+  let pagamentoId = null
   try {
     if (req.method !== 'POST') return res.status(200).json({ ok: true })
 
     // O MP envia { type: 'payment', data: { id } } no corpo, ou
     // topic=payment + id na query — aceite os dois formatos.
     const body = req.body || {}
+    pagamentoId =
+      body.data?.id ?? body.id ?? req.query?.['data.id'] ?? req.query?.id ?? null
+    pagamentoId = pagamentoId == null ? null : String(pagamentoId)
+
+    // Autentica a origem ANTES de qualquer outra coisa: sem assinatura
+    // válida, nada aqui dentro é confiável.
+    validarAssinaturaMp(req, pagamentoId)
+
     const tipo = body.type || body.topic || req.query?.topic || null
-    const pagamentoId = body.data?.id || body.id || req.query?.id || null
     if (tipo !== 'payment' || !pagamentoId) {
+      return res.status(200).json({ ok: true })
+    }
+    // O id do pagamento do MP é numérico; qualquer outra coisa não veio
+    // do MP — ignore definitivamente.
+    if (!/^\d+$/.test(pagamentoId)) {
+      console.error('pagamentoId não numérico no webhook:', pagamentoId)
       return res.status(200).json({ ok: true })
     }
 
     const mpToken = process.env.MP_ACCESS_TOKEN
     if (!mpToken) {
       console.error('MP_ACCESS_TOKEN não configurada (webhook)')
-      return res.status(200).json({ ok: true })
+      throw new FalhaTransitoria('MP_ACCESS_TOKEN não configurada')
     }
 
     const pagRes = await fetch(`https://api.mercadopago.com/v1/payments/${pagamentoId}`, {
       headers: { Authorization: `Bearer ${mpToken}` },
     })
     if (!pagRes.ok) {
+      // Transitório (MP fora do ar, pagamento ainda não visível): o MP
+      // reenvia a notificação se devolvermos 500.
       console.error('Falha ao buscar pagamento no Mercado Pago:', pagRes.status)
-      return res.status(200).json({ ok: true })
+      throw new FalhaTransitoria(`Falha ao buscar pagamento: ${pagRes.status}`)
     }
     const pagamento = await pagRes.json()
 
@@ -46,35 +124,45 @@ export default async function handler(req, res) {
     // external_reference = "<uid>|<pacoteId>|<purchaseId>" (criado em
     // criar-pagamento-moedas.js). Sem ele, não dá para saber o que creditar.
     const externalReference = String(pagamento.external_reference || '')
-    const [uid, pacoteId, purchaseId] = externalReference.split('|')
+    const [uid, pacoteId, parsedPurchaseId] = externalReference.split('|')
     const pacote = PACOTES_MOEDAS[pacoteId]
-    if (!uid || !pacote || !purchaseId) {
+    if (!uid || !pacote || !parsedPurchaseId) {
       console.error('external_reference inválido no pagamento', pagamentoId, ':', externalReference)
       return res.status(200).json({ ok: true })
     }
+    purchaseId = parsedPurchaseId
 
-    // Confere o valor pago com o preço do catálogo do servidor. Se divergir,
-    // NÃO credita: registra o problema na compra para conferência manual.
-    if (Math.abs(Number(pagamento.transaction_amount) - pacote.preco) > 0.01) {
+    // Confere a moeda e o valor pago com o catálogo do servidor. Se
+    // divergir, NÃO credita: registra o problema na compra para
+    // conferência manual.
+    if (
+      pagamento.currency_id !== 'BRL' ||
+      Math.abs(Number(pagamento.transaction_amount) - pacote.preco) > 0.01
+    ) {
       console.error(
-        'Valor divergente na compra',
+        'Valor/moeda divergente na compra',
         purchaseId,
         '— esperado',
         pacote.preco,
-        'recebido',
-        pagamento.transaction_amount
+        'BRL, recebido',
+        pagamento.transaction_amount,
+        pagamento.currency_id
       )
-      await getDb()
-        .doc(`compras/${purchaseId}`)
-        .set(
-          {
-            status: 'valor_divergente',
-            pagamentoId: String(pagamentoId),
-            valorRecebido: Number(pagamento.transaction_amount),
-          },
-          { merge: true }
-        )
-        .catch(() => {})
+      // A marcação é best-effort: se o Firestore falhar aqui, o pagamento
+      // continua sem crédito (o que importa) e o 200 é devolvido.
+      try {
+        await getDb()
+          .doc(`compras/${purchaseId}`)
+          .set(
+            {
+              status: 'valor_divergente',
+              pagamentoId: String(pagamentoId),
+              valorRecebido: Number(pagamento.transaction_amount),
+              moedaRecebida: pagamento.currency_id || null,
+            },
+            { merge: true }
+          )
+      } catch {}
       return res.status(200).json({ ok: true })
     }
 
@@ -83,27 +171,67 @@ export default async function handler(req, res) {
       const compraRef = db.doc(`compras/${purchaseId}`)
       const compraSnap = await tx.get(compraRef)
       if (!compraSnap.exists) {
-        // A compra pendente é criada antes de devolver o checkout; se não
-        // existe, algo está errado — não invente dados, só registre.
-        throw new Error(`compra ${purchaseId} não encontrada`)
+        // A compra pendente é criada antes da preferência; se não existe,
+        // pode ser uma notificação que chegou antes da gravação — o MP
+        // reenvia se devolvermos 500.
+        throw new FalhaTransitoria(`compra ${purchaseId} não encontrada`)
+      }
+      const compra = compraSnap.data()
+      // Amarração (AL-1): o pagamento precisa pertencer a esta compra —
+      // mesmo uid, mesmo pacote e mesma preferência que gerou o checkout.
+      if (
+        compra.uid !== uid ||
+        compra.pacoteId !== pacoteId ||
+        compra.preferenceId !== pagamento.preference_id
+      ) {
+        throw new NotificacaoIgnoravel(
+          `pagamento ${pagamentoId} não corresponde à compra ${purchaseId}`
+        )
       }
       // Idempotência: o MP pode notificar mais de uma vez o mesmo pagamento.
-      if (compraSnap.data().status === 'aprovado') return
-      const moedas = Number(compraSnap.data().moedas) || pacote.moedas
+      if (compra.status === 'aprovado') return
+      const moedas = Number(compra.moedas) || pacote.moedas
       tx.update(compraRef, {
         status: 'aprovado',
         pagamentoId: String(pagamentoId),
         aprovadoEm: new Date().toISOString(),
       })
       tx.update(db.doc(`users/${uid}`), {
-        moedas: admin.firestore.FieldValue.increment(moedas),
+        moedas: FieldValue.increment(moedas),
       })
     })
 
     return res.status(200).json({ ok: true })
   } catch (err) {
-    // Nunca quebre o webhook: o MP reenvia a notificação depois.
+    if (err instanceof AssinaturaInvalida) {
+      console.error('Webhook ignorado (assinatura):', err.message)
+      return res.status(401).json({ ok: false })
+    }
+    if (err instanceof NotificacaoIgnoravel) {
+      // Tentativa com assinatura válida mas pagamento que não pertence à
+      // compra: registra o alerta sem tocar no status da compra.
+      // A marcação é best-effort e nunca pode transformar o 200 em 500.
+      if (purchaseId) {
+        try {
+          await getDb()
+            .doc(`compras/${purchaseId}`)
+            .set(
+              {
+                alertaVinculo: {
+                  motivo: err.message,
+                  pagamentoId: pagamentoId ? String(pagamentoId) : null,
+                  em: new Date().toISOString(),
+                },
+              },
+              { merge: true }
+            )
+        } catch {}
+      }
+      console.error('Webhook ignorado:', err.message)
+      return res.status(200).json({ ok: true })
+    }
+    // Falha transitória ou erro inesperado: 500 para o MP reenviar.
     console.error('Erro no webhook-mercadopago:', err)
-    return res.status(200).json({ ok: true })
+    return res.status(500).json({ ok: false })
   }
 }

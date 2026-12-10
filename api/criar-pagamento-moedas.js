@@ -33,6 +33,21 @@ export default async function handler(req, res) {
     const purchaseId = `compra_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
     const externalReference = `${uid}|${pacoteId}|${purchaseId}`
 
+    // (AL-2) Grava a compra pendente ANTES de criar a preferência no MP:
+    // se a criação da preferência falhar, a compra existe para
+    // reconciliação; e o webhook sempre encontra o documento quando o
+    // pagamento chegar. Se esta gravação falhar, o erro cai no catch
+    // (500) e nenhuma preferência é criada.
+    await getDb().doc(`compras/${purchaseId}`).set({
+      uid,
+      pacoteId,
+      moedas,
+      preco: pacote.preco,
+      status: 'pendente',
+      preferenceId: null,
+      criadoEm: new Date().toISOString(),
+    })
+
     const prefRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
       method: 'POST',
       headers: { Authorization: `Bearer ${mpToken}`, 'Content-Type': 'application/json' },
@@ -59,17 +74,12 @@ export default async function handler(req, res) {
       return res.status(500).json({ erro: 'Não foi possível iniciar o pagamento. Tente novamente.' })
     }
 
-    // Registra a compra como pendente ANTES de devolver a URL — é este
-    // documento que o webhook usa para creditar (e para não creditar duas vezes).
-    await getDb().doc(`compras/${purchaseId}`).set({
-      uid,
-      pacoteId,
-      moedas,
-      preco: pacote.preco,
-      status: 'pendente',
-      preferenceId: pref.id || null,
-      criadoEm: new Date().toISOString(),
-    })
+    // Amarra a preferência à compra: o webhook confere preference_id.
+    // Se esta gravação falhar, NÃO devolve o init_point — o pagamento
+    // não poderia ser creditado depois.
+    await getDb()
+      .doc(`compras/${purchaseId}`)
+      .set({ preferenceId: pref.id || null }, { merge: true })
 
     return res.status(200).json({ init_point: pref.init_point })
   } catch (err) {
