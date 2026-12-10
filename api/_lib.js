@@ -2,6 +2,8 @@
 // Arquivos que começam com "_" NÃO viram endpoints — só
 // criar-pagamento-moedas.js e webhook-mercadopago.js são rotas.
 import admin from 'firebase-admin'
+import { getAuth } from 'firebase-admin/auth'
+import { getFirestore } from 'firebase-admin/firestore'
 
 // Catálogo de pacotes de moedas — A ÚNICA fonte de verdade do preço.
 // O cliente nunca envia preço: só o pacoteId, validado aqui no servidor.
@@ -19,18 +21,21 @@ export const APP_URL = 'https://gym-wars-np98.vercel.app'
 // A service account chega pela variável FIREBASE_SERVICE_ACCOUNT_KEY
 // (o JSON da service account codificado em base64 — nunca commitar o
 // valor; ele vive só nas variáveis de ambiente do Vercel).
+// ATENÇÃO (firebase-admin v13+): `admin.credential` não existe mais na
+// importação ESM — a credencial é `admin.cert(...)` direto — e o App não
+// tem mais `.auth()`/`.firestore()`; usa-se getAuth(app)/getFirestore(app).
 let adminApp = null
 export function getAdmin() {
   if (adminApp) return adminApp
   const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_KEY
   if (!b64) throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY não configurada')
   const serviceAccount = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'))
-  adminApp = admin.initializeApp({ credential: admin.credential.cert(serviceAccount) })
+  adminApp = admin.initializeApp({ credential: admin.cert(serviceAccount) })
   return adminApp
 }
 
 export function getDb() {
-  return getAdmin().firestore()
+  return getFirestore(getAdmin())
 }
 
 // Dia do mês em São Paulo (a promoção é mensal, no fuso do Brasil —
@@ -79,7 +84,7 @@ export async function validarIdToken(req) {
     throw err
   }
   try {
-    const decoded = await getAdmin().auth().verifyIdToken(token)
+    const decoded = await getAuth(getAdmin()).verifyIdToken(token)
     return decoded.uid
   } catch (e) {
     // Loga a causa real (ex.: chave do servidor inválida, token expirado)
