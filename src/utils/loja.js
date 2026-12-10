@@ -170,6 +170,17 @@ export const ITENS_LOJA = [
     cor: '#a855f7',
     gradiente: 'linear-gradient(135deg, #2e1065 0%, #7c3aed 55%, #d946ef 100%)',
   },
+  {
+    id: 'banner-stickman-biceps',
+    tipo: 'banner',
+    nome: 'Banner Stickman',
+    descricao: 'Um Stickman musculoso fazendo bíceps — só para os mais fortes.',
+    preco: 4000,
+    icone: 'fa-dumbbell',
+    cor: '#00FF87',
+    gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
+    imagem: '/banners/stickman-biceps.png',
+  },
 
   // --- Cores de nickname (mudam a cor do @nickname em todo o app) ---
   {
@@ -411,6 +422,29 @@ export function corNickname(perfil) {
  */
 export function bannerEquipado(perfil) {
   return itemEquipadoPorTipo(perfil, 'banner')
+}
+
+/**
+ * Estilo de fundo do cartão de perfil para um banner equipado.
+ * Banner com imagem: a imagem cobre o cartão (o gradiente fica por trás,
+ * como fallback se a imagem falhar). Banner sem imagem: só o gradiente.
+ * Sem banner: só a cor de fundo.
+ * @param {Object|null} banner - item de banner do catálogo ou null
+ * @param {string} corFundo - cor de fundo quando não há banner
+ * @returns {Object} estilo inline para o cartão
+ */
+export function estiloFundoBanner(banner, corFundo = '#181926') {
+  if (!banner) return { backgroundColor: corFundo }
+  if (banner.imagem) {
+    const camadas = banner.gradiente ? `url(${banner.imagem}), ${banner.gradiente}` : `url(${banner.imagem})`
+    return {
+      backgroundImage: camadas,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundColor: corFundo,
+    }
+  }
+  return { backgroundImage: banner.gradiente, backgroundColor: corFundo }
 }
 
 /**

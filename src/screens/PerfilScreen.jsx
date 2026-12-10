@@ -11,7 +11,7 @@ import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 
@@ -213,9 +213,7 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Cartão do usuário — com o banner equipado como fundo, se houver */}
       <div
         className="p-4 rounded-xl border border-gray-800 space-y-4"
-        style={banner
-          ? { backgroundImage: banner.gradiente, backgroundColor: '#181926' }
-          : { backgroundColor: '#181926' }}
+        style={estiloFundoBanner(banner)}
       >
         <div className="flex items-center gap-4">
           <div className="flex flex-col items-center gap-1 shrink-0">

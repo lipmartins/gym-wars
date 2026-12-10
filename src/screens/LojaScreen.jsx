@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import {
   ITENS_LOJA, TIPOS_ITEM, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
-  equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
+  equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner,
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto,
 } from '../utils/loja'
@@ -305,7 +305,13 @@ export default function LojaScreen({ onNavigate }) {
             className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 flex flex-col"
           >
             <div className="flex items-center gap-3">
-              {item.tipo === 'moldura' ? (
+              {item.imagem ? (
+                <img
+                  src={item.imagem}
+                  alt={item.nome}
+                  className="w-14 h-14 rounded-lg object-cover object-right shrink-0 border border-gray-700"
+                />
+              ) : item.tipo === 'moldura' ? (
                 <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={item} />
               ) : item.tipo === 'emote' ? (
                 <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 bg-gray-800/80">
@@ -530,7 +536,8 @@ export default function LojaScreen({ onNavigate }) {
 // - Tema: o mock usa a cor do tema como destaque (borda do card, título,
 //   barra de XP e botão) — a aplicação visual de temas no app ainda não
 //   existe, então a prévia é só um mock, sem mudar nada fora do modal.
-// - Banner: o fundo do cartão do mock vira o gradiente do banner.
+// - Banner: o fundo do cartão do mock vira o gradiente do banner — ou a
+//   imagem do banner, quando ele tiver uma (ex.: Banner Stickman).
 // - Cor de nick: o @nickname do mock aparece na cor do item.
 // - Figurinha: o mock mostra o emoji grande (não é equipável; depois de
 //   comprada, é só usar no chat).
@@ -608,8 +615,7 @@ function PreviaItem({
             className="rounded-xl border p-4 flex items-center gap-3"
             style={{
               borderColor: `${corDestaque}66`,
-              backgroundImage: bannerPrevia ? bannerPrevia.gradiente : undefined,
-              backgroundColor: bannerPrevia ? undefined : '#111827',
+              ...estiloFundoBanner(bannerPrevia, '#111827'),
             }}
           >
             <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />

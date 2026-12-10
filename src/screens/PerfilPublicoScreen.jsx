@@ -4,7 +4,7 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 
@@ -128,9 +128,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
       {/* Cartão do usuário — somente leitura, com o banner equipado */}
       <div
         className="p-4 rounded-xl border border-gray-800 space-y-4"
-        style={banner
-          ? { backgroundImage: banner.gradiente, backgroundColor: '#181926' }
-          : { backgroundColor: '#181926' }}
+        style={estiloFundoBanner(banner)}
       >
         <div className="flex items-center gap-4">
           <Avatar photoURL={perfil.photoURL} nome={nomeExibicao(perfil)} size="lg" frame={molduraEquipada} />
