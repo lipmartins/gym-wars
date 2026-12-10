@@ -13,6 +13,8 @@
 // - O pagamento é amarrado à compra: confere uid, pacoteId e
 //   preference_id contra o documento em compras/{purchaseId}, e a moeda
 //   (BRL). Sem amarração, não credita.
+// - (B-10) pagamentoId só aceito se for string de dígitos, antes de
+//   qualquer uso — nunca interpolado cru na URL da API do MP.
 // - Falhas transitórias (MP fora do ar, compra não encontrada, Firestore)
 //   devolvem 500 para o Mercado Pago reenviar a notificação. 200 só para
 //   notificações processadas, já processadas (idempotência) ou
@@ -84,18 +86,21 @@ export default async function handler(req, res) {
       body.data?.id ?? body.id ?? req.query?.['data.id'] ?? req.query?.id ?? null
     pagamentoId = pagamentoId == null ? null : String(pagamentoId)
 
+    // (B-10) O id do pagamento do MP é numérico; qualquer outro formato
+    // não veio do MP — rejeitar com 200 silencioso ANTES de qualquer
+    // outro uso (assinatura ou URL da API), para que valores com "/",
+    // "?" ou ".." nunca alterem o caminho da requisição ao MP.
+    if (pagamentoId !== null && !/^\d+$/.test(pagamentoId)) {
+      console.error('pagamentoId não numérico no webhook:', pagamentoId)
+      return res.status(200).json({ ok: true })
+    }
+
     // Autentica a origem ANTES de qualquer outra coisa: sem assinatura
     // válida, nada aqui dentro é confiável.
     validarAssinaturaMp(req, pagamentoId)
 
     const tipo = body.type || body.topic || req.query?.topic || null
     if (tipo !== 'payment' || !pagamentoId) {
-      return res.status(200).json({ ok: true })
-    }
-    // O id do pagamento do MP é numérico; qualquer outra coisa não veio
-    // do MP — ignore definitivamente.
-    if (!/^\d+$/.test(pagamentoId)) {
-      console.error('pagamentoId não numérico no webhook:', pagamentoId)
       return res.status(200).json({ ok: true })
     }
 

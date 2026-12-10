@@ -27,11 +27,18 @@ export const APP_URL = 'https://gym-wars-np98.vercel.app'
 let adminApp = null
 export function getAdmin() {
   if (adminApp) return adminApp
-  const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_KEY
-  if (!b64) throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY não configurada')
-  const serviceAccount = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'))
-  adminApp = admin.initializeApp({ credential: admin.cert(serviceAccount) })
-  return adminApp
+  // (B-9) Detalhe interno nunca vaza para o cliente: o motivo real vai
+  // só para o log do servidor; quem chama recebe erro genérico.
+  try {
+    const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_KEY
+    if (!b64) throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY não configurada')
+    const serviceAccount = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'))
+    adminApp = admin.initializeApp({ credential: admin.cert(serviceAccount) })
+    return adminApp
+  } catch (err) {
+    console.error('getAdmin falhou ao inicializar o Firebase Admin:', err?.message || err)
+    throw new Error('Serviço indisponível')
+  }
 }
 
 export function getDb() {
@@ -47,21 +54,50 @@ export function diaDoMesSaoPaulo() {
 }
 
 // Lê a config da loja (promoção). Se o documento não existir, sem promoção.
+// (B-12) Os valores passam por normalização: só o admin escreve
+// config/loja, mas um erro de digitação (ex.: 2500 em vez de 25) não
+// pode multiplicar as moedas entregues.
 export async function lerConfigLoja() {
   try {
     const snap = await getDb().doc('config/loja').get()
     if (!snap.exists) return { promoAtiva: false, promoBonusPercentual: 0, promoDiasDoMes: [] }
-    return snap.data()
+    return normalizarConfigLoja(snap.data())
   } catch (err) {
     console.error('Erro ao ler config/loja:', err)
     return { promoAtiva: false, promoBonusPercentual: 0, promoDiasDoMes: [] }
   }
 }
 
+// (B-12) Bônus de promoção válido: número entre 0 e 100 (%). Qualquer
+// outro valor (texto, NaN, negativo, > 100) vira 0 — nunca multiplica
+// as moedas além do dobro.
+export function bonusPromocaoValido(config) {
+  const bonus = Number(config?.promoBonusPercentual)
+  if (!Number.isFinite(bonus)) return 0
+  return Math.min(100, Math.max(0, bonus))
+}
+
+// (B-12) Dias de promoção válidos: só inteiros de 1 a 31. Valores
+// fora disso (0, 32, texto, decimal) são descartados.
+export function diasPromocaoValidos(config) {
+  const dias = Array.isArray(config?.promoDiasDoMes) ? config.promoDiasDoMes : []
+  return dias.filter((d) => Number.isInteger(d) && d >= 1 && d <= 31)
+}
+
+// (B-12) Devolve a config com bônus clampado e dias filtrados.
+export function normalizarConfigLoja(config) {
+  return {
+    ...config,
+    promoAtiva: config?.promoAtiva === true,
+    promoBonusPercentual: bonusPromocaoValido(config),
+    promoDiasDoMes: diasPromocaoValidos(config),
+  }
+}
+
 // A promoção vale nos dias do mês listados em promoDiasDoMes (ex.: [1..7]).
 export function promoVigente(config) {
   if (!config?.promoAtiva) return false
-  const dias = Array.isArray(config.promoDiasDoMes) ? config.promoDiasDoMes : []
+  const dias = diasPromocaoValidos(config)
   if (dias.length === 0) return false
   return dias.includes(diaDoMesSaoPaulo())
 }
@@ -69,12 +105,32 @@ export function promoVigente(config) {
 // Moedas entregues por um pacote, já com o bônus da promoção (se vigente).
 // O PREÇO nunca muda com a promoção — só a quantidade de moedas.
 export function moedasDoPacote(pacote, config) {
-  const bonus = promoVigente(config) ? Number(config.promoBonusPercentual || 0) : 0
+  const bonus = promoVigente(config) ? bonusPromocaoValido(config) : 0
+  // (B-12) Log no servidor sempre que a promoção aumenta as moedas —
+  // facilita auditar quantas moedas extras foram entregues e por quê.
+  if (bonus > 0) {
+    console.log(
+      `Promoção aplicada ao ${pacote.id}: +${bonus}% (base ${pacote.moedas} → ${Math.floor(pacote.moedas * (1 + bonus / 100))} moedas)`
+    )
+  }
   return Math.floor(pacote.moedas * (1 + bonus / 100))
 }
 
 // Valida o Firebase ID Token do header Authorization: Bearer <idToken>.
 // Devolve o uid ou lança um erro com `status` (401).
+//
+// (B-11 — PENDENTE, deliberado) Não há checagem de revogação aqui: a
+// forma do Admin SDK seria verifyIdToken(token, true), mas importar o
+// módulo de auth do firebase-admin v14 carrega `jwks-rsa`, que faz
+// require() do `jose` (só ESM) e derruba a função na Vercel com
+// ERR_REQUIRE_ESM — foi exatamente o que já quebrou a compra em
+// 10/12/2026. A única alternativa sem o Admin SDK seria a API REST do
+// Identity Toolkit (accounts:lookup com access token OAuth2 gerado da
+// service account), que não é um drop-in simples: exige um fluxo novo
+// de autenticação servidor→Google, uma chamada extra por compra e uma
+// decisão de fail-open/fail-closed. Não inventado aqui; fica pendente
+// para implementação dedicada. Mitigação atual: o ID Token expira em
+// ~1h, então um token revogado só vale dentro dessa janela.
 //
 // A verificação é feita direto com `jose` (ESM), e NÃO com
 // getAuth(admin).verifyIdToken(): o módulo de auth do firebase-admin v14
