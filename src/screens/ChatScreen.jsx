@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc, updateDoc, arrayUnion } from 'firebase/firestore'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 
 export default function ChatScreen({ context, onNavigate }) {
@@ -11,6 +11,9 @@ export default function ChatScreen({ context, onNavigate }) {
   const [mensagens, setMensagens] = useState([])
   const [texto, setTexto] = useState('')
   const boxRef = useRef(null)
+  // Mapa uid -> timestamp de quando cada um apagou a conversa (só privado).
+  // Mensagens anteriores a esse timestamp não são exibidas para quem apagou.
+  const [apagadoEm, setApagadoEm] = useState(null)
 
   const { tipo, id, nome } = context || {}
 
@@ -51,6 +54,27 @@ export default function ChatScreen({ context, onNavigate }) {
     return () => unsub()
   }, [chatIdFinal, tipo])
 
+  // 1b. Escutar o documento pai do chat privado (só privado) para obter o
+  // apagadoEm de forma reativa. Grupo não tem apagar conversa.
+  useEffect(() => {
+    if (tipo !== 'privado' || !chatIdFinal) {
+      setApagadoEm(null)
+      return
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'chats_privados', chatIdFinal),
+      (snap) => {
+        setApagadoEm(snap.exists() ? (snap.data().apagadoEm || null) : null)
+      },
+      (err) => {
+        console.error('Erro ao escutar chat privado:', err)
+      }
+    )
+
+    return () => unsub()
+  }, [chatIdFinal, tipo])
+
   // Rolar para o final quando novas mensagens chegarem
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
@@ -69,9 +93,11 @@ export default function ChatScreen({ context, onNavigate }) {
         const chatSnap = await getDoc(chatDocRef)
         if (!chatSnap.exists()) {
           await setDoc(chatDocRef, {
-            participantes: [user.uid, id],
-            criadoEm: serverTimestamp()
+            participantes: [user.uid, id]
           })
+        } else if (Array.isArray(chatSnap.data().ocultoPor) && chatSnap.data().ocultoPor.length > 0) {
+          // Uma mensagem nova faz a conversa voltar a aparecer para os dois
+          await updateDoc(chatDocRef, { ocultoPor: [] })
         }
       }
 
@@ -116,6 +142,39 @@ export default function ChatScreen({ context, onNavigate }) {
     }
   }
 
+  // 3b. Apagar a conversa só para mim (chat privado): esconde a conversa
+  // da minha lista; a outra pessoa continua vendo tudo. Uma mensagem nova
+  // faz a conversa voltar a aparecer para os dois (ver enviar()).
+  const apagarConversa = async () => {
+    if (tipo !== 'privado') return
+    if (!window.confirm('Apagar esta conversa só para você? A outra pessoa continuará vendo as mensagens.')) return
+    if (!chatIdFinal || !user?.uid) return
+
+    try {
+      await updateDoc(doc(db, 'chats_privados', chatIdFinal), {
+        [`apagadoEm.${user.uid}`]: serverTimestamp(),
+        ocultoPor: arrayUnion(user.uid)
+      })
+      toast.showToast('Conversa apagada só para você.', 'success')
+      onNavigate('amigos')
+    } catch (e) {
+      console.error('Erro ao apagar conversa:', e)
+      toast.showToast('Não foi possível apagar a conversa.', 'error')
+    }
+  }
+
+  // Mensagens a exibir: no chat privado, quem apagou a conversa só vê as
+  // mensagens enviadas DEPOIS de apagar. Mensagem com createdAt nulo
+  // (pendente, acabou de ser enviada) sempre aparece. Sem apagadoEm, tudo.
+  const apagadoEmUid = tipo === 'privado' && user?.uid && apagadoEm ? apagadoEm[user.uid] : null
+  const mensagensVisiveis = apagadoEmUid
+    ? mensagens.filter((m) => {
+        if (!m.createdAt) return true
+        const ts = typeof m.createdAt.toMillis === 'function' ? m.createdAt.toMillis() : null
+        return ts === null ? true : ts > apagadoEmUid.toMillis()
+      })
+    : mensagens
+
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center border-b border-gray-800 pb-2">
@@ -123,14 +182,24 @@ export default function ChatScreen({ context, onNavigate }) {
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
         <h2 className="text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
-        <span className="w-12"></span>
+        {tipo === 'privado' ? (
+          <button
+            onClick={apagarConversa}
+            title="Apagar conversa só para mim"
+            className="w-12 flex justify-end text-red-400/70 hover:text-red-400 text-sm"
+          >
+            <i className="fa-solid fa-trash"></i>
+          </button>
+        ) : (
+          <span className="w-12"></span>
+        )}
       </div>
 
       <div ref={boxRef} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex-1 overflow-y-auto space-y-3">
-        {mensagens.length === 0 ? (
+        {mensagensVisiveis.length === 0 ? (
           <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
         ) : (
-          mensagens.map((m) => {
+          mensagensVisiveis.map((m) => {
             const souEu = m.senderId === user?.uid
             return (
               <div key={m.id} className={`flex flex-col ${souEu ? 'items-end' : 'items-start'}`}>

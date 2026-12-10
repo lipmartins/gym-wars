@@ -20,7 +20,8 @@ import {
   deleteDoc, 
   addDoc,
   getDocs,
-  limit
+  limit,
+  serverTimestamp
 } from 'firebase/firestore'
 
 export default function AmigosScreen({ onNavigate }) {
@@ -38,6 +39,9 @@ export default function AmigosScreen({ onNavigate }) {
   // Uids de amigos com quem já existe um duelo ativo nesta semana
   const [duelosAtivosUids, setDuelosAtivosUids] = useState(new Set())
   const [desafiandoUid, setDesafiandoUid] = useState(null)
+  // Ids dos chats privados que o usuário logado apagou só para si
+  // (campo ocultoPor no documento chats_privados/{chatId})
+  const [chatsOcultos, setChatsOcultos] = useState(new Set())
 
   // QR Code: exibir o próprio QR e ler o QR de outro usuário
   const [mostrarMeuQr, setMostrarMeuQr] = useState(false)
@@ -146,6 +150,34 @@ export default function AmigosScreen({ onNavigate }) {
     }
     carregar()
     return () => { cancelado = true }
+  }, [user?.uid])
+
+  // 2c. Conversas apagadas só para mim: escuta os chats privados do usuário
+  // e marca os chatIds em que o uid logado está no campo ocultoPor. A aba
+  // "chats" esconde essas conversas; uma mensagem nova limpa o ocultoPor
+  // e a conversa volta a aparecer (ver ChatScreen.enviar).
+  useEffect(() => {
+    if (!user?.uid) return
+
+    const qChats = query(
+      collection(db, 'chats_privados'),
+      where('participantes', 'array-contains', user.uid)
+    )
+
+    const unsub = onSnapshot(qChats, (snapshot) => {
+      const ocultos = new Set()
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data()
+        if (Array.isArray(data.ocultoPor) && data.ocultoPor.includes(user.uid)) {
+          ocultos.add(docSnap.id)
+        }
+      })
+      setChatsOcultos(ocultos)
+    }, (err) => {
+      console.error('Erro ao carregar conversas ocultas:', err)
+    })
+
+    return () => unsub()
   }, [user?.uid])
 
   // 3. Carregar Solicitações Recebidas e Enviadas em Tempo Real
@@ -287,6 +319,26 @@ export default function AmigosScreen({ onNavigate }) {
     })
   }
 
+  // 8a. Apagar a conversa só para mim: esconde a conversa da minha lista;
+  // a outra pessoa continua vendo tudo. Uma mensagem nova faz a conversa
+  // voltar a aparecer para os dois.
+  const handleApagarConversa = async (amigo) => {
+    if (!user?.uid || !amigo?.id) return
+    if (!window.confirm('Apagar esta conversa só para você? A outra pessoa continuará vendo as mensagens.')) return
+
+    const chatId = [user.uid, amigo.id].sort().join('_')
+    try {
+      await updateDoc(doc(db, 'chats_privados', chatId), {
+        [`apagadoEm.${user.uid}`]: serverTimestamp(),
+        ocultoPor: arrayUnion(user.uid)
+      })
+      toast.showToast('Conversa apagada só para você.', 'success')
+    } catch (err) {
+      console.error('Erro ao apagar conversa:', err)
+      toast.showToast('Não foi possível apagar a conversa.', 'error')
+    }
+  }
+
   // 8b. Desafiar amigo para um duelo 1x1 na semana atual
   const handleDesafiarAmigo = async (amigo) => {
     if (!user?.uid || amigo.id === user.uid) return
@@ -416,6 +468,12 @@ export default function AmigosScreen({ onNavigate }) {
   })
 
   const idsComSolicitacaoEnviada = solicitacoesEnviadas.map(s => s.paraUid)
+
+  // Conversas da aba "chats": esconde as que o usuário apagou só para si
+  const conversasVisiveis = amigosDetalhes.filter((amigo) => {
+    const chatId = [user.uid, amigo.id].sort().join('_')
+    return !chatsOcultos.has(chatId)
+  })
 
   return (
     <section className="space-y-4">
@@ -694,9 +752,11 @@ export default function AmigosScreen({ onNavigate }) {
           <h3 className="font-bold text-gray-300 text-xs">Suas Conversas Ativas</h3>
           {amigosDetalhes.length === 0 ? (
             <p className="text-xs text-gray-500 italic">Adicione amigos na aba ao lado para iniciar conversas.</p>
+          ) : conversasVisiveis.length === 0 ? (
+            <p className="text-xs text-gray-500 italic">Nenhuma conversa ativa. As conversas apagadas voltam a aparecer quando chegar uma mensagem nova.</p>
           ) : (
             <div className="space-y-2">
-              {amigosDetalhes.map((amigo) => (
+              {conversasVisiveis.map((amigo) => (
                 <div key={amigo.id} onClick={() => handleAbrirChatComAmigo(amigo)} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800 hover:border-brand/40 cursor-pointer transition-all">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
@@ -707,7 +767,16 @@ export default function AmigosScreen({ onNavigate }) {
                       <p className="text-[10px] text-gray-400">Clique para abrir a conversa</p>
                     </div>
                   </div>
-                  <i className="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleApagarConversa(amigo) }}
+                      title="Apagar conversa só para mim"
+                      className="text-red-400/70 hover:text-red-400 text-xs p-2"
+                    >
+                      <i className="fa-solid fa-trash"></i>
+                    </button>
+                    <i className="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+                  </div>
                 </div>
               ))}
             </div>

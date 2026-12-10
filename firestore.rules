@@ -604,8 +604,10 @@ service cloud.firestore {
     // chats_privados/{chatId} — conversas 1 a 1
     // =========================================================================
     // O id do documento é os dois uids ordenados e unidos por "_" (o código
-    // gera assim). Só os dois participantes leem. O documento em si nunca é
-    // atualizado nem apagado pelo app.
+    // gera assim). Só os dois participantes leem. O documento nunca é
+    // apagado pelo app; as únicas atualizações permitidas são os campos
+    // ocultoPor e apagadoEm (apagar a conversa só para si — ver regra de
+    // update abaixo).
     match /chats_privados/{chatId} {
       allow read: if isAuth() && request.auth.uid in resource.data.participantes;
       allow create: if isAuth()
@@ -615,15 +617,31 @@ service cloud.firestore {
         && (chatId == request.resource.data.participantes[0] + '_' + request.resource.data.participantes[1]
             || chatId == request.resource.data.participantes[1] + '_' + request.resource.data.participantes[0])
         && request.resource.data.keys().hasOnly(['participantes']);
-      allow update, delete: if false;
+      allow delete: if false;
+      // Apagar conversa só para si: um participante pode alterar SOMENTE os
+      // campos ocultoPor e apagadoEm. ocultoPor lista no máximo os 2 uids
+      // dos participantes; apagadoEm é um mapa uid -> timestamp cujas chaves
+      // são um subconjunto dos participantes. Qualquer outro campo alterado,
+      // adicionado ou removido nega a escrita.
+      allow update: if isAuth()
+        && request.auth.uid in resource.data.participantes
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ocultoPor', 'apagadoEm'])
+        && request.resource.data.ocultoPor is list
+        && request.resource.data.ocultoPor.size() <= 2
+        && request.resource.data.ocultoPor.toSet()
+             .difference(request.resource.data.participantes.toSet()).size() == 0
+        && (!('apagadoEm' in request.resource.data)
+            || (request.resource.data.apagadoEm is map
+                && request.resource.data.apagadoEm.keys().toSet()
+                     .difference(request.resource.data.participantes.toSet()).size() == 0));
 
       // -----------------------------------------------------------------------
       // chats_privados/{chatId}/mensagens/{id} — mensagens da DM
       // -----------------------------------------------------------------------
       // Só os participantes leem e escrevem; quem envia é o próprio usuário.
-      // Só o autor apaga a própria mensagem. O campo createdAt aqui é uma
-      // string ISO (o código usa new Date().toISOString(), diferente do chat
-      // de grupo, que usa serverTimestamp).
+      // Só o autor apaga a própria mensagem. O campo createdAt é um
+      // serverTimestamp (igual ao chat de grupo): a regra exige que ele seja
+      // igual a request.time.
       match /mensagens/{mensagemId} {
         allow read: if isAuth()
           && request.auth.uid in get(/databases/$(database)/documents/chats_privados/$(chatId)).data.participantes;
@@ -636,8 +654,7 @@ service cloud.firestore {
           && request.resource.data.texto is string
           && request.resource.data.texto.size() >= 1
           && request.resource.data.texto.size() <= 2000
-          && request.resource.data.createdAt is string
-          && request.resource.data.createdAt.size() <= 40
+          && request.resource.data.createdAt == request.time
           && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
           && request.resource.data.keys().hasOnly([
             'senderId', 'user', 'texto', 'createdAt', 'fotoURL'
