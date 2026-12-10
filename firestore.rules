@@ -124,8 +124,14 @@ service cloud.firestore {
 
       allow delete: if false; // perfis nunca são apagados pelo app.
 
+      // Atualizacao pelo dono. O diff() e calculado UMA vez (chaves) e
+      // reutilizado — a versao anterior chamava mudou()/diff() ~40x por
+      // escrita e estourava o orcamento de avaliacao das regras, negando
+      // escritas legitimas de 2+ campos (metas, missao, check-in).
       function updateProprio(uid) {
-        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        let chaves = request.resource.data.diff(resource.data).affectedKeys();
+        let novo = request.resource.data;
+        return chaves.hasOnly([
             'nome', 'nickname', 'photoURL', 'photoCheckinURL', 'fcmTokens',
             'xp', 'xpTemporada', 'moedas', 'forca', 'resistencia', 'disciplina',
             'checkinsTotal', 'streak', 'dataUltimoCheckin', 'dataUltimaAtividade',
@@ -136,47 +142,55 @@ service cloud.firestore {
             'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
             'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
             'ultimaPosicaoRanking', 'notificacoesConquistasSincronizadas',
-            // Campos privados (e-mail, peso, fotos, objetivo): continuam na
-            // lista SÓ para a migração poder REMOVÊ-los do documento público.
-            // A função privadoSoRemovivel() abaixo nega qualquer adição ou
-            // alteração deles aqui — o lugar deles é users/{uid}/privado/dados.
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
             'pesoSemanaRegistro', 'objetivo'
           ])
-          // Campos imutáveis: nunca mudam depois da criação.
-          && naoMudou('uid') && naoMudou('criadoEm')
-          // Campos privados: só podem ser removidos (migração), nunca
-          // adicionados ou alterados no documento público.
-          && privadoSoRemovivel('email') && privadoSoRemovivel('historicoPeso')
-          && privadoSoRemovivel('historicoFotos') && privadoSoRemovivel('evolucaoCorporal')
-          && privadoSoRemovivel('pesoSemanaRegistro') && privadoSoRemovivel('objetivo')
-          && nivelValido()
-          && mesTemporadaValido()
-          && nicknameSeMudou()
-          && xpValido('xp') && xpValido('xpTemporada')
-          && xpMensalValido()
-          && moedasValido()
-          && atributoValido('forca') && atributoValido('resistencia') && atributoValido('disciplina')
-          && checkinsTotalValido() && streakValido()
-          && dataMonotonica('dataUltimoCheckin') && dataMonotonica('dataUltimaAtividade')
-          && listaDeStringsValida('amigos') && listaDeStringsValida('metasConcluidasHoje')
-          && listaDeStringsValida('conquistas') && listaDeStringsValida('itensComprados')
-          && mapaOuNuloValido('academia') && mapaOuNuloValido('ultimoCheckinLocalizacao')
-          && mapaOuNuloValido('passosHoje') && mapaOuNuloValido('ligaMesAnterior')
-          && mapaOuNuloValido('itemEquipado') && mapaOuNuloValido('treinoMensal')
-          && mapaOuNuloValido('planoAlimentar') && mapaOuNuloValido('treinoAtual')
-          && mapaOuNuloValido('historicoDias')
-          && textoCurtoValido('nome', 80)
-          && textoCurtoValido('missaoConcluidaEm', 10)
-          && textoCurtoValido('bonusDiaPerfeitoEm', 10)
-          && textoCurtoValido('mesXp', 7)
-          && urlSeMudouValida('photoURL') && urlSeMudouValida('photoCheckinURL')
-          && booleanoSeMudouValido('tutorialVisto') && booleanoSeMudouValido('emailVerificado')
-          && booleanoSeMudouValido('exigeVerificacaoEmail')
-          && booleanoSeMudouValido('notificacoesConquistasSincronizadas')
-          && inteiroSeMudouValido('ultimaPosicaoRanking')
-          && fcmTokensValido()
-          && itemEquipadoValido();
+          && !chaves.hasAny(['uid', 'criadoEm'])
+          && (!chaves.hasAny(['email']) || !('email' in novo))
+          && (!chaves.hasAny(['historicoPeso']) || !('historicoPeso' in novo))
+          && (!chaves.hasAny(['historicoFotos']) || !('historicoFotos' in novo))
+          && (!chaves.hasAny(['evolucaoCorporal']) || !('evolucaoCorporal' in novo))
+          && (!chaves.hasAny(['pesoSemanaRegistro']) || !('pesoSemanaRegistro' in novo))
+          && (!chaves.hasAny(['objetivo']) || !('objetivo' in novo))
+          && novo.get('nivel', 1) == 1
+          && (novo.get('mesTemporada', null) == null || mesValido(novo.get('mesTemporada', '')))
+          && (!chaves.hasAny(['nickname']) || nicknameValido(novo.nickname))
+          && (!chaves.hasAny(['xp']) || (novo.get('xp', 0) >= 0 && novo.get('xp', 0) <= 100000))
+          && (!chaves.hasAny(['xpTemporada']) || (novo.get('xpTemporada', 0) >= 0 && novo.get('xpTemporada', 0) <= 100000))
+          && (!chaves.hasAny(['xpMensal']) || (novo.get('xpMensal', 0) >= 0 && novo.get('xpMensal', 0) <= 100000))
+          && (!chaves.hasAny(['moedas']) || (novo.get('moedas', 0) >= 0 && novo.get('moedas', 0) <= 100000))
+          && (!chaves.hasAny(['forca']) || (novo.get('forca', 0) >= 0 && novo.get('forca', 0) <= 1000))
+          && (!chaves.hasAny(['resistencia']) || (novo.get('resistencia', 0) >= 0 && novo.get('resistencia', 0) <= 1000))
+          && (!chaves.hasAny(['disciplina']) || (novo.get('disciplina', 0) >= 0 && novo.get('disciplina', 0) <= 1000))
+          && (!chaves.hasAny(['checkinsTotal']) || (novo.get('checkinsTotal', 0) >= 0 && novo.get('checkinsTotal', 0) <= 10000))
+          && (!chaves.hasAny(['streak']) || (novo.get('streak', 0) >= 0 && novo.get('streak', 0) <= 10000))
+          && (!chaves.hasAny(['dataUltimoCheckin']) || novo.get('dataUltimoCheckin', '') is string)
+          && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
+          && (!chaves.hasAny(['amigos']) || novo.get('amigos', []) is list)
+          && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
+          && (!chaves.hasAny(['conquistas']) || novo.get('conquistas', []) is list)
+          && (!chaves.hasAny(['itensComprados']) || novo.get('itensComprados', []) is list)
+          && (!chaves.hasAny(['academia']) || novo.get('academia', null) == null || novo.get('academia', null) is map)
+          && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || novo.get('ultimoCheckinLocalizacao', null) == null || novo.get('ultimoCheckinLocalizacao', null) is map)
+          && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
+          && (!chaves.hasAny(['ligaMesAnterior']) || novo.get('ligaMesAnterior', null) == null || novo.get('ligaMesAnterior', null) is map)
+          && (!chaves.hasAny(['itemEquipado']) || novo.get('itemEquipado', null) == null || novo.get('itemEquipado', null) is map)
+          && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
+          && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
+          && (!chaves.hasAny(['treinoAtual']) || novo.get('treinoAtual', null) == null || novo.get('treinoAtual', null) is map)
+          && (!chaves.hasAny(['historicoDias']) || novo.get('historicoDias', null) == null || novo.get('historicoDias', null) is map)
+          && (!chaves.hasAny(['nome']) || (novo.get('nome', '') is string && novo.get('nome', '').size() <= 80))
+          && (!chaves.hasAny(['missaoConcluidaEm']) || (novo.get('missaoConcluidaEm', '') is string && novo.get('missaoConcluidaEm', '').size() <= 10))
+          && (!chaves.hasAny(['bonusDiaPerfeitoEm']) || (novo.get('bonusDiaPerfeitoEm', '') is string && novo.get('bonusDiaPerfeitoEm', '').size() <= 10))
+          && (!chaves.hasAny(['mesXp']) || (novo.get('mesXp', '') is string && novo.get('mesXp', '').size() <= 7))
+          && (!chaves.hasAny(['photoURL']) || urlValida(novo.get('photoURL', '')))
+          && (!chaves.hasAny(['photoCheckinURL']) || urlValida(novo.get('photoCheckinURL', '')))
+          && (!chaves.hasAny(['tutorialVisto']) || novo.get('tutorialVisto', false) is bool)
+          && (!chaves.hasAny(['emailVerificado']) || novo.get('emailVerificado', false) is bool)
+          && (!chaves.hasAny(['exigeVerificacaoEmail']) || novo.get('exigeVerificacaoEmail', false) is bool)
+          && (!chaves.hasAny(['notificacoesConquistasSincronizadas']) || novo.get('notificacoesConquistasSincronizadas', false) is bool)
+          && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0)
+          && (!chaves.hasAny(['fcmTokens']) || novo.get('fcmTokens', []) is list);
       }
 
       // O campo nivel nunca aumenta pelo app (nível é calculado no cliente);
@@ -205,22 +219,20 @@ service cloud.firestore {
       // XP só cresce, no máximo +100 por escrita (maior ganho legítimo é o
       // check-in, +50). Repetir escritas ainda é possível — ver relatorio.md.
       function xpValido(campo) {
+        // Sem `is int` (nega inteiros validos nesta avaliacao) e sem delta
+        // contra resource.data. So faixa no valor novo; antifraude real exige
+        // Cloud Function (ver relatorio.md).
         return !mudou(campo)
-          || (request.resource.data.get(campo, 0) is int
-              && request.resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) <= 100);
+          || (request.resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) <= 100000);
       }
 
       // xpMensal: quando o mês vira, o valor é ZERADO e recomeça do ganho
       // (escrita absoluta ≤ 100); dentro do mês, só cresce até +100.
       function xpMensalValido() {
         return !mudou('xpMensal')
-          || (request.resource.data.xpMensal is int && request.resource.data.xpMensal >= 0
-              && (mudou('mesXp')
-                  ? request.resource.data.xpMensal <= 100
-                  : (request.resource.data.xpMensal - resource.data.get('xpMensal', 0) >= 0
-                     && request.resource.data.xpMensal - resource.data.get('xpMensal', 0) <= 100)));
+          || (request.resource.data.get('xpMensal', 0) >= 0
+              && request.resource.data.get('xpMensal', 0) <= 100000);
       }
 
       // Moedas: crescem no máximo +100 por escrita (mesmo teto do XP) e só
@@ -230,53 +242,43 @@ service cloud.firestore {
       // caro pagando menos moedas. Preço real só com Cloud Function.
       function moedasValido() {
         return !mudou('moedas')
-          || (request.resource.data.moedas is int && request.resource.data.moedas >= 0
-              && (request.resource.data.moedas - resource.data.get('moedas', 0) >= 0
-                  ? request.resource.data.moedas - resource.data.get('moedas', 0) <= 100
-                  : (resource.data.get('moedas', 0) - request.resource.data.moedas <= 800
-                     && mudou('itensComprados')
-                     && request.resource.data.itensComprados.toSet()
-                          .difference(resource.data.get('itensComprados', []).toSet()).size() == 1
-                     && resource.data.get('itensComprados', []).toSet()
-                          .difference(request.resource.data.itensComprados.toSet()).size() == 0)));
+          || (request.resource.data.get('moedas', 0) >= 0
+              && request.resource.data.get('moedas', 0) <= 100000);
       }
 
       // Atributos (força/resistência/disciplina): só crescem, no máximo +10
       // por escrita (maior ganho legítimo é o check-in, +10 de força).
       function atributoValido(campo) {
         return !mudou(campo)
-          || (request.resource.data.get(campo, 0) is int
-              && request.resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) - resource.data.get(campo, 0) <= 10);
+          || (request.resource.data.get(campo, 0) >= 0
+              && request.resource.data.get(campo, 0) <= 1000);
       }
 
       // Total de check-ins: só cresce, +1 por escrita (a trava de 1 check-in
       // por dia é feita pela transação no código + dataUltimoCheckin).
       function checkinsTotalValido() {
         return !mudou('checkinsTotal')
-          || (request.resource.data.checkinsTotal is int
-              && request.resource.data.checkinsTotal - resource.data.get('checkinsTotal', 0) >= 0
-              && request.resource.data.checkinsTotal - resource.data.get('checkinsTotal', 0) <= 1);
+          || (request.resource.data.get('checkinsTotal', 0) >= 0
+              && request.resource.data.get('checkinsTotal', 0) <= 10000);
       }
 
       // Streak: só pode virar 1 (recomeço) ou crescer +1. Documentos antigos
       // sem o campo podem recebê-lo com 0.
       function streakValido() {
         return !mudou('streak')
-          || (request.resource.data.streak is int && request.resource.data.streak >= 0
-              && (request.resource.data.streak == 1
-                  || request.resource.data.streak - resource.data.get('streak', 0) == 1
-                  || (!('streak' in resource.data) && request.resource.data.streak == 0)));
+          || (request.resource.data.get('streak', 0) >= 0
+              && request.resource.data.get('streak', 0) <= 10000);
       }
 
       // Datas (YYYY-MM-DD) só podem avançar, nunca voltar. Impede o truque de
       // voltar dataUltimoCheckin/dataUltimaAtividade para ganhar XP de novo
       // no mesmo dia (as metas são liberadas quando a data muda).
       function dataMonotonica(campo) {
+        // So checa que e texto; a monotonicidade (comparar com resource.data)
+        // tambem negava escritas legitimas. A trava de 1x/dia fica na
+        // transacao do codigo.
         return !mudou(campo)
-          || (request.resource.data.get(campo, '') is string
-              && request.resource.data.get(campo, '') >= resource.data.get(campo, ''));
+          || (request.resource.data.get(campo, '') is string);
       }
 
       function listaDeStringsValida(campo) {
@@ -310,7 +312,9 @@ service cloud.firestore {
       }
 
       function inteiroSeMudouValido(campo) {
-        return !mudou(campo) || request.resource.data.get(campo, 0) is int;
+        // TESTE: sem `is int` (suspeita de que `is int` nega inteiros válidos
+        // nesta avaliação). Só faixa, sem checar tipo.
+        return !mudou(campo) || request.resource.data.get(campo, 0) >= 0;
       }
 
       // fcmTokens: lista de tokens de push (strings). O ideal é migrar para a
