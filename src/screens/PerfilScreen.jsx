@@ -11,7 +11,7 @@ import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
+import { buscarItemPorId, equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM } from '../utils/loja'
 import FaixaBanner from '../components/FaixaBanner'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
@@ -56,6 +56,13 @@ export default function PerfilScreen({ onNavigate }) {
   // Tutorial "Como funciona": reabre o onboarding mesmo para quem já viu
   const [mostrarTutorial, setMostrarTutorial] = useState(false)
 
+  // Menu "Personalizar perfil" (botão ⋯ no cartão do usuário): edita os
+  // itens comprados na Loja sem precisar ir até lá — banner, título,
+  // moldura, tema, cor de nick — e o nickname. Só lista o que já foi
+  // comprado; equipar reutiliza equiparItem (utils/loja.js).
+  const [menuPersonalizar, setMenuPersonalizar] = useState(false)
+  const [equipandoId, setEquipandoId] = useState(null)
+
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
   const xp = usuarioDados?.xp || 0
 
@@ -70,6 +77,48 @@ export default function PerfilScreen({ onNavigate }) {
   const molduraEquipada = itemEquipadoPorTipo(usuarioDados, 'moldura')
   const banner = bannerEquipado(usuarioDados)
   const corNick = corNickname(usuarioDados)
+
+  // Itens comprados por tipo (só o que o usuário já tem aparece no menu
+  // "Personalizar perfil"). A lista vem do catálogo, nunca inventada.
+  const idsComprados = new Set(Array.isArray(usuarioDados?.itensComprados) ? usuarioDados.itensComprados : [])
+  const compradosPorTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo && idsComprados.has(item.id))
+
+  // Equipar pelo menu: mesmo caminho da Loja (equiparItem valida no
+  // catálogo e exige que o item já tenha sido comprado). O onSnapshot do
+  // AuthContext propaga o novo equipado para Perfil e Home na hora.
+  const handleEquiparNoMenu = async (item) => {
+    if (!user?.uid || equipandoId) return
+    setEquipandoId(item.id)
+    try {
+      const resultado = await equiparItem(user.uid, item)
+      if (resultado.sucesso) {
+        toast.showToast(`${item.nome} equipado!`, 'success')
+      } else {
+        toast.showToast(resultado.erro || 'Não foi possível equipar.', 'error')
+      }
+    } finally {
+      setEquipandoId(null)
+    }
+  }
+
+  // Prévia pequena de um item no menu: banner mostra a imagem/gradiente,
+  // cor de nick mostra o círculo da cor, os demais mostram o ícone.
+  const previaItem = (item) => {
+    if (item.tipo === 'banner') {
+      const estilo = item.imagem
+        ? { backgroundImage: `url(${item.imagem})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+        : { backgroundImage: item.gradiente }
+      return <span className="w-16 h-6 rounded overflow-hidden shrink-0 border border-gray-700" style={estilo} />
+    }
+    if (item.tipo === 'cor-nick') {
+      return <span className="w-6 h-6 rounded-full shrink-0 border border-gray-700" style={{ backgroundColor: item.cor }} />
+    }
+    return (
+      <span className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center" style={{ backgroundColor: `${item.cor}26`, color: item.cor }}>
+        <i className={`fa-solid ${item.icone} text-[11px]`}></i>
+      </span>
+    )
+  }
 
   // Liga mensal: XP do mês corrente (xpMensal; ausência = 0).
   const xpMensal = usuarioDados?.xpMensal || 0
@@ -215,7 +264,18 @@ export default function PerfilScreen({ onNavigate }) {
           A faixa tem a proporção 3:1 da imagem e fica ACIMA do conteúdo,
           então nunca cobre texto nem é cortada (antes o banner era o fundo
           do cartão inteiro e estourava por cima do e-mail). */}
-      <div className="rounded-xl border border-gray-800 overflow-hidden">
+      <div className="relative rounded-xl border border-gray-800 overflow-hidden">
+        {/* Botão ⋯ — abre "Personalizar perfil": edita banner, título,
+            moldura, tema, cor de nick e nickname sem ir até a Loja. */}
+        <button
+          type="button"
+          onClick={() => setMenuPersonalizar(true)}
+          aria-label="Personalizar perfil"
+          title="Personalizar perfil"
+          className="absolute top-2 right-2 z-10 w-9 h-9 rounded-full bg-black/50 backdrop-blur border border-white/20 text-white flex items-center justify-center hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <i className="fa-solid fa-ellipsis text-base"></i>
+        </button>
         <FaixaBanner banner={banner} />
         <div className="bg-cardBg p-4 space-y-4">
         <div className="flex items-center gap-4">
@@ -493,6 +553,140 @@ export default function PerfilScreen({ onNavigate }) {
 
       {/* Tutorial "Como funciona" (reabre o onboarding) */}
       {mostrarTutorial && <Tutorial aberto={mostrarTutorial} onFechar={() => setMostrarTutorial(false)} />}
+
+      {/* Modal "Personalizar perfil" — edita os itens comprados na Loja e
+          o nickname sem sair do Perfil. Cada categoria lista SÓ os itens
+          já comprados; tocar num item equipa na hora (mesmo caminho da
+          Loja). Categoria vazia mostra o aviso e um atalho para a Loja. */}
+      {menuPersonalizar && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70"
+          onClick={() => setMenuPersonalizar(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Personalizar perfil"
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-4 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-brand text-base flex items-center gap-2">
+                <i className="fa-solid fa-wand-magic-sparkles"></i> Personalizar perfil
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMenuPersonalizar(false)}
+                aria-label="Fechar"
+                className="w-8 h-8 rounded-full bg-gray-900 border border-gray-700 text-gray-300 flex items-center justify-center hover:border-brand"
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            {/* Nickname — mesmo fluxo da seção "Nickname" do Perfil */}
+            <div className="space-y-2">
+              <h4 className="font-bold text-white text-sm">Nickname</h4>
+              {!editandoNick ? (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-white font-bold truncate">@{usuarioDados?.nickname || 'atleta'}</p>
+                  <button
+                    onClick={() => { setNovoNick(usuarioDados?.nickname || ''); setErroNick(''); setEditandoNick(true) }}
+                    className="shrink-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs font-bold text-gray-200 hover:border-brand transition-colors"
+                  >
+                    Trocar nickname
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={novoNick}
+                      onChange={(e) => setNovoNick(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleSalvarNickname() }}
+                      placeholder="novo_nickname"
+                      maxLength={20}
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      className="flex-1 min-w-0 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
+                    />
+                    <button
+                      onClick={handleSalvarNickname}
+                      disabled={salvandoNick}
+                      className="bg-brand text-black font-bold px-4 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                    >
+                      {salvandoNick ? 'Salvando...' : 'Salvar'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-500">3 a 20 caracteres, só letras, números e underscore (_).</p>
+                  {erroNick && <p className="text-[11px] text-red-400">{erroNick}</p>}
+                  <button
+                    onClick={() => setEditandoNick(false)}
+                    className="text-[11px] text-gray-400 underline hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Itens comprados, por categoria equipável */}
+            {TIPOS_EQUIPAVEIS.map((tipo) => {
+              const comprados = compradosPorTipo(tipo)
+              const equipado = itemEquipadoPorTipo(usuarioDados, tipo)
+              return (
+                <div key={tipo} className="space-y-2 pt-2 border-t border-gray-800/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-bold text-white text-sm">{TIPOS_ITEM[tipo]}</h4>
+                    <span className="text-[11px] text-gray-500 truncate">
+                      {equipado ? `Equipado: ${equipado.nome}` : 'Nenhum equipado'}
+                    </span>
+                  </div>
+                  {comprados.length === 0 ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] text-gray-500">Nenhum item comprado ainda.</p>
+                      <button
+                        onClick={() => { setMenuPersonalizar(false); onNavigate && onNavigate('loja') }}
+                        className="shrink-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs font-bold text-gray-200 hover:border-brand transition-colors"
+                      >
+                        Ver na Loja
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {comprados.map((item) => {
+                        const estaEquipado = equipado?.id === item.id
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleEquiparNoMenu(item)}
+                            disabled={equipandoId === item.id}
+                            className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 text-left hover:border-brand transition-colors disabled:opacity-60"
+                          >
+                            {previaItem(item)}
+                            <span className="flex-1 min-w-0 text-xs font-bold text-white truncate">{item.nome}</span>
+                            {estaEquipado ? (
+                              <span className="text-[11px] font-bold text-brand flex items-center gap-1 shrink-0">
+                                <i className="fa-solid fa-check"></i> Equipado
+                              </span>
+                            ) : equipandoId === item.id ? (
+                              <span className="text-[11px] text-gray-400 shrink-0">Equipando...</span>
+                            ) : (
+                              <span className="text-[11px] font-bold text-gray-400 shrink-0">Equipar</span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </section>
   )
 }
