@@ -1,13 +1,16 @@
 import React from 'react'
 
-// Menu inferior no estilo do app antigo: barra lavanda clara e
-// translúcida, com os 5 atalhos do vídeo (Perfil, Evolução, Treino,
-// Amigos e Clãs). A aba ativa fica verde; as demais, azul-marinho.
-// Telas fora do menu (Início e Ranking) continuam alcançáveis: o
-// título "Gym Wars" no topo volta ao Início e o card de ranking da
-// Home tem o link "Ver ranking completo".
+// Menu inferior: Início (onde fica o check-in diário) + os 5 atalhos
+// do vídeo antigo (Perfil, Evolução, Treino, Amigos e Clãs).
+// A aba Início existia antes e foi removida no layout e3f66e1, deixando
+// como único caminho à Home o título "Gym Wars" no topo — que NÃO é
+// fixo e some ao rolar a tela. Resultado: em telas longas como o Perfil,
+// não havia nenhum caminho visível de volta à Home e o botão de
+// check-in "sumia" (ele só existe na Home). A aba Início volta como
+// primeiro item para a Home — e o check-in — estarem sempre a 1 toque.
 export default function BottomNav({ abaAtiva, onNavigate }) {
   const abas = [
+    { id: 'home', label: 'Início', icon: 'fa-house' },
     { id: 'perfil', label: 'Perfil', icon: 'fa-user' },
     { id: 'evolucao', label: 'Evolução', icon: 'fa-bullseye' },
     { id: 'treinos', label: 'Treino', icon: 'fa-dumbbell' },
