@@ -1,5 +1,5 @@
 import { db } from '../firebase'
-import { collection, query, where, getDocs, limit } from 'firebase/firestore'
+import { collection, query, where, getDocs, limit, orderBy } from 'firebase/firestore'
 
 // Regras do nickname no Gym Wars (as mesmas da geração automática em
 // src/utils/rpg.js, que já gera nicknames minúsculos com [a-z0-9_]):
@@ -49,9 +49,13 @@ export function validarNickname(nickname) {
  * @returns {Promise<boolean>} true se o nickname está livre
  */
 export async function verificarNicknameDisponivel(nickname, uidAtual) {
+  // orderBy('nickname'): as regras do Firestore só permitem listagem da
+  // coleção `users` ao admin ou às consultas limitadas do app, e a de
+  // nickname é uma delas (ordenada por nickname, no máximo 25 docs).
   const q = query(
     collection(db, 'users'),
     where('nickname', '==', nickname),
+    orderBy('nickname'),
     limit(2)
   )
   const snap = await getDocs(q)

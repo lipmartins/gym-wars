@@ -140,6 +140,15 @@ export const OBJETIVOS = [
   'Saúde e Qualidade de Vida',
 ] as const;
 
+// UID do Firebase Auth do dono do app (Filipe, @lipmartins). Só ele vê o
+// painel do admin — a checagem é feita no código (tela e navegação) E nas
+// regras do Firestore (firestore.rules, isAdmin()), nunca só no botão.
+export const ADMIN_UID = 'ewnhjQg1kvb4Qa9FMczCwjayxsA2';
+
+export function isAdminUid(uid: string | null | undefined): boolean {
+  return typeof uid === 'string' && uid === ADMIN_UID;
+}
+
 export const CHECKIN_XP      = 50;
 export const CHECKIN_FORCA   = 10;
 export const CHECKIN_RES     = 5;
@@ -194,6 +203,12 @@ export function todayISO(): string {
 export function yesterdayISO(): string {
   const d = new Date();
   d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function diasAtrasISO(dias: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - dias);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 

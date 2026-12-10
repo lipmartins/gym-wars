@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
+import { calcularProgressoRPG, NOMES_MESES, isAdminUid } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 import { registrarLigaMesAnterior } from '../utils/ligas'
@@ -456,6 +456,11 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
             { id: 'como-funciona', label: 'Como funciona', icon: 'fa-circle-question' },
+            // Painel do admin: entrada discreta, SÓ para o dono do app.
+            // Para qualquer outro usuário este item nem existe no menu.
+            ...(isAdminUid(user?.uid)
+              ? [{ id: 'admin', label: 'Painel do Admin', icon: 'fa-user-shield' }]
+              : []),
           ].map((item) => (
             <button
               key={item.id}

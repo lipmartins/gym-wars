@@ -22,6 +22,7 @@ import {
   addDoc,
   getDocs,
   limit,
+  orderBy,
   serverTimestamp
 } from 'firebase/firestore'
 
@@ -63,10 +64,16 @@ export default function AmigosScreen({ onNavigate }) {
     let cancelado = false
     async function buscarUsuarios() {
       try {
+        // orderBy('nickname'): o filtro por faixa de nickname EXIGE a
+        // ordenação por nickname (primeiro orderBy = campo do filtro), e
+        // as regras do Firestore só permitem listagem da coleção `users`
+        // ao admin ou às consultas limitadas do app — a busca por
+        // nickname é uma delas (ordenada por nickname, no máximo 25 docs).
         const q = query(
           collection(db, 'users'),
           where('nickname', '>=', termo),
           where('nickname', '<=', termo + '\uf8ff'),
+          orderBy('nickname'),
           limit(25)
         )
         const querySnapshot = await getDocs(q)

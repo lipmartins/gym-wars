@@ -7,8 +7,7 @@ import {
   getDoc,
   doc,
   limit,
-  orderBy,
-  documentId
+  orderBy
 } from 'firebase/firestore'
 
 /**
@@ -77,9 +76,14 @@ export async function buscarUsuarioPorNick(nickname) {
   if (!nickFormatado) return null
 
   try {
+    // orderBy('nickname'): a consulta por nickname precisa dele — as
+    // regras do Firestore só permitem listagem da coleção `users` ao
+    // admin ou às consultas limitadas do app, e a de nickname é uma
+    // delas (ordenada por nickname, no máximo 25 docs).
     const q = query(
       collection(db, 'users'),
       where('nickname', '==', nickFormatado),
+      orderBy('nickname'),
       limit(1)
     )
 
@@ -148,25 +152,26 @@ export async function buscarUsuarioPorId(uid) {
 
 /**
  * Busca múltiplos usuários por uma lista de UIDs em lote (máximo 30 por requisição no Firestore).
- * @param {Array<string>} uidsLista 
+ * @param {Array<string>} uidsLista
  * @returns {Promise<Array<Object>>}
  */
 export async function buscarUsuariosPorListaIds(uidsLista = []) {
   if (!Array.isArray(uidsLista) || uidsLista.length === 0) return []
 
   try {
-    // Firestore limita cláusulas 'in' a no máximo 30 itens
-    const idsLimitados = uidsLista.slice(0, 30)
-    const q = query(
-      collection(db, 'users'),
-      where(documentId(), 'in', idsLimitados)
+    // Leitura por getDoc (um documento por vez), NÃO por query `in`:
+    // as regras do Firestore só permitem listagem da coleção `users` ao
+    // admin ou às consultas limitadas do app — a query por lista de IDs
+    // não é uma delas. O get de um único doc continua permitido a
+    // qualquer usuário logado (é o que alimenta perfil público, ranking
+    // de amigos, membros de clãs e chats).
+    const idsLimitados = [...new Set(uidsLista)].slice(0, 30)
+    const snaps = await Promise.all(
+      idsLimitados.map((uid) => getDoc(doc(db, 'users', uid)))
     )
-
-    const querySnapshot = await getDocs(q)
-    return deduplicarUsuarios(querySnapshot.docs.map((docSnap) => ({
-      id: docSnap.id,
-      ...docSnap.data()
-    })))
+    return deduplicarUsuarios(
+      snaps.filter((s) => s.exists()).map((s) => ({ id: s.id, ...s.data() }))
+    )
   } catch (error) {
     console.error('Erro ao buscar lista de usuários por IDs:', error)
     return []

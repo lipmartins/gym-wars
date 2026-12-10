@@ -39,6 +39,36 @@ service cloud.firestore {
       return isAuth() && request.auth.uid == uid;
     }
 
+    // UID do dono do app (Filipe, @lipmartins) — o único com acesso ao
+    // painel do admin e à listagem completa da coleção `users`.
+    // Manter sincronizado com ADMIN_UID em src/lib/constants.ts.
+    function isAdmin() {
+      return isAuth() && request.auth.uid == 'ewnhjQg1kvb4Qa9FMczCwjayxsA2';
+    }
+
+    // Consultas de listagem que o app já usa e que qualquer usuário
+    // logado pode fazer (limitadas e ordenadas — nunca uma varredura):
+    // - ranking geral: orderBy xp desc, no máximo 50 docs;
+    // - arquivo do mês anterior: orderBy xpTemporada desc, no máximo 50;
+    // - busca por nickname (exata ou por prefixo) e checagem de
+    //   disponibilidade: orderBy nickname asc, no máximo 25 docs.
+    // Qualquer outra listagem (sem orderBy/limit, ou com outra forma) é
+    // negada a não-admins — inclusive a do painel do admin.
+    // LIMITAÇÃO: as regras não veem cursores (startAfter), então um
+    // usuário determinado poderia paginar o ranking em páginas de 50.
+    // Bloquear isso de verdade exige backend/Cloud Functions — o painel
+    // em si (listagem sem filtro) está protegido.
+    function listaConsultaApp() {
+      return isAuth()
+        && request.query.limit != null
+        && request.query.limit <= 50
+        && (
+          request.query.orderBy.get('xp', '') == 'DESC'
+          || request.query.orderBy.get('xpTemporada', '') == 'DESC'
+          || (request.query.orderBy.get('nickname', '') == 'ASC' && request.query.limit <= 25)
+        );
+    }
+
     // Verdadeiro quando o campo `nome` mudou nesta escrita.
     function mudou(nome) {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny([nome]);
@@ -73,18 +103,29 @@ service cloud.firestore {
     // =========================================================================
     // users/{uid} — perfil de cada usuário (doc id == uid do Firebase Auth)
     // =========================================================================
-    // LEITURA: qualquer usuário autenticado pode ler qualquer perfil.
-    // Necessário para: ranking, busca de amigos por nickname, lista de membros
-    // de grupos, DMs e desafios. CONSEQUÊNCIA: tudo que estiver neste documento
-    // é visível para todos os usuários do app — por isso NADA pessoal fica
-    // aqui: e-mail, peso, fotos antigas e objetivo vivem no documento privado
+    // LEITURA — separada em get e list (regras NÃO são filtros: a consulta
+    // é avaliada inteira antes de rodar).
+    // - GET de um único documento: qualquer usuário autenticado pode ler
+    //   qualquer perfil. Necessário para: perfil público, ranking de
+    //   amigos, lista de membros de grupos, DMs e desafios.
+    // - LIST (varrer a coleção): SÓ o admin (Filipe, dono do app) — é o
+    //   que alimenta o painel do admin. Qualquer outro usuário só pode
+    //   as consultas limitadas que o app já usa (ver listaConsultaApp):
+    //   ranking por XP, arquivo do mês anterior e busca por nickname.
+    //   Uma listagem sem filtro nem limite (a do painel) é negada a
+    //   qualquer não-admin, mesmo que ele descubra a tela ou chame o
+    //   Firestore direto pelo console do navegador.
+    // CONSEQUÊNCIA: tudo que estiver neste documento é visível para
+    // todos os usuários do app — por isso NADA pessoal fica aqui: e-mail,
+    // peso, fotos antigas e objetivo vivem no documento privado
     // `users/{uid}/privado/dados` (só o dono lê — ver bloco `privado` abaixo
     // e relatorio.md, achado P1-5). Os campos privados só podem ser REMOVIDOS
     // deste documento (migração), nunca adicionados ou alterados — ver
     // `privadoSoRemovivel()` em updateProprio.
     match /users/{uid} {
 
-      allow read: if isAuth();
+      allow get: if isAuth();
+      allow list: if isAdmin() || listaConsultaApp();
 
       // CRIAÇÃO: só o próprio usuário, com o doc id igual ao uid.
       // O nickname gerado automaticamente pode ter mais de 20 caracteres

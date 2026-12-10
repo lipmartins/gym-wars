@@ -21,13 +21,15 @@ import DesafiosScreen from './screens/DesafiosScreen';
 import RecordesScreen from './screens/RecordesScreen';
 import DuelosScreen from './screens/DuelosScreen';
 import LojaScreen from './screens/LojaScreen';
+import AdminScreen from './screens/AdminScreen';
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
+import { isAdminUid } from './lib/constants';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
-const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja'];
+const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'admin'];
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -51,9 +53,17 @@ export default function App() {
   // chamam. Abas desconhecidas caem para 'home' para o <main> nunca
   // ficar vazio.
   const handleNavigate = useCallback((aba, contexto = null) => {
+    // Painel do admin: só o dono do app entra. Qualquer outro usuário que
+    // tente navegar para 'admin' (mesmo chamando onNavigate direto) cai
+    // para 'home' — a tela em si também se recusa a buscar/exibir dados.
+    if (aba === 'admin' && !isAdminUid(user?.uid)) {
+      setAbaAtiva('home');
+      setNavContext(null);
+      return;
+    }
     setAbaAtiva(ABAS_VALIDAS.includes(aba) ? aba : 'home');
     setNavContext(contexto);
-  }, []);
+  }, [user?.uid]);
 
   // Mostra um indicador de carregamento enquanto o Firebase valida o token
   if (loading) {
@@ -103,6 +113,7 @@ export default function App() {
         {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
       </main>
 
       {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
