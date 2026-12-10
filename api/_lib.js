@@ -82,6 +82,9 @@ export async function validarIdToken(req) {
     const decoded = await getAdmin().auth().verifyIdToken(token)
     return decoded.uid
   } catch (e) {
+    // Loga a causa real (ex.: chave do servidor inválida, token expirado)
+    // — o usuário só vê a mensagem genérica, sem detalhes internos.
+    console.error('validarIdToken falhou:', e?.code || '', e?.message || e)
     const err = new Error('Sessão inválida. Entre novamente no app.')
     err.status = 401
     throw err
