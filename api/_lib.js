@@ -2,8 +2,8 @@
 // Arquivos que começam com "_" NÃO viram endpoints — só
 // criar-pagamento-moedas.js e webhook-mercadopago.js são rotas.
 import admin from 'firebase-admin'
-import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { jwtVerify, createRemoteJWKSet } from 'jose'
 
 // Catálogo de pacotes de moedas — A ÚNICA fonte de verdade do preço.
 // O cliente nunca envia preço: só o pacoteId, validado aqui no servidor.
@@ -75,6 +75,19 @@ export function moedasDoPacote(pacote, config) {
 
 // Valida o Firebase ID Token do header Authorization: Bearer <idToken>.
 // Devolve o uid ou lança um erro com `status` (401).
+//
+// A verificação é feita direto com `jose` (ESM), e NÃO com
+// getAuth(admin).verifyIdToken(): o módulo de auth do firebase-admin v14
+// carrega `jwks-rsa`, que faz require() do `jose` (só ESM) e derruba a
+// função na Vercel com ERR_REQUIRE_ESM. O `jose` aqui é importado como
+// ESM, então não passa por esse caminho. A validação é a mesma que o
+// Admin SDK faz: assinatura RS256 com as chaves públicas do Firebase
+// Auth (JWKS, com cache e rotação), emissor e audiência do projeto.
+const JWKS_FIREBASE = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
+)
+const PROJECT_ID = 'gym-wars-71b27'
+
 export async function validarIdToken(req) {
   const header = req.headers?.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
@@ -84,8 +97,14 @@ export async function validarIdToken(req) {
     throw err
   }
   try {
-    const decoded = await getAuth(getAdmin()).verifyIdToken(token)
-    return decoded.uid
+    const { payload } = await jwtVerify(token, JWKS_FIREBASE, {
+      issuer: `https://securetoken.google.com/${PROJECT_ID}`,
+      audience: PROJECT_ID,
+    })
+    if (typeof payload.sub !== 'string' || !payload.sub) {
+      throw new Error('Token sem uid (sub)')
+    }
+    return payload.sub
   } catch (e) {
     // Loga a causa real (ex.: chave do servidor inválida, token expirado)
     // — o usuário só vê a mensagem genérica, sem detalhes internos.
