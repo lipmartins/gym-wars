@@ -5,6 +5,7 @@ import Modal from '../components/Modal'
 // Garante o caminho correto das constantes (lib/constants ou constants dependendo da tua estrutura)
 import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATEGORIAS } from '../lib/constants'
 import { registrarCarga, formatarCarga } from '../utils/recordes'
+import { normalizarPlanoAlimentar, planoAlimentarVazio } from '../utils/planoAlimentar'
 
 export default function TreinoScreen({ onNavigate }) {
   const { user, usuarioDados, atualizarUsuario } = useAuth()
@@ -98,13 +99,11 @@ export default function TreinoScreen({ onNavigate }) {
   }, [usuarioDados])
 
   const planoAlimentar = useMemo(() => {
-    return usuarioDados?.planoAlimentar || {
-      cafeDaManha: '',
-      almoco: '',
-      lanche: '',
-      jantar: '',
-      dicaEspecial: ''
-    }
+    // Normaliza na exibição: planos JÁ SALVOS com as chaves antigas da IA
+    // (refeicao1..refeicao5) passam a aparecer sem precisar pedir o plano
+    // de novo. O documento no Firestore não é alterado aqui.
+    const normalizado = normalizarPlanoAlimentar(usuarioDados?.planoAlimentar)
+    return { ...planoAlimentarVazio(), ...(normalizado || {}) }
   }, [usuarioDados?.planoAlimentar])
 
   const adicionarExercicio = useCallback(async (ex) => {
@@ -317,6 +316,7 @@ export default function TreinoScreen({ onNavigate }) {
               { id: 'almoco', label: 'Almoço', icon: 'fa-drumstick-bite' },
               { id: 'lanche', label: 'Lanche da Tarde', icon: 'fa-cookie-bite' },
               { id: 'jantar', label: 'Jantar', icon: 'fa-bowl-food' },
+              { id: 'ceia', label: 'Ceia', icon: 'fa-moon' },
             ].map(({ id, label, icon }) => (
               <div
                 key={id}

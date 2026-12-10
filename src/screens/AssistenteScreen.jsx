@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { enviarMensagemChatIA } from '../utils/geminiService'
+import { normalizarPlanoAlimentar } from '../utils/planoAlimentar'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
@@ -46,19 +47,11 @@ export default function AssistenteScreen() {
     }
   }
 
-  // SEGURANÇA: o plano alimentar vem da IA sem normalização (ao contrário
-  // do treino). Só aceita um objeto simples e com no máximo 50 KB — um
-  // conteúdo maior (ex.: prompt injection tentando inflar o documento do
-  // usuário) não é salvo; a resposta da IA continua visível no chat.
-  const normalizarPlanoAlimentar = (rawPlano) => {
-    if (!rawPlano || typeof rawPlano !== 'object' || Array.isArray(rawPlano)) return null
-    try {
-      if (JSON.stringify(rawPlano).length > 50 * 1024) return null
-    } catch {
-      return null
-    }
-    return rawPlano
-  }
+  // O plano alimentar é normalizado pelo util compartilhado
+  // (src/utils/planoAlimentar.js): a IA já devolveu chaves como
+  // refeicao1..refeicao5 e a aba Alimentação não as exibia. O util
+  // mapeia as variantes para as chaves canônicas e mantém o limite
+  // de 50 KB e a rejeição de não-objeto/array.
 
   const handleSend = async () => {
     if (!input.trim() || loading) return

@@ -30,13 +30,20 @@ RESPONDA SEMPRE COM JSON PURO, SEM TEXTO FORA DO JSON, NESTE FORMATO:
   {
     "tipo": "treino" | "dieta" | "ambos",
     "treinoMensal": { "seg": [...], "ter": [...], "qua": [...], "qui": [...], "sex": [...], "sab": [...], "dom": [...] },
-    "planoAlimentar": { ... }
+    "planoAlimentar": {
+      "cafeDaManha": "texto do café da manhã",
+      "almoco": "texto do almoço",
+      "lanche": "texto do lanche da tarde",
+      "jantar": "texto do jantar",
+      "ceia": "texto da ceia",
+      "dicaEspecial": "dica do nutricionista"
+    }
   }
 - Inclua "treinoMensal" quando o tipo for "treino" ou "ambos", e "planoAlimentar" quando o tipo for "dieta" ou "ambos".
 
 REGRAS DE RESPOSTA (FORMATO JSON):
 1. Se o usuário pedir para gerar/ajustar TREINO: preencha "tipo": "treino" e a chave "treinoMensal" com todos os dias da semana (seg, ter, qua, qui, sex, sab, dom).
-2. Se o usuário pedir para gerar/ajustar DIETA/ALIMENTAÇÃO: preencha "tipo": "dieta" e a chave "planoAlimentar".
+2. Se o usuário pedir para gerar/ajustar DIETA/ALIMENTAÇÃO: preencha "tipo": "dieta" e a chave "planoAlimentar" usando EXATAMENTE estas chaves: "cafeDaManha", "almoco", "lanche", "jantar", "ceia" e "dicaEspecial" — nunca use "refeicao1", "refeicao2" etc.
 3. Se pedir ambos: preencha "tipo": "ambos" e envie ambas as chaves.
 4. Para perguntas gerais, dúvidas ou conversas simples, defina "novoPlano": null.
 `
