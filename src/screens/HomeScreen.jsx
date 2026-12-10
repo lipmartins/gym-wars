@@ -597,10 +597,19 @@ export default function HomeScreen({ onNavigate }) {
           ) : (
             ranking.slice(0, 5).map((d, i) => {
               const isMe = d.id === user?.uid
+              const abrirPerfil = () => {
+                if (!onNavigate) return
+                if (isMe) onNavigate('perfil')
+                else onNavigate('perfil-publico', { id: d.id, origem: 'home' })
+              }
               return (
                 <div
                   key={d.id || i}
-                  className={`flex justify-between items-center p-2 rounded border ${
+                  onClick={abrirPerfil}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter') abrirPerfil() }}
+                  className={`flex justify-between items-center p-2 rounded border cursor-pointer hover:border-brand/50 transition-colors ${
                     isMe ? 'bg-brand/10 border-brand/50' : 'bg-gray-900/40 border-gray-800'
                   }`}
                 >

@@ -207,10 +207,22 @@ export default function RankingScreen({ onNavigate }) {
             const medalha =
               posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
             const xpExibido = mostrarXpTemporada ? d.xpTemporada || 0 : d.xp || 0
+            // Tocar na linha abre o perfil: o próprio vai para o Perfil
+            // (editável); os outros, para o perfil público (só leitura).
+            const abrirPerfil = () => {
+              if (onNavigate) {
+                if (isMe) onNavigate('perfil')
+                else onNavigate('perfil-publico', { id: d.id, origem: 'ranking' })
+              }
+            }
             return (
               <div
                 key={d.id || i}
-                className={`flex items-center gap-3 p-2 rounded-lg border ${
+                onClick={abrirPerfil}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') abrirPerfil() }}
+                className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer hover:border-brand/50 transition-colors ${
                   isMe ? 'bg-brand/10 border-brand/50' : 'bg-gray-900/40 border-gray-800'
                 }`}
               >
@@ -273,8 +285,19 @@ export default function RankingScreen({ onNavigate }) {
             {(() => {
               const vencedor = mesAnterior.top[0]
               const isMe = vencedor.uid === user?.uid
+              const abrirPerfilVencedor = () => {
+                if (!onNavigate) return
+                if (isMe) onNavigate('perfil')
+                else onNavigate('perfil-publico', { id: vencedor.uid, origem: 'ranking' })
+              }
               return (
-                <div className="bg-gradient-to-r from-yellow-500/20 via-brand/10 to-yellow-500/20 p-4 rounded-xl border border-yellow-500/40 flex items-center gap-3">
+                <div
+                  onClick={abrirPerfilVencedor}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter') abrirPerfilVencedor() }}
+                  className="bg-gradient-to-r from-yellow-500/20 via-brand/10 to-yellow-500/20 p-4 rounded-xl border border-yellow-500/40 flex items-center gap-3 cursor-pointer hover:border-yellow-400 transition-colors"
+                >
                   <span className="text-yellow-400 text-2xl">
                     <i className="fa-solid fa-crown"></i>
                   </span>
@@ -300,10 +323,19 @@ export default function RankingScreen({ onNavigate }) {
                 const posicao = i + 1
                 const medalha =
                   posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
+                const abrirPerfil = () => {
+                  if (!onNavigate) return
+                  if (isMe) onNavigate('perfil')
+                  else onNavigate('perfil-publico', { id: d.uid, origem: 'ranking' })
+                }
                 return (
                   <div
                     key={d.uid || i}
-                    className={`flex items-center gap-3 p-2 rounded-lg border ${
+                    onClick={abrirPerfil}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter') abrirPerfil() }}
+                    className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer hover:border-brand/50 transition-colors ${
                       isMe ? 'bg-brand/10 border-brand/50' : 'bg-gray-900/40 border-gray-800'
                     }`}
                   >

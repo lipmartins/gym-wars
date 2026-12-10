@@ -1,0 +1,212 @@
+import React, { useEffect, useState } from 'react'
+import { doc, getDoc } from 'firebase/firestore'
+import { db } from '../firebase'
+import { useAuth } from '../context/AuthContext'
+import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
+import { nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarItemPorId } from '../utils/loja'
+import Avatar from '../components/Avatar'
+import LigaBadge from '../components/LigaBadge'
+
+// Perfil público de outro usuário — SOMENTE LEITURA.
+// Mostra o documento público users/{uid} (nome, nickname, foto, XP,
+// atributos, sequência, check-ins, moedas, item equipado). Não mostra
+// NADA do documento privado (email, objetivo, peso, fotos de evolução):
+// esses campos nem são lidos aqui.
+// Recebe o uid via context.id e a tela de origem via context.origem
+// ('ranking' | 'home' | 'amigos'); o botão Voltar retorna para ela.
+// Se o uid for o do próprio usuário logado, redireciona para o Perfil.
+export default function PerfilPublicoScreen({ context, onNavigate }) {
+  const { user } = useAuth()
+  const uid = context?.id
+  const origem = context?.origem || 'ranking'
+
+  const [perfil, setPerfil] = useState(null)
+  const [carregando, setCarregando] = useState(true)
+  const [naoEncontrado, setNaoEncontrado] = useState(false)
+
+  // Ver o próprio perfil: vai para a tela de Perfil (editável), não
+  // para a versão pública.
+  useEffect(() => {
+    if (uid && user?.uid && uid === user.uid) {
+      onNavigate && onNavigate('perfil')
+    }
+  }, [uid, user?.uid, onNavigate])
+
+  useEffect(() => {
+    if (!uid) {
+      setCarregando(false)
+      setNaoEncontrado(true)
+      return
+    }
+    let cancelado = false
+    async function carregar() {
+      setCarregando(true)
+      setNaoEncontrado(false)
+      try {
+        const snap = await getDoc(doc(db, 'users', uid))
+        if (cancelado) return
+        if (!snap.exists()) {
+          setNaoEncontrado(true)
+          setPerfil(null)
+        } else {
+          setPerfil({ id: snap.id, ...snap.data() })
+        }
+      } catch (err) {
+        console.error('Erro ao carregar perfil público:', err)
+        if (!cancelado) setNaoEncontrado(true)
+      } finally {
+        if (!cancelado) setCarregando(false)
+      }
+    }
+    carregar()
+    return () => { cancelado = true }
+  }, [uid])
+
+  const voltar = () => {
+    if (onNavigate) onNavigate(origem)
+  }
+
+  if (carregando) {
+    return (
+      <section className="space-y-5 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar perfil...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (naoEncontrado || !perfil) {
+    return (
+      <section className="space-y-5 fade-in">
+        <button
+          onClick={voltar}
+          className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
+        >
+          <i className="fa-solid fa-arrow-left"></i> Voltar
+        </button>
+        <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
+          <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+          <p className="text-sm text-gray-400 font-bold">Perfil não encontrado.</p>
+          <p className="text-xs text-gray-500">Esse usuário pode ter sido removido.</p>
+        </div>
+      </section>
+    )
+  }
+
+  const rpg = calcularProgressoRPG(perfil.xp || 0)
+  const xp = perfil.xp || 0
+  const xpTemporada = perfil.xpTemporada || 0
+  const xpMensal = perfil.xpMensal || 0
+  const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
+
+  // Item equipado da Loja (título ou moldura): mesma lógica do Perfil.
+  const itemEquipado = perfil.itemEquipado || null
+  const itemEquipadoCatalogo = itemEquipado ? buscarItemPorId(itemEquipado.id) : null
+  const tituloExibido = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
+    ? itemEquipadoCatalogo.nome
+    : rpg.titulo
+  const corTitulo = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
+    ? itemEquipadoCatalogo.cor
+    : null
+  const molduraEquipada = itemEquipado?.tipo === 'moldura' ? itemEquipadoCatalogo : null
+
+  const atributos = [
+    { nome: 'Força', valor: perfil.forca || 0, icone: 'fa-dumbbell', cor: 'text-red-400' },
+    { nome: 'Resistência', valor: perfil.resistencia || 0, icone: 'fa-heart-pulse', cor: 'text-blue-400' },
+    { nome: 'Disciplina', valor: perfil.disciplina || 0, icone: 'fa-brain', cor: 'text-purple-400' },
+  ]
+
+  return (
+    <section className="space-y-5 fade-in">
+      <button
+        onClick={voltar}
+        className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
+      >
+        <i className="fa-solid fa-arrow-left"></i> Voltar
+      </button>
+
+      {/* Cartão do usuário — somente leitura */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-4">
+        <div className="flex items-center gap-4">
+          <Avatar photoURL={perfil.photoURL} nome={nomeExibicao(perfil)} size="lg" frame={molduraEquipada} />
+          <div className="flex-1 min-w-0">
+            <h2 className="font-bold text-lg text-white truncate">@{nomeExibicao(perfil)}</h2>
+            <span className={`text-xs font-semibold ${corTitulo ? '' : rpg.titleColor}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
+            {/* Liga mensal — XP do mês corrente */}
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <LigaBadge xpMensal={xpMensal} />
+              <span className="text-[11px] text-gray-400">
+                — {xpMensal.toLocaleString('pt-BR')} XP em {nomeMesAtual}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Nível / XP */}
+        <div>
+          <div className="flex justify-between text-xs text-gray-400 mb-1">
+            <span className="font-bold text-white">Nível {rpg.nivel}</span>
+            <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+          </div>
+          <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
+            <div
+              className="bg-brand h-full transition-all duration-500"
+              style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%` }}
+            ></div>
+          </div>
+          <p className="text-[11px] text-gray-500 mt-1">{xp} XP no total • {xpTemporada.toLocaleString('pt-BR')} XP na temporada</p>
+        </div>
+
+        {/* Atributos */}
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-800/80 text-center text-xs">
+          {atributos.map((a) => (
+            <div key={a.nome} className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
+              <span className={`${a.cor} font-bold block`}>
+                <i className={`fa-solid ${a.icone}`}></i> {a.valor}
+              </span>
+              <span className="text-[9px] text-gray-500 uppercase">{a.nome}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Estatísticas — somente leitura */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
+        <h3 className="font-bold text-brand text-sm flex items-center gap-2">
+          <i className="fa-solid fa-chart-simple"></i> Estatísticas
+        </h3>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-fire text-orange-400"></i> Sequência
+            </p>
+            <p className="text-base font-bold text-white">{perfil.streak || 0} dias</p>
+          </div>
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-calendar-check text-brand"></i> Check-ins
+            </p>
+            <p className="text-base font-bold text-white">{perfil.checkinsTotal || 0}</p>
+          </div>
+          <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <i className="fa-solid fa-coins text-yellow-400"></i> Moedas
+            </p>
+            <p className="text-base font-bold text-white">{perfil.moedas || 0}</p>
+          </div>
+        </div>
+        {perfil.criadoEm && (
+          <p className="text-[11px] text-gray-500 text-center">
+            Membro desde {new Date(perfil.criadoEm).toLocaleDateString('pt-BR')}
+          </p>
+        )}
+      </div>
+
+      <p className="text-[11px] text-gray-500 text-center flex items-center justify-center gap-1.5">
+        <i className="fa-solid fa-eye"></i> Perfil público — somente visualização, sem edição.
+      </p>
+    </section>
+  )
+}

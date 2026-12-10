@@ -709,7 +709,15 @@ export default function AmigosScreen({ onNavigate }) {
               <div className="space-y-2">
                 {amigosDetalhes.map((amigo) => (
                   <div key={amigo.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
-                    <div className="flex items-center gap-3">
+                    {/* Tocar no nome/avatar abre o perfil público (só leitura) */}
+                    <div
+                      onClick={() => onNavigate && onNavigate('perfil-publico', { id: amigo.id, origem: 'amigos' })}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && onNavigate) onNavigate('perfil-publico', { id: amigo.id, origem: 'amigos' }) }}
+                      title="Ver perfil"
+                      className="flex items-center gap-3 cursor-pointer rounded-lg hover:opacity-80 transition-opacity"
+                    >
                       <div className="w-9 h-9 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
                         {nomeExibicao(amigo)[0].toUpperCase()}
                       </div>

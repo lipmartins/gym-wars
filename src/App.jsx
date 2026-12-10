@@ -7,6 +7,7 @@ import HomeScreen from './screens/HomeScreen';
 import TreinoScreen from './screens/TreinoScreen';
 import RankingScreen from './screens/RankingScreen';
 import PerfilScreen from './screens/PerfilScreen';
+import PerfilPublicoScreen from './screens/PerfilPublicoScreen';
 import AmigosScreen from './screens/AmigosScreen';
 import GruposScreen from './screens/GruposScreen';
 import ChatScreen from './screens/ChatScreen';
@@ -26,7 +27,7 @@ import Tutorial from './components/Tutorial';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
-const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja'];
+const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja'];
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -88,6 +89,7 @@ export default function App() {
         {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
+        {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
         {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
