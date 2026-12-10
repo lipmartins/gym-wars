@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import {
-  ITENS_LOJA, TIPOS_ITEM, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
+  ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
   equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner,
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto,
@@ -24,6 +24,17 @@ const FILTROS = [
   { id: 'banner', label: 'Banners' },
   { id: 'cor-nick', label: 'Cores de Nick' },
   { id: 'emote', label: 'Figurinhas' },
+]
+
+// Seções da loja, na ordem em que aparecem quando o filtro é "Todos".
+// Cada seção agrupa os itens de um tipo, com título, ícone e quantidade.
+const SECOES = [
+  { id: 'banner', titulo: 'Banners', icone: 'fa-image', descricao: 'O fundo do cartão do seu perfil.' },
+  { id: 'titulo', titulo: 'Títulos', icone: 'fa-crown', descricao: 'O título exibido sob o seu nickname.' },
+  { id: 'moldura', titulo: 'Molduras', icone: 'fa-circle', descricao: 'O anel colorido ao redor do seu avatar.' },
+  { id: 'tema', titulo: 'Temas', icone: 'fa-palette', descricao: 'As cores de destaque do seu perfil.' },
+  { id: 'cor-nick', titulo: 'Cores de Nick', icone: 'fa-font', descricao: 'A cor do seu @nickname no app.' },
+  { id: 'emote', titulo: 'Figurinhas', icone: 'fa-face-smile', descricao: 'Figurinhas para enviar no chat.' },
 ]
 
 export default function LojaScreen({ onNavigate }) {
@@ -78,6 +89,14 @@ export default function LojaScreen({ onNavigate }) {
     () => (filtro === 'todos' ? ITENS_LOJA : ITENS_LOJA.filter((item) => item.tipo === filtro)),
     [filtro]
   )
+
+  // Seções visíveis conforme o filtro: 'todos' mostra todas, na ordem de
+  // SECOES; um tipo específico mostra só a seção dele.
+  const secoesVisiveis = useMemo(
+    () => (filtro === 'todos' ? SECOES : SECOES.filter((s) => s.id === filtro)),
+    [filtro]
+  )
+  const itensDoTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo)
 
   if (!usuarioDados) return null
 
@@ -248,6 +267,57 @@ export default function LojaScreen({ onNavigate }) {
     </button>
   )
 
+  // Cartão de um item da loja (comprar/equipar, prévia e presentear).
+  // O tipo não é repetido no cartão: ele já aparece no título da seção.
+  const renderCartaoItem = (item) => (
+    <div
+      key={item.id}
+      className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 flex flex-col"
+    >
+      <div className="flex items-center gap-3">
+        {item.imagem ? (
+          <img
+            src={item.imagem}
+            alt={item.nome}
+            className="w-14 h-14 rounded-lg object-cover object-right shrink-0 border border-gray-700"
+          />
+        ) : item.tipo === 'moldura' ? (
+          <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={item} />
+        ) : item.tipo === 'emote' ? (
+          <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 bg-gray-800/80">
+            {item.icone}
+          </span>
+        ) : (
+          <span
+            className="w-14 h-14 rounded-full flex items-center justify-center text-xl shrink-0"
+            style={{ backgroundColor: `${item.cor}22`, color: item.cor }}
+          >
+            <i className={`fa-solid ${item.icone}`}></i>
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="font-bold text-white text-sm leading-tight">{item.nome}</p>
+        </div>
+      </div>
+      <p className="text-xs text-gray-400 flex-1">{item.descricao}</p>
+      <p className="text-xs font-bold text-brand">
+        <i className="fa-solid fa-coins"></i> {item.preco} moedas
+      </p>
+      <div className="flex gap-2">
+        {renderBotao(item)}
+        <button
+          type="button"
+          onClick={() => setPreviaItem(item)}
+          aria-label={`Ver prévia de ${item.nome}`}
+          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2 rounded-lg text-xs hover:border-brand transition-colors"
+        >
+          <i className="fa-solid fa-eye"></i> Prévia
+        </button>
+      </div>
+      {renderBotaoPresentear({ tipo: 'item', item }, true)}
+    </div>
+  )
+
   return (
     <section className="space-y-5 fade-in">
       {/* Cabeçalho + saldo */}
@@ -297,64 +367,32 @@ export default function LojaScreen({ onNavigate }) {
         ))}
       </div>
 
-      {/* Grade de itens */}
-      <div className="grid grid-cols-2 gap-3">
-        {itensFiltrados.map((item) => (
-          <div
-            key={item.id}
-            className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 flex flex-col"
-          >
-            <div className="flex items-center gap-3">
-              {item.imagem ? (
-                <img
-                  src={item.imagem}
-                  alt={item.nome}
-                  className="w-14 h-14 rounded-lg object-cover object-right shrink-0 border border-gray-700"
-                />
-              ) : item.tipo === 'moldura' ? (
-                <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={item} />
-              ) : item.tipo === 'emote' ? (
-                <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 bg-gray-800/80">
-                  {item.icone}
-                </span>
-              ) : (
-                <span
-                  className="w-14 h-14 rounded-full flex items-center justify-center text-xl shrink-0"
-                  style={{ backgroundColor: `${item.cor}22`, color: item.cor }}
-                >
-                  <i className={`fa-solid ${item.icone}`}></i>
-                </span>
-              )}
-              <div className="min-w-0">
-                <p className="font-bold text-white text-sm leading-tight">{item.nome}</p>
-                <p className="text-[11px] text-gray-500">{TIPOS_ITEM[item.tipo]}</p>
-              </div>
+      {/* Itens agrupados por tipo: cada seção tem título, ícone e
+          quantidade, e dentro dela a grade com os itens daquele tipo. */}
+      {secoesVisiveis.map((secao) => {
+        const itens = itensDoTipo(secao.id)
+        if (itens.length === 0) return null
+        return (
+          <div key={secao.id} className="space-y-3" id={`secao-${secao.id}`}>
+            <h3 className="font-bold text-sm text-white flex items-center gap-2">
+              <i className={`fa-solid ${secao.icone} text-brand`}></i> {secao.titulo}
+              <span className="text-xs font-normal text-gray-400">({itens.length})</span>
+            </h3>
+            <p className="text-xs text-gray-400">{secao.descricao}</p>
+            <div className="grid grid-cols-2 gap-3">
+              {itens.map((item) => renderCartaoItem(item))}
             </div>
-            <p className="text-xs text-gray-400 flex-1">{item.descricao}</p>
-            <p className="text-xs font-bold text-brand">
-              <i className="fa-solid fa-coins"></i> {item.preco} moedas
-            </p>
-            <div className="flex gap-2">
-              {renderBotao(item)}
-              <button
-                type="button"
-                onClick={() => setPreviaItem(item)}
-                aria-label={`Ver prévia de ${item.nome}`}
-                className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2 rounded-lg text-xs hover:border-brand transition-colors"
-              >
-                <i className="fa-solid fa-eye"></i> Prévia
-              </button>
-            </div>
-            {renderBotaoPresentear({ tipo: 'item', item }, true)}
           </div>
-        ))}
-      </div>
+        )
+      })}
 
       {itensFiltrados.length === 0 && (
         <p className="text-sm text-gray-400 text-center">Nenhum item nesta categoria.</p>
       )}
 
-      {/* Conjuntos combinando: vários itens por menos que a soma */}
+      {/* Conjuntos combinando: vários itens por menos que a soma.
+          Só aparecem no filtro "Todos", no final da loja. */}
+      {filtro === 'todos' && (
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-white flex items-center gap-2">
           <i className="fa-solid fa-box-open text-brand"></i> Conjuntos
@@ -434,6 +472,7 @@ export default function LojaScreen({ onNavigate }) {
           })}
         </div>
       </div>
+      )}
 
       {/* Modal de prévia: mostra como o perfil ficaria com o item equipado.
           Só estado local — não compra, não equipa e não gasta moedas. */}
