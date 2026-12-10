@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { QrCode, ScanLine, Copy, Check, X } from 'lucide-react'
+import { QrCode, ScanLine, Copy, Check, X, Image } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
 import { notificarConviteAmizade } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
@@ -53,6 +53,9 @@ export default function AmigosScreen({ onNavigate }) {
   const [lendoQr, setLendoQr] = useState(false)
   const [erroCamera, setErroCamera] = useState('')
   const [nickManual, setNickManual] = useState('')
+  // Ref do scanner (para o fallback por foto da galeria) e do input de arquivo
+  const scannerRef = useRef(null)
+  const inputFotoQrRef = useRef(null)
 
   const meusAmigosUids = usuarioDados?.amigos || []
 
@@ -404,6 +407,11 @@ export default function AmigosScreen({ onNavigate }) {
   // 10. Ler QR Code: abre a câmera e decodifica o QR do amigo.
   // O scanner é iniciado/parado por efeito, para o elemento
   // #qr-reader já estar montado quando o Html5Qrcode for criado.
+  // A câmera é iniciada pelo ID da câmera traseira (listada com
+  // getCameras()), que é mais confiável no iOS do que passar
+  // { facingMode: 'environment' } direto no start; se falhar, tenta
+  // o facingMode como fallback. Se a câmera não abrir, o usuário
+  // ainda pode ler o QR de uma foto da galeria (handleEscolherFotoQr).
   const handleQrLido = (texto) => {
     const nick = extrairNicknameDoQr(texto)
     if (!nick) {
@@ -419,11 +427,65 @@ export default function AmigosScreen({ onNavigate }) {
     toast.showToast(`QR lido! Usuário @${nick} encontrado abaixo.`, 'success')
   }
 
+  // Fallback por foto: decodifica o QR de uma imagem da galeria.
+  // O input NÃO tem `capture`, para abrir a galeria e não a câmera.
+  const handleEscolherFotoQr = async (e) => {
+    const arquivo = e.target.files?.[0]
+    // Limpa o input para permitir escolher a mesma foto de novo
+    e.target.value = ''
+    if (!arquivo) return
+    const scanner = scannerRef.current
+    if (!scanner) {
+      toast.showToast('Leitor não disponível. Feche e abra a leitura de novo.', 'error')
+      return
+    }
+    try {
+      // Se a câmera estiver rodando, para antes de decodificar a foto
+      if (scanner.isScanning) {
+        await scanner.stop().catch(() => {})
+      }
+      const texto = await scanner.scanFile(arquivo, false)
+      handleQrLido(texto)
+    } catch (err) {
+      console.error('Erro ao ler QR da foto:', err)
+      toast.showToast('Não foi possível ler o QR Code dessa foto.', 'error')
+    }
+  }
+
   useEffect(() => {
     if (!lendoQr) return
 
     let cancelado = false
     let scanner = null
+
+    // Mensagem de erro conforme o motivo da falha (err.name do getUserMedia)
+    const mensagemErroCamera = (err) => {
+      switch (err?.name) {
+        case 'NotAllowedError':
+          return 'A permissão da câmera foi negada. Ative a câmera nas configurações do navegador e tente de novo.'
+        case 'NotFoundError':
+          return 'Nenhuma câmera foi encontrada neste aparelho. Use a foto da galeria ou a busca manual abaixo.'
+        case 'NotReadableError':
+          return 'A câmera está sendo usada por outro aplicativo. Feche o outro aplicativo e tente de novo.'
+        case 'OverconstrainedError':
+          return 'Não foi possível abrir a câmera traseira. Use a foto da galeria ou a busca manual abaixo.'
+        case 'SecurityError':
+          return 'A câmera só funciona em conexão segura (https). Use a foto da galeria ou a busca manual abaixo.'
+        default:
+          return 'Não foi possível acessar a câmera. Verifique a permissão do navegador ou use a foto da galeria ou a busca manual abaixo.'
+      }
+    }
+
+    // Escolhe a câmera traseira pela lista de câmeras (label com
+    // "back"/"rear"/"traseira"/"environment" ou a última da lista,
+    // que costuma ser a traseira no iOS/Android).
+    const escolherCameraTraseira = (cameras) => {
+      if (!Array.isArray(cameras) || cameras.length === 0) return null
+      const traseira = cameras.find((c) =>
+        /back|rear|traseira|environment/i.test(c.label || '')
+      )
+      return traseira || cameras[cameras.length - 1]
+    }
 
     async function iniciarScanner() {
       try {
@@ -431,17 +493,40 @@ export default function AmigosScreen({ onNavigate }) {
         const { Html5Qrcode } = await import('html5-qrcode')
         if (cancelado) return
         scanner = new Html5Qrcode('qr-reader')
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 250, height: 250 } },
-          (texto) => handleQrLido(texto),
-          () => { /* leituras sem sucesso são ignoradas */ }
-        )
+        scannerRef.current = scanner
+        const config = { fps: 10, qrbox: { width: 250, height: 250 } }
+        const onSucesso = (texto) => handleQrLido(texto)
+        const onFalha = () => { /* leituras sem sucesso são ignoradas */ }
+
+        let iniciado = false
+
+        // 1ª tentativa: câmera traseira pelo ID (mais confiável no iOS)
+        try {
+          const cameras = await Html5Qrcode.getCameras()
+          const traseira = escolherCameraTraseira(cameras)
+          if (traseira && !cancelado) {
+            await scanner.start(traseira.id, config, onSucesso, onFalha)
+            iniciado = true
+          }
+        } catch (errId) {
+          console.warn('Falha ao iniciar pela câmera traseira, tentando facingMode:', errId)
+        }
+
+        // 2ª tentativa (fallback): restrição facingMode
+        if (!iniciado && !cancelado) {
+          try {
+            await scanner.start({ facingMode: 'environment' }, config, onSucesso, onFalha)
+            iniciado = true
+          } catch (errFacing) {
+            console.error('Erro ao iniciar câmera:', errFacing)
+            // Mantém o leitor aberto: o usuário ainda pode usar a galeria
+            setErroCamera(mensagemErroCamera(errFacing))
+          }
+        }
       } catch (err) {
         if (cancelado) return
         console.error('Erro ao iniciar câmera:', err)
-        setErroCamera('Não foi possível acessar a câmera. Verifique a permissão do navegador ou use a busca manual abaixo.')
-        setLendoQr(false)
+        setErroCamera(mensagemErroCamera(err))
       }
     }
 
@@ -449,6 +534,7 @@ export default function AmigosScreen({ onNavigate }) {
 
     return () => {
       cancelado = true
+      scannerRef.current = null
       if (scanner) {
         scanner.stop().then(() => scanner.clear()).catch(() => {})
       }
@@ -618,12 +704,28 @@ export default function AmigosScreen({ onNavigate }) {
               <div className="space-y-2 pt-1">
                 <div id="qr-reader" className="w-full rounded-xl overflow-hidden bg-black"></div>
                 <p className="text-[11px] text-gray-400 text-center">Aponte a câmera para o QR Code do seu amigo</p>
-                <button
-                  onClick={() => setLendoQr(false)}
-                  className="w-full flex items-center justify-center gap-1.5 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-[11px] font-bold text-gray-300 hover:text-white transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" /> Cancelar leitura
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => inputFotoQrRef.current?.click()}
+                    className="flex items-center justify-center gap-1.5 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-[11px] font-bold text-gray-200 hover:border-brand transition-colors"
+                  >
+                    <Image className="w-3.5 h-3.5" /> Foto da galeria
+                  </button>
+                  <button
+                    onClick={() => setLendoQr(false)}
+                    className="flex items-center justify-center gap-1.5 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-[11px] font-bold text-gray-300 hover:text-white transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" /> Cancelar leitura
+                  </button>
+                </div>
+                <input
+                  ref={inputFotoQrRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleEscolherFotoQr}
+                  className="hidden"
+                />
               </div>
             )}
 
