@@ -5,14 +5,18 @@ import { auth } from '../firebase'
 
 function traduzirErroAuth(e) {
   const code = e?.code || ''
+  // ANTI-ENUMERAÇÃO (segurança): as mensagens de login/cadastro NUNCA
+  // revelam se um e-mail tem conta no app. 'user-not-found' e
+  // 'wrong-password' viram a mesma mensagem genérica, e 'email-already-in-use'
+  // também não confirma o cadastro — quem já tem conta usa o "Esqueci minha senha".
   const map = {
     'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Vá em Authentication → Settings → Authorized domains.',
     'auth/invalid-email': 'E-mail inválido.',
-    'auth/user-not-found': 'Nenhum usuário encontrado com este e-mail.',
-    'auth/wrong-password': 'Senha incorreta.',
+    'auth/user-not-found': 'E-mail ou senha incorretos.',
+    'auth/wrong-password': 'E-mail ou senha incorretos.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
-    'auth/email-already-in-use': 'Este e-mail já está cadastrado.',
-    'auth/weak-password': 'A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra e um número.',
+    'auth/email-already-in-use': 'Não foi possível criar a conta com este e-mail. Tente entrar ou use outro e-mail.',
+    'auth/weak-password': 'A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.',
     'auth/popup-closed-by-user': 'A janela do Google foi fechada.',
     'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',
     'auth/operation-not-allowed': 'Método de login não ativado no Firebase.',
@@ -41,14 +45,12 @@ export default function AuthScreen() {
   const [regSenha, setRegSenha] = useState('')
   const [regObjetivo, setRegObjetivo] = useState('Emagrecer')
 
-  // Trata o retorno do Google após o redirecionamento da página
+  // Trata o retorno do Google após o redirecionamento da página.
+  // SEGURANÇA: nenhum dado do usuário (nem o uid) é impresso no console —
+  // o objeto do Firebase Auth contém tokens de sessão.
   useEffect(() => {
     getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          console.log('Usuário autenticado via Google Redirect:', result.user.uid)
-        }
-      })
+      .then(() => {})
       .catch((e) => {
         console.error("Erro no retorno do Google Redirect:", e)
         setErroMsg(traduzirErroAuth(e))
@@ -122,10 +124,13 @@ export default function AuthScreen() {
   }
 
   // Senha forte (só no cadastro): no mínimo 8 caracteres, com pelo
-  // menos uma letra e um número. O login não muda — contas antigas
-  // continuam entrando com a senha que já têm.
+  // menos uma letra, um número e um símbolo. O símbolo é exigido aqui
+  // porque a política de senha do projeto Firebase também o exige — sem
+  // ele, o cadastro falhava no Firebase com uma mensagem genérica em
+  // inglês. O login não muda — contas antigas continuam entrando com a
+  // senha que já têm.
   const senhaForte = (senha) => {
-    return senha.length >= 8 && /[A-Za-z]/.test(senha) && /[0-9]/.test(senha)
+    return senha.length >= 8 && /[A-Za-z]/.test(senha) && /[0-9]/.test(senha) && /[^A-Za-z0-9]/.test(senha)
   }
 
   const handleCadastro = async () => {
@@ -135,7 +140,7 @@ export default function AuthScreen() {
       return
     }
     if (!senhaForte(regSenha)) {
-      setErroMsg('A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra e um número.')
+      setErroMsg('A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.')
       return
     }
     setLoading(true)
@@ -291,7 +296,7 @@ export default function AuthScreen() {
               placeholder="******"
               className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
             />
-            <p className="text-[11px] text-gray-500 mt-1">Mínimo de 8 caracteres, com pelo menos uma letra e um número.</p>
+            <p className="text-[11px] text-gray-500 mt-1">Mínimo de 8 caracteres, com pelo menos uma letra, um número e um símbolo.</p>
           </div>
           <div>
             <label className="text-xs text-gray-400 block mb-1">Seu Objetivo Principal</label>

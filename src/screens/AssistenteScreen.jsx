@@ -20,16 +20,20 @@ export default function AssistenteScreen() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // SEGURANÇA: o plano vem da IA (o usuário pode induzir o modelo a
+  // devolver um conteúdo gigante via prompt injection). Limita cada dia
+  // a 20 itens para o documento do usuário nunca inflar sem controle.
   const normalizarTreino = (rawTreino) => {
     if (!rawTreino || typeof rawTreino !== 'object') return {}
 
-    const seg = Array.isArray(rawTreino.seg) ? rawTreino.seg : (Array.isArray(rawTreino.segunda) ? rawTreino.segunda : [])
-    const ter = Array.isArray(rawTreino.ter) ? rawTreino.ter : (Array.isArray(rawTreino.terca) ? rawTreino.terca : [])
-    const qua = Array.isArray(rawTreino.qua) ? rawTreino.qua : (Array.isArray(rawTreino.quarta) ? rawTreino.quarta : [])
-    const qui = Array.isArray(rawTreino.qui) ? rawTreino.qui : (Array.isArray(rawTreino.quinta) ? rawTreino.quinta : [])
-    const sex = Array.isArray(rawTreino.sex) ? rawTreino.sex : (Array.isArray(rawTreino.sexta) ? rawTreino.sexta : [])
-    const sab = Array.isArray(rawTreino.sab) ? rawTreino.sab : (Array.isArray(rawTreino.sabado) ? rawTreino.sabado : [])
-    const dom = Array.isArray(rawTreino.dom) ? rawTreino.dom : (Array.isArray(rawTreino.domingo) ? rawTreino.domingo : [])
+    const limitar = (arr) => (Array.isArray(arr) ? arr.slice(0, 20) : [])
+    const seg = limitar(rawTreino.seg).length ? limitar(rawTreino.seg) : limitar(rawTreino.segunda)
+    const ter = limitar(rawTreino.ter).length ? limitar(rawTreino.ter) : limitar(rawTreino.terca)
+    const qua = limitar(rawTreino.qua).length ? limitar(rawTreino.qua) : limitar(rawTreino.quarta)
+    const qui = limitar(rawTreino.qui).length ? limitar(rawTreino.qui) : limitar(rawTreino.quinta)
+    const sex = limitar(rawTreino.sex).length ? limitar(rawTreino.sex) : limitar(rawTreino.sexta)
+    const sab = limitar(rawTreino.sab).length ? limitar(rawTreino.sab) : limitar(rawTreino.sabado)
+    const dom = limitar(rawTreino.dom).length ? limitar(rawTreino.dom) : limitar(rawTreino.domingo)
 
     return {
       seg, segunda: seg,
@@ -40,6 +44,20 @@ export default function AssistenteScreen() {
       sab, sabado: sab,
       dom, domingo: dom
     }
+  }
+
+  // SEGURANÇA: o plano alimentar vem da IA sem normalização (ao contrário
+  // do treino). Só aceita um objeto simples e com no máximo 50 KB — um
+  // conteúdo maior (ex.: prompt injection tentando inflar o documento do
+  // usuário) não é salvo; a resposta da IA continua visível no chat.
+  const normalizarPlanoAlimentar = (rawPlano) => {
+    if (!rawPlano || typeof rawPlano !== 'object' || Array.isArray(rawPlano)) return null
+    try {
+      if (JSON.stringify(rawPlano).length > 50 * 1024) return null
+    } catch {
+      return null
+    }
+    return rawPlano
   }
 
   const handleSend = async () => {
@@ -66,7 +84,8 @@ export default function AssistenteScreen() {
         }
 
         if ((novoPlano.tipo === 'dieta' || novoPlano.tipo === 'ambos') && novoPlano.planoAlimentar) {
-          dadosParaAtualizar.planoAlimentar = novoPlano.planoAlimentar
+          const planoNormalizado = normalizarPlanoAlimentar(novoPlano.planoAlimentar)
+          if (planoNormalizado) dadosParaAtualizar.planoAlimentar = planoNormalizado
         }
 
         if (Object.keys(dadosParaAtualizar).length > 0 && user?.uid) {
