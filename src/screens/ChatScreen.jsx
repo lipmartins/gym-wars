@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc, updateDoc, arrayUnion } from 'firebase/firestore'
-import { nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { criarNotificacao } from '../utils/notificacoes'
+import { corNickname, emotesComprados } from '../utils/loja'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -15,6 +16,13 @@ export default function ChatScreen({ context, onNavigate }) {
   // Mapa uid -> timestamp de quando cada um apagou a conversa (só privado).
   // Mensagens anteriores a esse timestamp não são exibidas para quem apagou.
   const [apagadoEm, setApagadoEm] = useState(null)
+  // Cor de nickname de quem enviou cada mensagem (uid -> cor hex ou null).
+  // Carregada sob demanda para os remetentes do histórico.
+  const [coresNick, setCoresNick] = useState({})
+  const coresCarregadasRef = useRef(new Set())
+  // Seletor de figurinhas (emotes comprados na Loja).
+  const [mostrarEmotes, setMostrarEmotes] = useState(false)
+  const meusEmotes = emotesComprados(usuarioDados)
 
   const { tipo, id, nome } = context || {}
 
@@ -81,55 +89,98 @@ export default function ChatScreen({ context, onNavigate }) {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
   }, [mensagens])
 
+  // Carrega a cor de nickname dos remetentes do histórico (para colorir
+  // o nome de quem enviou). Só busca os uids ainda não carregados.
+  useEffect(() => {
+    const ids = [...new Set(mensagens.map((m) => m.senderId).filter(Boolean))]
+    const faltando = ids.filter((uid) => uid !== user?.uid && !coresCarregadasRef.current.has(uid))
+    if (faltando.length === 0) return
+    faltando.forEach((uid) => coresCarregadasRef.current.add(uid))
+    let cancelado = false
+    buscarUsuariosPorListaIds(faltando)
+      .then((perfis) => {
+        if (cancelado) return
+        setCoresNick((atual) => {
+          const novo = { ...atual }
+          perfis.forEach((p) => { novo[p.id] = corNickname(p) })
+          return novo
+        })
+      })
+      .catch((err) => console.error('Erro ao carregar cor de nickname:', err))
+    return () => { cancelado = true }
+  }, [mensagens, user?.uid])
+
   // 2. Enviar Mensagem garantindo a criação do documento do chat privado
+  const enviarMensagem = async (t, emote = null) => {
+    if (!t || !chatIdFinal || !user?.uid) return
+
+    if (tipo === 'privado') {
+      // Garante que o documento principal do chat privado existe no Firestore
+      const chatDocRef = doc(db, 'chats_privados', chatIdFinal)
+      const chatSnap = await getDoc(chatDocRef)
+      if (!chatSnap.exists()) {
+        await setDoc(chatDocRef, {
+          participantes: [user.uid, id]
+        })
+      } else if (Array.isArray(chatSnap.data().ocultoPor) && chatSnap.data().ocultoPor.length > 0) {
+        // Uma mensagem nova faz a conversa voltar a aparecer para os dois
+        await updateDoc(chatDocRef, { ocultoPor: [] })
+      }
+    }
+
+    let collectionRef
+    if (tipo === 'grupo') {
+      collectionRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
+    } else {
+      collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
+    }
+
+    // Figurinha: `texto` recebe o próprio emoji (a regra exige texto
+    // não vazio) e o campo `emote` identifica a mensagem como figurinha,
+    // para renderizar o emoji grande sem o balão de texto.
+    const msgRef = await addDoc(collectionRef, {
+      senderId: user.uid,
+      user: nomeExibicao(usuarioDados),
+      texto: t,
+      ...(emote ? { emote } : {}),
+      createdAt: serverTimestamp(),
+    })
+
+    // 2b. Notificar quem recebeu a mensagem (dentro do app). Nunca pode
+    // quebrar o envio: falha aqui não mostra erro nem restaura o texto.
+    // A chaveUnica é única por mensagem (msg_<idDoDoc>), porque a regra
+    // de update de notificação só permite mudar `lida` — reutilizar a
+    // mesma chave para outra mensagem seria negado.
+    try {
+      await notificarDestinatarios(msgRef.id, t)
+    } catch (err) {
+      console.error('Erro ao criar notificação de mensagem:', err)
+    }
+  }
+
   const enviar = async () => {
     const t = texto.trim()
     if (!t || !chatIdFinal || !user?.uid) return
     setTexto('')
 
     try {
-      if (tipo === 'privado') {
-        // Garante que o documento principal do chat privado existe no Firestore
-        const chatDocRef = doc(db, 'chats_privados', chatIdFinal)
-        const chatSnap = await getDoc(chatDocRef)
-        if (!chatSnap.exists()) {
-          await setDoc(chatDocRef, {
-            participantes: [user.uid, id]
-          })
-        } else if (Array.isArray(chatSnap.data().ocultoPor) && chatSnap.data().ocultoPor.length > 0) {
-          // Uma mensagem nova faz a conversa voltar a aparecer para os dois
-          await updateDoc(chatDocRef, { ocultoPor: [] })
-        }
-      }
-
-      let collectionRef
-      if (tipo === 'grupo') {
-        collectionRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
-      } else {
-        collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
-      }
-
-      const msgRef = await addDoc(collectionRef, {
-        senderId: user.uid,
-        user: nomeExibicao(usuarioDados),
-        texto: t,
-        createdAt: serverTimestamp(),
-      })
-
-      // 2b. Notificar quem recebeu a mensagem (dentro do app). Nunca pode
-      // quebrar o envio: falha aqui não mostra erro nem restaura o texto.
-      // A chaveUnica é única por mensagem (msg_<idDoDoc>), porque a regra
-      // de update de notificação só permite mudar `lida` — reutilizar a
-      // mesma chave para outra mensagem seria negado.
-      try {
-        await notificarDestinatarios(msgRef.id, t)
-      } catch (err) {
-        console.error('Erro ao criar notificação de mensagem:', err)
-      }
+      await enviarMensagem(t)
     } catch (e) {
       console.error("Erro ao enviar mensagem:", e)
       toast.showToast('Erro ao enviar mensagem.', 'error')
       setTexto(t)
+    }
+  }
+
+  // Envia uma figurinha comprada na Loja como mensagem.
+  const enviarEmote = async (emoji) => {
+    if (!emoji || !chatIdFinal || !user?.uid) return
+    setMostrarEmotes(false)
+    try {
+      await enviarMensagem(emoji, emoji)
+    } catch (e) {
+      console.error('Erro ao enviar figurinha:', e)
+      toast.showToast('Erro ao enviar figurinha.', 'error')
     }
   }
 
@@ -261,22 +312,33 @@ export default function ChatScreen({ context, onNavigate }) {
         ) : (
           mensagensVisiveis.map((m) => {
             const souEu = m.senderId === user?.uid
+            // Cor do nickname de quem enviou (a própria vem do perfil
+            // logado; a dos outros, do mapa carregado do histórico).
+            const corRemetente = souEu ? corNickname(usuarioDados) : coresNick[m.senderId]
             return (
               <div key={m.id} className={`flex flex-col ${souEu ? 'items-end' : 'items-start'}`}>
-                <span className="text-[9px] text-gray-500 mb-0.5">{m.user}</span>
+                <span
+                  className="text-[9px] mb-0.5"
+                  style={corRemetente ? { color: corRemetente } : { color: '#6b7280' }}
+                >{m.user}</span>
                 {m.tipo === 'checkin' && (
                   <span className="text-[9px] text-brand font-bold mb-0.5">🏋️ Check-in</span>
                 )}
-                <div
-                  className={`p-2.5 rounded-xl text-xs max-w-[80%] break-words ${
-                    souEu ? 'bg-brand text-black font-semibold' : 'bg-gray-800 text-white'
-                  }`}
-                >
-                  {m.fotoURL && (
-                    <img src={m.fotoURL} alt="Foto do check-in" className="rounded-lg max-h-48 w-full object-cover mb-1" />
-                  )}
-                  {m.texto}
-                </div>
+                {m.emote ? (
+                  // Figurinha: emoji grande, sem o balão de texto normal.
+                  <span className="text-5xl leading-none select-none" title={m.texto}>{m.emote}</span>
+                ) : (
+                  <div
+                    className={`p-2.5 rounded-xl text-xs max-w-[80%] break-words ${
+                      souEu ? 'bg-brand text-black font-semibold' : 'bg-gray-800 text-white'
+                    }`}
+                  >
+                    {m.fotoURL && (
+                      <img src={m.fotoURL} alt="Foto do check-in" className="rounded-lg max-h-48 w-full object-cover mb-1" />
+                    )}
+                    {m.texto}
+                  </div>
+                )}
                 {souEu && (
                   <button
                     onClick={() => apagarMensagem(m.id)}
@@ -292,7 +354,55 @@ export default function ChatScreen({ context, onNavigate }) {
         )}
       </div>
 
+      {/* Seletor de figurinhas compradas na Loja */}
+      {mostrarEmotes && (
+        <div className="bg-cardBg p-3 rounded-xl border border-gray-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-gray-300">Suas figurinhas</p>
+            <button
+              onClick={() => setMostrarEmotes(false)}
+              aria-label="Fechar figurinhas"
+              className="text-gray-400 hover:text-white text-sm leading-none px-1"
+            >
+              ×
+            </button>
+          </div>
+          {meusEmotes.length === 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs text-gray-400">Você ainda não tem figurinhas. Compre na Loja para usar no chat.</p>
+              <button
+                onClick={() => onNavigate && onNavigate('loja')}
+                className="bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90"
+              >
+                Ir para a Loja
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2 flex-wrap">
+              {meusEmotes.map((emote) => (
+                <button
+                  key={emote.id}
+                  onClick={() => enviarEmote(emote.icone)}
+                  title={emote.nome}
+                  className="w-12 h-12 rounded-xl bg-gray-900 border border-gray-700 hover:border-brand transition-colors flex items-center justify-center text-2xl"
+                >
+                  {emote.icone}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex gap-2">
+        <button
+          onClick={() => setMostrarEmotes((v) => !v)}
+          title="Enviar figurinha"
+          aria-label="Enviar figurinha"
+          className={`shrink-0 px-3 rounded-lg border text-lg transition-colors ${mostrarEmotes ? 'bg-brand text-black border-brand' : 'bg-gray-900 border-gray-700 text-gray-200 hover:border-brand'}`}
+        >
+          <i className="fa-regular fa-face-smile"></i>
+        </button>
         <input
           type="text"
           value={texto}

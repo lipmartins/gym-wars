@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
+import { corNickname } from '../utils/loja'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -614,7 +615,7 @@ export default function HomeScreen({ onNavigate }) {
                   }`}
                 >
                   <span className="font-bold text-gray-300">
-                    #{i + 1} @{nomeExibicao(d)}
+                    #{i + 1} <span style={corNickname(d) ? { color: corNickname(d) } : undefined}>@{nomeExibicao(d)}</span>
                     {isMe && <span className="text-brand ml-1">(Você)</span>}
                   </span>
                   <span className="text-brand font-bold">{d.xpTemporada || 0} XP</span>

@@ -13,6 +13,7 @@ import {
 import { ligaPorId, registrarLigaMesAnterior } from '../utils/ligas'
 import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
+import { corNickname } from '../utils/loja'
 
 // Ranking de usuários por XP — mesma lógica de ordenação que o
 // carregarRanking() de utils/firestoreHelpers.js (orderBy xp desc),
@@ -203,6 +204,7 @@ export default function RankingScreen({ onNavigate }) {
           {ranking.map((d, i) => {
             const isMe = d.id === user?.uid
             const rpg = calcularProgressoRPG(d.xp || 0)
+            const corNick = corNickname(d)
             const posicao = i + 1
             const medalha =
               posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
@@ -232,7 +234,7 @@ export default function RankingScreen({ onNavigate }) {
                 <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-white truncate">
-                    @{nomeExibicao(d)}
+                    <span style={corNick ? { color: corNick } : undefined}>@{nomeExibicao(d)}</span>
                     {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                   </p>
                   <p className="text-[11px] text-gray-400">
@@ -285,6 +287,7 @@ export default function RankingScreen({ onNavigate }) {
             {(() => {
               const vencedor = mesAnterior.top[0]
               const isMe = vencedor.uid === user?.uid
+              const corNickVencedor = corNickname(vencedor)
               const abrirPerfilVencedor = () => {
                 if (!onNavigate) return
                 if (isMe) onNavigate('perfil')
@@ -307,7 +310,7 @@ export default function RankingScreen({ onNavigate }) {
                       Vencedor de {mesAnterior.mesLabel || mesAnterior.mes}
                     </p>
                     <p className="text-sm font-bold text-white truncate">
-                      @{nomeExibicao(vencedor)}
+                      <span style={corNickVencedor ? { color: corNickVencedor } : undefined}>@{nomeExibicao(vencedor)}</span>
                       {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                     </p>
                   </div>
@@ -320,6 +323,7 @@ export default function RankingScreen({ onNavigate }) {
             <div className="space-y-1">
               {deduplicarUsuarios(mesAnterior.top).slice(0, LIMITE_EXIBICAO).map((d, i) => {
                 const isMe = d.uid === user?.uid
+                const corNick = corNickname(d)
                 const posicao = i + 1
                 const medalha =
                   posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
@@ -345,7 +349,7 @@ export default function RankingScreen({ onNavigate }) {
                     <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-white truncate">
-                        @{nomeExibicao(d)}
+                        <span style={corNick ? { color: corNick } : undefined}>@{nomeExibicao(d)}</span>
                         {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                       </p>
                     </div>

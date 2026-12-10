@@ -10,13 +10,25 @@ import { doc, getDoc, updateDoc, increment, arrayUnion, runTransaction } from 'f
 // Campos no documento users/{uid}:
 // - moedas: saldo atual (number)
 // - itensComprados: ids dos itens já comprados (array de strings)
-// - itemEquipado: { tipo, id } do item equipado no momento
+// - itensEquipados: mapa tipo -> id do item equipado daquele tipo
+//   (ex.: { titulo: 'titulo-lenda-ferro', moldura: 'moldura-ouro' }).
+//   Equipar é POR TIPO: título, moldura, tema, banner e cor de nick
+//   ficam equipados ao mesmo tempo, cada um no seu tipo.
+// - itemEquipado: { tipo, id } LEGADO (um só item por vez, antes da
+//   refatoração por tipo). Mantido por compatibilidade: a leitura usa
+//   itensEquipados e, se o tipo não estiver lá, cai para itemEquipado.
 
 export const TIPOS_ITEM = {
   titulo: 'Título',
   moldura: 'Moldura',
   tema: 'Tema',
+  banner: 'Banner',
+  'cor-nick': 'Cor de Nick',
+  emote: 'Figurinha',
 }
+
+// Tipos que podem ser equipados (um por tipo, ao mesmo tempo).
+export const TIPOS_EQUIPAVEIS = ['titulo', 'moldura', 'tema', 'banner', 'cor-nick']
 
 // Catálogo da loja. Cada item:
 // { id, tipo: 'titulo' | 'moldura' | 'tema', nome, descricao, preco,
@@ -126,7 +138,179 @@ export const ITENS_LOJA = [
     icone: 'fa-bolt',
     cor: '#a855f7',
   },
+
+  // --- Banners de perfil (fundo/cabeçalho do Perfil e do Perfil Público) ---
+  {
+    id: 'banner-fogo',
+    tipo: 'banner',
+    nome: 'Banner Fogo',
+    descricao: 'Chamas no topo do seu perfil. Para quem treina pegando fogo.',
+    preco: 300,
+    icone: 'fa-fire',
+    cor: '#ef4444',
+    gradiente: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #f97316 100%)',
+  },
+  {
+    id: 'banner-oceano',
+    tipo: 'banner',
+    nome: 'Banner Oceano',
+    descricao: 'Ondas azuis no topo do seu perfil. Foco profundo.',
+    preco: 400,
+    icone: 'fa-water',
+    cor: '#3b82f6',
+    gradiente: 'linear-gradient(135deg, #172554 0%, #2563eb 55%, #38bdf8 100%)',
+  },
+  {
+    id: 'banner-neon',
+    tipo: 'banner',
+    nome: 'Banner Neon',
+    descricao: 'Roxo neon brilhante no topo do seu perfil.',
+    preco: 600,
+    icone: 'fa-bolt',
+    cor: '#a855f7',
+    gradiente: 'linear-gradient(135deg, #2e1065 0%, #7c3aed 55%, #d946ef 100%)',
+  },
+
+  // --- Cores de nickname (mudam a cor do @nickname em todo o app) ---
+  {
+    id: 'cor-nick-dourado',
+    tipo: 'cor-nick',
+    nome: 'Nick Dourado',
+    descricao: 'Seu @nickname em dourado em todo o app.',
+    preco: 150,
+    icone: 'fa-font',
+    cor: '#fbbf24',
+  },
+  {
+    id: 'cor-nick-vermelho',
+    tipo: 'cor-nick',
+    nome: 'Nick Vermelho',
+    descricao: 'Seu @nickname em vermelho em todo o app.',
+    preco: 250,
+    icone: 'fa-font',
+    cor: '#ef4444',
+  },
+  {
+    id: 'cor-nick-azul',
+    tipo: 'cor-nick',
+    nome: 'Nick Azul',
+    descricao: 'Seu @nickname em azul em todo o app.',
+    preco: 350,
+    icone: 'fa-font',
+    cor: '#3b82f6',
+  },
+  {
+    id: 'cor-nick-roxo',
+    tipo: 'cor-nick',
+    nome: 'Nick Roxo',
+    descricao: 'Seu @nickname em roxo em todo o app.',
+    preco: 500,
+    icone: 'fa-font',
+    cor: '#a855f7',
+  },
+
+  // --- Figurinhas/emotes para o chat (o `icone` guarda o emoji) ---
+  {
+    id: 'emote-forca',
+    tipo: 'emote',
+    nome: 'Força',
+    descricao: 'Mostre os músculos no chat.',
+    preco: 50,
+    icone: '💪',
+    cor: '#fbbf24',
+  },
+  {
+    id: 'emote-fogo',
+    tipo: 'emote',
+    nome: 'Pegando Fogo',
+    descricao: 'O treino de hoje foi insano.',
+    preco: 75,
+    icone: '🔥',
+    cor: '#ef4444',
+  },
+  {
+    id: 'emote-raio',
+    tipo: 'emote',
+    nome: 'Raio',
+    descricao: 'Energia máxima, sem parar.',
+    preco: 100,
+    icone: '⚡',
+    cor: '#fbbf24',
+  },
+  {
+    id: 'emote-bravo',
+    tipo: 'emote',
+    nome: 'Foco Total',
+    descricao: 'Cara de quem não desiste.',
+    preco: 125,
+    icone: '😤',
+    cor: '#f97316',
+  },
+  {
+    id: 'emote-trofeu',
+    tipo: 'emote',
+    nome: 'Troféu',
+    descricao: 'Vitória é sua. Comemore no chat.',
+    preco: 150,
+    icone: '🏆',
+    cor: '#fbbf24',
+  },
+  {
+    id: 'emote-coroa',
+    tipo: 'emote',
+    nome: 'Coroa',
+    descricao: 'O rei da academia chegou.',
+    preco: 200,
+    icone: '👑',
+    cor: '#a855f7',
+  },
 ]
+
+// Conjuntos combinando: vários itens por um preço menor que a soma.
+// Comprar o conjunto adiciona todos os itens (só os que ainda não tem)
+// e cobra o preço cheio do conjunto.
+export const CONJUNTOS_LOJA = [
+  {
+    id: 'conjunto-lenda-ferro',
+    nome: 'Lenda do Ferro',
+    descricao: 'Título, moldura e tema combinando para quem vive no ferro.',
+    itens: ['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'],
+    preco: 750,
+    cor: '#ef4444',
+    icone: 'fa-dumbbell',
+  },
+  {
+    id: 'conjunto-imortal-neon',
+    nome: 'Imortal Neon',
+    descricao: 'O combo neon completo: título, moldura e tema.',
+    itens: ['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'],
+    preco: 1400,
+    cor: '#a855f7',
+    icone: 'fa-bolt',
+  },
+]
+
+/**
+ * Soma dos preços dos itens de um conjunto (sem desconto).
+ * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @returns {number}
+ */
+export function somaConjunto(conjunto) {
+  if (!conjunto || !Array.isArray(conjunto.itens)) return 0
+  return conjunto.itens.reduce((soma, id) => {
+    const item = buscarItemPorId(id)
+    return soma + (item?.preco || 0)
+  }, 0)
+}
+
+/**
+ * Economia do conjunto em relação à soma dos itens.
+ * @param {Object} conjunto
+ * @returns {number}
+ */
+export function economiaConjunto(conjunto) {
+  return Math.max(0, somaConjunto(conjunto) - (conjunto?.preco || 0))
+}
 
 /**
  * Busca um item do catálogo pelo id.
@@ -189,8 +373,63 @@ export async function comprarItem(uid, item) {
 }
 
 /**
- * Equipa um item já comprado: salva itemEquipado { tipo, id } no
- * documento do usuário. Só um item fica equipado por vez.
+ * Item equipado de um tipo para um perfil (doc users/{uid}).
+ * Lê `itensEquipados[tipo]`; se o tipo não estiver lá, cai para o
+ * `itemEquipado` LEGADO (um só item por vez) quando for do mesmo tipo.
+ * @param {Object} perfil - doc users/{uid} (ou objeto com esses campos)
+ * @param {string} tipo - 'titulo' | 'moldura' | 'tema' | 'banner' | 'cor-nick'
+ * @returns {Object|null} item do catálogo ou null
+ */
+export function itemEquipadoPorTipo(perfil, tipo) {
+  if (!perfil || !tipo) return null
+  const mapa = perfil.itensEquipados
+  if (mapa && typeof mapa === 'object' && typeof mapa[tipo] === 'string') {
+    const item = buscarItemPorId(mapa[tipo])
+    if (item) return item
+  }
+  const antigo = perfil.itemEquipado
+  if (antigo && antigo.tipo === tipo && typeof antigo.id === 'string') {
+    return buscarItemPorId(antigo.id) || null
+  }
+  return null
+}
+
+/**
+ * Cor do nickname equipada para um perfil (ou null = cor padrão).
+ * @param {Object} perfil
+ * @returns {string|null} cor hex ou null
+ */
+export function corNickname(perfil) {
+  const item = itemEquipadoPorTipo(perfil, 'cor-nick')
+  return item ? item.cor : null
+}
+
+/**
+ * Banner equipado para um perfil (ou null).
+ * @param {Object} perfil
+ * @returns {Object|null} item de banner do catálogo ou null
+ */
+export function bannerEquipado(perfil) {
+  return itemEquipadoPorTipo(perfil, 'banner')
+}
+
+/**
+ * Figurinhas (emotes) compradas por um perfil, na ordem do catálogo.
+ * @param {Object} perfil
+ * @returns {Array<Object>} itens de emote comprados
+ */
+export function emotesComprados(perfil) {
+  const comprados = Array.isArray(perfil?.itensComprados) ? perfil.itensComprados : []
+  if (comprados.length === 0) return []
+  const set = new Set(comprados)
+  return ITENS_LOJA.filter((item) => item.tipo === 'emote' && set.has(item.id))
+}
+
+/**
+ * Equipa um item já comprado: grava `itensEquipados.<tipo> = id` no
+ * documento do usuário. Equipar é POR TIPO: título, moldura, tema,
+ * banner e cor de nick ficam equipados ao mesmo tempo, cada um no
+ * seu tipo. Emotes não são equipáveis (são usados direto no chat).
  * @param {string} uid
  * @param {Object} item - item do catálogo (ITENS_LOJA)
  * @returns {Promise<{ sucesso: boolean, erro?: string }>}
@@ -199,6 +438,9 @@ export async function equiparItem(uid, item) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
   if (!item?.id || !item?.tipo) {
     return { sucesso: false, erro: 'Item inválido.' }
+  }
+  if (!TIPOS_EQUIPAVEIS.includes(item.tipo)) {
+    return { sucesso: false, erro: 'Este item não pode ser equipado.' }
   }
 
   try {
@@ -212,11 +454,230 @@ export async function equiparItem(uid, item) {
     }
 
     await updateDoc(userRef, {
-      itemEquipado: { tipo: item.tipo, id: item.id },
+      [`itensEquipados.${item.tipo}`]: item.id,
     })
     return { sucesso: true }
   } catch (err) {
     console.error('Erro ao equipar item:', err)
     return { sucesso: false, erro: 'Erro ao equipar o item. Tente novamente.' }
+  }
+}
+
+/**
+ * Equipa todos os itens de um conjunto (um por tipo). Só equipa os que
+ * o usuário já comprou; os demais são ignorados.
+ * @param {string} uid
+ * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @returns {Promise<{ sucesso: boolean, equipados?: number, erro?: string }>}
+ */
+export async function equiparConjunto(uid, conjunto) {
+  if (!uid || !conjunto || !Array.isArray(conjunto.itens)) {
+    return { sucesso: false, erro: 'Conjunto inválido.' }
+  }
+  let equipados = 0
+  for (const id of conjunto.itens) {
+    const item = buscarItemPorId(id)
+    if (!item) continue
+    const resultado = await equiparItem(uid, item)
+    if (resultado.sucesso) equipados += 1
+  }
+  if (equipados === 0) {
+    return { sucesso: false, erro: 'Você ainda não comprou os itens deste conjunto.' }
+  }
+  return { sucesso: true, equipados }
+}
+
+/**
+ * Compra um conjunto: UMA transação que desconta o preço cheio do
+ * conjunto das moedas e adiciona TODOS os ids do conjunto em
+ * itensComprados (só os que ainda não tem). NUNCA mexe em xp.
+ * @param {string} uid
+ * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @returns {Promise<{ sucesso: boolean, jaComprado?: boolean, erro?: string, novos?: Array<string> }>}
+ */
+export async function comprarConjunto(uid, conjunto) {
+  if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+  if (!conjunto?.id || typeof conjunto.preco !== 'number' || !Array.isArray(conjunto.itens)) {
+    return { sucesso: false, erro: 'Conjunto inválido.' }
+  }
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const userRef = doc(db, 'users', uid)
+      const snap = await txn.get(userRef)
+
+      if (!snap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const dados = snap.data()
+      const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
+      const novos = conjunto.itens.filter((id) => id && !comprados.includes(id))
+
+      if (novos.length === 0) {
+        return { sucesso: false, jaComprado: true }
+      }
+
+      const moedas = dados.moedas || 0
+      if (moedas < conjunto.preco) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      // Só moedas são descontadas — o XP do ranking não é tocado.
+      txn.update(userRef, {
+        moedas: increment(-conjunto.preco),
+        itensComprados: arrayUnion(...novos),
+      })
+
+      return { sucesso: true, novos }
+    })
+
+    return resultado
+  } catch (err) {
+    console.error('Erro ao comprar conjunto:', err)
+    return { sucesso: false, erro: 'Erro ao comprar o conjunto. Tente novamente.' }
+  }
+}
+
+/**
+ * Presenteia um amigo com um item: UMA transação que desconta o preço
+ * das moedas de QUEM PRESENTEIA e adiciona o id em itensComprados do
+ * AMIGO. Depois da transação, cria uma notificação para o destinatário.
+ * Não deixa presentear a si mesmo nem um item que o amigo já tem.
+ * @param {string} uidPresenteador
+ * @param {string} uidDestinatario
+ * @param {Object} item - item do catálogo (ITENS_LOJA)
+ * @returns {Promise<{ sucesso: boolean, erro?: string }>}
+ */
+export async function presentearItem(uidPresenteador, uidDestinatario, item) {
+  if (!uidPresenteador || !uidDestinatario) {
+    return { sucesso: false, erro: 'Usuário não autenticado' }
+  }
+  if (uidPresenteador === uidDestinatario) {
+    return { sucesso: false, erro: 'Você não pode presentear a si mesmo.' }
+  }
+  if (!item?.id || typeof item.preco !== 'number') {
+    return { sucesso: false, erro: 'Item inválido.' }
+  }
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const quemRef = doc(db, 'users', uidPresenteador)
+      const amigoRef = doc(db, 'users', uidDestinatario)
+      const [quemSnap, amigoSnap] = await Promise.all([txn.get(quemRef), txn.get(amigoRef)])
+
+      if (!quemSnap.exists() || !amigoSnap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const moedas = quemSnap.data().moedas || 0
+      if (moedas < item.preco) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      const compradosAmigo = Array.isArray(amigoSnap.data().itensComprados)
+        ? amigoSnap.data().itensComprados
+        : []
+      if (compradosAmigo.includes(item.id)) {
+        return { sucesso: false, erro: 'Seu amigo já tem este item.' }
+      }
+
+      txn.update(quemRef, { moedas: increment(-item.preco) })
+      txn.update(amigoRef, { itensComprados: arrayUnion(item.id) })
+
+      return {
+        sucesso: true,
+        apelidoQuem: quemSnap.data().nickname || quemSnap.data().nome || 'um amigo',
+      }
+    })
+
+    if (resultado.sucesso) {
+      await notificarPresente(uidDestinatario, resultado.apelidoQuem, item.nome)
+    }
+    return resultado
+  } catch (err) {
+    console.error('Erro ao presentear item:', err)
+    return { sucesso: false, erro: 'Erro ao enviar o presente. Tente novamente.' }
+  }
+}
+
+/**
+ * Presenteia um amigo com um conjunto: UMA transação que desconta o
+ * preço cheio do conjunto de quem presenteia e adiciona os ids do
+ * conjunto (só os que o amigo ainda não tem) em itensComprados do
+ * amigo. Depois, notifica o destinatário.
+ * @param {string} uidPresenteador
+ * @param {string} uidDestinatario
+ * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @returns {Promise<{ sucesso: boolean, erro?: string, novos?: Array<string> }>}
+ */
+export async function presentearConjunto(uidPresenteador, uidDestinatario, conjunto) {
+  if (!uidPresenteador || !uidDestinatario) {
+    return { sucesso: false, erro: 'Usuário não autenticado' }
+  }
+  if (uidPresenteador === uidDestinatario) {
+    return { sucesso: false, erro: 'Você não pode presentear a si mesmo.' }
+  }
+  if (!conjunto?.id || typeof conjunto.preco !== 'number' || !Array.isArray(conjunto.itens)) {
+    return { sucesso: false, erro: 'Conjunto inválido.' }
+  }
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const quemRef = doc(db, 'users', uidPresenteador)
+      const amigoRef = doc(db, 'users', uidDestinatario)
+      const [quemSnap, amigoSnap] = await Promise.all([txn.get(quemRef), txn.get(amigoRef)])
+
+      if (!quemSnap.exists() || !amigoSnap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const moedas = quemSnap.data().moedas || 0
+      if (moedas < conjunto.preco) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      const compradosAmigo = Array.isArray(amigoSnap.data().itensComprados)
+        ? amigoSnap.data().itensComprados
+        : []
+      const novos = conjunto.itens.filter((id) => id && !compradosAmigo.includes(id))
+      if (novos.length === 0) {
+        return { sucesso: false, erro: 'Seu amigo já tem todos os itens deste conjunto.' }
+      }
+
+      txn.update(quemRef, { moedas: increment(-conjunto.preco) })
+      txn.update(amigoRef, { itensComprados: arrayUnion(...novos) })
+
+      return {
+        sucesso: true,
+        novos,
+        apelidoQuem: quemSnap.data().nickname || quemSnap.data().nome || 'um amigo',
+      }
+    })
+
+    if (resultado.sucesso) {
+      await notificarPresente(uidDestinatario, resultado.apelidoQuem, conjunto.nome)
+    }
+    return resultado
+  } catch (err) {
+    console.error('Erro ao presentear conjunto:', err)
+    return { sucesso: false, erro: 'Erro ao enviar o presente. Tente novamente.' }
+  }
+}
+
+// Notificação de presente para o destinatário. Best-effort: uma falha
+// aqui nunca desfaz o presente (a transação já foi confirmada).
+async function notificarPresente(uidDestinatario, apelidoQuem, nomePresente) {
+  try {
+    const { criarNotificacao } = await import('./notificacoes')
+    await criarNotificacao(uidDestinatario, {
+      tipo: 'geral',
+      titulo: 'Você ganhou um presente!',
+      texto: `@${apelidoQuem} te presenteou com ${nomePresente}.`,
+      chaveUnica: `presente_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      rota: 'loja',
+    })
+  } catch (err) {
+    console.error('Erro ao notificar presente:', err)
   }
 }

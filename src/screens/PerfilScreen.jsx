@@ -11,7 +11,7 @@ import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
-import { buscarItemPorId } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 
@@ -58,18 +58,17 @@ export default function PerfilScreen({ onNavigate }) {
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
   const xp = usuarioDados?.xp || 0
 
-  // Item equipado da Loja (título ou moldura): comprado com moedas, nunca
-  // com XP do ranking. Título substitui o título do nível; moldura envolve
-  // o avatar. Só um item equipado por vez (ver utils/loja.js).
-  const itemEquipado = usuarioDados?.itemEquipado || null
-  const itemEquipadoCatalogo = itemEquipado ? buscarItemPorId(itemEquipado.id) : null
-  const tituloExibido = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
-    ? itemEquipadoCatalogo.nome
-    : rpg.titulo
-  const corTitulo = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
-    ? itemEquipadoCatalogo.cor
-    : null
-  const molduraEquipada = itemEquipado?.tipo === 'moldura' ? itemEquipadoCatalogo : null
+  // Itens equipados da Loja (por tipo): título, moldura, tema, banner e
+  // cor de nick ficam equipados ao mesmo tempo, cada um no seu tipo.
+  // Título substitui o título do nível; moldura envolve o avatar; banner
+  // muda o fundo do cartão; cor de nick colore o @nickname. Comprados com
+  // moedas, nunca com XP do ranking.
+  const tituloEquipado = itemEquipadoPorTipo(usuarioDados, 'titulo')
+  const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
+  const corTitulo = tituloEquipado ? tituloEquipado.cor : null
+  const molduraEquipada = itemEquipadoPorTipo(usuarioDados, 'moldura')
+  const banner = bannerEquipado(usuarioDados)
+  const corNick = corNickname(usuarioDados)
 
   // Liga mensal: XP do mês corrente (xpMensal; ausência = 0).
   const xpMensal = usuarioDados?.xpMensal || 0
@@ -211,8 +210,13 @@ export default function PerfilScreen({ onNavigate }) {
   return (
     <section className="space-y-5 fade-in">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
-      {/* Cartão do usuário */}
-      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-4">
+      {/* Cartão do usuário — com o banner equipado como fundo, se houver */}
+      <div
+        className="p-4 rounded-xl border border-gray-800 space-y-4"
+        style={banner
+          ? { backgroundImage: banner.gradiente, backgroundColor: '#181926' }
+          : { backgroundColor: '#181926' }}
+      >
         <div className="flex items-center gap-4">
           <div className="flex flex-col items-center gap-1 shrink-0">
             <button
@@ -250,7 +254,10 @@ export default function PerfilScreen({ onNavigate }) {
             </span>
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="font-bold text-lg text-white truncate">@{nomeExibicao(usuarioDados)}</h2>
+            <h2
+              className="font-bold text-lg truncate"
+              style={corNick ? { color: corNick } : { color: '#fff' }}
+            >@{nomeExibicao(usuarioDados)}</h2>
             <p className="text-xs text-gray-500 truncate">{usuarioDados?.email || user?.email || ''}</p>
             <span className={`text-xs font-semibold ${corTitulo ? '' : rpg.titleColor}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
             {/* Liga mensal — XP do mês corrente */}

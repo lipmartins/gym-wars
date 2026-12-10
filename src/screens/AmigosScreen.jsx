@@ -6,6 +6,7 @@ import { QrCode, ScanLine, Copy, Check, X } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
 import { notificarConviteAmizade } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
+import { corNickname } from '../utils/loja'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
   collection, 
@@ -540,7 +541,7 @@ export default function AmigosScreen({ onNavigate }) {
                             {nomeExibicao(u)[0].toUpperCase()}
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-white">@{nomeExibicao(u)}</p>
+                            <p className="text-xs font-bold" style={corNickname(u) ? { color: corNickname(u) } : { color: '#fff' }}>@{nomeExibicao(u)}</p>
                             <p className="text-[10px] text-gray-400">Lvl {u.nivel || 1}</p>
                           </div>
                         </div>
@@ -654,7 +655,7 @@ export default function AmigosScreen({ onNavigate }) {
                 {solicitacoesRecebidas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
                     <div>
-                      <p className="text-xs font-bold text-white">@{nomeExibicao(solic.usuarioRelacionado)}</p>
+                      <p className="text-xs font-bold" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
                     <div className="flex gap-2">
                       <button onClick={() => handleAceitarSolicitacao(solic)} className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg hover:opacity-90">
@@ -679,7 +680,7 @@ export default function AmigosScreen({ onNavigate }) {
                 {solicitacoesEnviadas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
                     <div>
-                      <p className="text-xs font-bold text-white">@{nomeExibicao(solic.usuarioRelacionado)}</p>
+                      <p className="text-xs font-bold" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md">Pendente</span>
@@ -722,7 +723,7 @@ export default function AmigosScreen({ onNavigate }) {
                         {nomeExibicao(amigo)[0].toUpperCase()}
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-white">@{nomeExibicao(amigo)}</p>
+                        <p className="text-xs font-bold" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
                         <p className="text-[10px] text-gray-400">Lvl {amigo.nivel || 1}</p>
                       </div>
                     </div>
@@ -771,7 +772,7 @@ export default function AmigosScreen({ onNavigate }) {
                       {nomeExibicao(amigo)[0].toUpperCase()}
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-white">@{nomeExibicao(amigo)}</p>
+                      <p className="text-xs font-bold" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
                       <p className="text-[10px] text-gray-400">Clique para abrir a conversa</p>
                     </div>
                   </div>

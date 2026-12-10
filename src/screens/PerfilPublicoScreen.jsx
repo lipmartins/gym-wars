@@ -4,7 +4,7 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
-import { buscarItemPorId } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 
@@ -101,16 +101,14 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   const xpMensal = perfil.xpMensal || 0
   const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
 
-  // Item equipado da Loja (título ou moldura): mesma lógica do Perfil.
-  const itemEquipado = perfil.itemEquipado || null
-  const itemEquipadoCatalogo = itemEquipado ? buscarItemPorId(itemEquipado.id) : null
-  const tituloExibido = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
-    ? itemEquipadoCatalogo.nome
-    : rpg.titulo
-  const corTitulo = itemEquipado?.tipo === 'titulo' && itemEquipadoCatalogo
-    ? itemEquipadoCatalogo.cor
-    : null
-  const molduraEquipada = itemEquipado?.tipo === 'moldura' ? itemEquipadoCatalogo : null
+  // Itens equipados da Loja (por tipo): título, moldura, banner e cor
+  // de nick ficam equipados ao mesmo tempo, cada um no seu tipo.
+  const tituloEquipado = itemEquipadoPorTipo(perfil, 'titulo')
+  const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
+  const corTitulo = tituloEquipado ? tituloEquipado.cor : null
+  const molduraEquipada = itemEquipadoPorTipo(perfil, 'moldura')
+  const banner = bannerEquipado(perfil)
+  const corNick = corNickname(perfil)
 
   const atributos = [
     { nome: 'Força', valor: perfil.forca || 0, icone: 'fa-dumbbell', cor: 'text-red-400' },
@@ -127,12 +125,20 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         <i className="fa-solid fa-arrow-left"></i> Voltar
       </button>
 
-      {/* Cartão do usuário — somente leitura */}
-      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-4">
+      {/* Cartão do usuário — somente leitura, com o banner equipado */}
+      <div
+        className="p-4 rounded-xl border border-gray-800 space-y-4"
+        style={banner
+          ? { backgroundImage: banner.gradiente, backgroundColor: '#181926' }
+          : { backgroundColor: '#181926' }}
+      >
         <div className="flex items-center gap-4">
           <Avatar photoURL={perfil.photoURL} nome={nomeExibicao(perfil)} size="lg" frame={molduraEquipada} />
           <div className="flex-1 min-w-0">
-            <h2 className="font-bold text-lg text-white truncate">@{nomeExibicao(perfil)}</h2>
+            <h2
+              className="font-bold text-lg truncate"
+              style={corNick ? { color: corNick } : { color: '#fff' }}
+            >@{nomeExibicao(perfil)}</h2>
             <span className={`text-xs font-semibold ${corTitulo ? '' : rpg.titleColor}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
             {/* Liga mensal — XP do mês corrente */}
             <div className="flex items-center gap-2 mt-1 flex-wrap">

@@ -1,19 +1,29 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
-import { ITENS_LOJA, TIPOS_ITEM, buscarItemPorId, comprarItem, equiparItem } from '../utils/loja'
+import {
+  ITENS_LOJA, TIPOS_ITEM, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
+  equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
+  comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
+  somaConjunto, economiaConjunto,
+} from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
-import { nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 
-// Loja com XP: cosméticos (títulos, molduras de avatar e temas) comprados
-// com moedas. As moedas são ganhas 1:1 com o XP — comprar NUNCA gasta
-// o XP do ranking, só as moedas.
+// Loja com XP: cosméticos (títulos, molduras de avatar, temas, banners,
+// cores de nickname e figurinhas) comprados com moedas. As moedas são
+// ganhas 1:1 com o XP — comprar NUNCA gasta o XP do ranking, só as moedas.
+// Equipar é POR TIPO: título, moldura, tema, banner e cor de nick ficam
+// equipados ao mesmo tempo, cada um no seu tipo.
 const FILTROS = [
   { id: 'todos', label: 'Todos' },
   { id: 'titulo', label: 'Títulos' },
   { id: 'moldura', label: 'Molduras' },
   { id: 'tema', label: 'Temas' },
+  { id: 'banner', label: 'Banners' },
+  { id: 'cor-nick', label: 'Cores de Nick' },
+  { id: 'emote', label: 'Figurinhas' },
 ]
 
 export default function LojaScreen({ onNavigate }) {
@@ -31,14 +41,38 @@ export default function LojaScreen({ onNavigate }) {
     () => new Set(Array.isArray(usuarioDados?.itensComprados) ? usuarioDados.itensComprados : []),
     [usuarioDados]
   )
-  const equipado = usuarioDados?.itemEquipado || null
+  // Equipados por tipo (título, moldura, tema, banner, cor de nick podem
+  // estar equipados ao mesmo tempo, cada um no seu tipo).
+  const equipadoPorTipo = (tipo) => itemEquipadoPorTipo(usuarioDados, tipo)
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
-  const equipadoCatalogo = equipado ? buscarItemPorId(equipado.id) : null
-  // Título/moldura atualmente equipados (base da prévia: só um item fica
-  // equipado por vez, então prévia de título remove a moldura e vice-versa).
-  const tituloAtual = equipado?.tipo === 'titulo' && equipadoCatalogo ? equipadoCatalogo.nome : rpg.titulo
-  const corTituloAtual = equipado?.tipo === 'titulo' && equipadoCatalogo ? equipadoCatalogo.cor : null
-  const molduraAtual = equipado?.tipo === 'moldura' ? equipadoCatalogo : null
+  // Título/moldura/banner/cor de nick atualmente equipados (base da prévia).
+  const tituloAtual = equipadoPorTipo('titulo')?.nome || rpg.titulo
+  const corTituloAtual = equipadoPorTipo('titulo')?.cor || null
+  const molduraAtual = equipadoPorTipo('moldura')
+  const bannerAtual = bannerEquipado(usuarioDados)
+  const corNickAtual = corNickname(usuarioDados)
+  // Presentear: item ou conjunto sendo presenteado (abre o seletor de amigos).
+  const [presenteAlvo, setPresenteAlvo] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto }
+  const [amigosDetalhes, setAmigosDetalhes] = useState([])
+  const [carregandoAmigos, setCarregandoAmigos] = useState(false)
+  const [presenteandoUid, setPresenteandoUid] = useState(null)
+
+  // Carrega os amigos (nome/nickname) quando o seletor de presente abre.
+  useEffect(() => {
+    if (!presenteAlvo || !usuarioDados?.amigos) return
+    const ids = Array.isArray(usuarioDados.amigos) ? usuarioDados.amigos : []
+    if (ids.length === 0) {
+      setAmigosDetalhes([])
+      return
+    }
+    let cancelado = false
+    setCarregandoAmigos(true)
+    buscarUsuariosPorListaIds(ids)
+      .then((lista) => { if (!cancelado) setAmigosDetalhes(lista) })
+      .catch((err) => console.error('Erro ao carregar amigos para presentear:', err))
+      .finally(() => { if (!cancelado) setCarregandoAmigos(false) })
+    return () => { cancelado = true }
+  }, [presenteAlvo, usuarioDados?.amigos])
 
   const itensFiltrados = useMemo(
     () => (filtro === 'todos' ? ITENS_LOJA : ITENS_LOJA.filter((item) => item.tipo === filtro)),
@@ -94,14 +128,80 @@ export default function LojaScreen({ onNavigate }) {
     if (ok) setPreviaItem(null)
   }
 
+  // --- Conjuntos ---
+  const conjuntoComprado = (conjunto) =>
+    Array.isArray(conjunto?.itens) && conjunto.itens.every((id) => comprados.has(id))
+
+  const handleComprarConjunto = async (conjunto) => {
+    if (!user?.uid || comprandoId) return
+    setComprandoId(conjunto.id)
+    try {
+      const resultado = await comprarConjunto(user.uid, conjunto)
+      if (resultado.sucesso) {
+        showToast(`Você comprou o conjunto ${conjunto.nome}!`, 'success')
+      } else if (resultado.jaComprado) {
+        showToast('Você já tem todos os itens deste conjunto.', 'error')
+      } else {
+        showToast(resultado.erro || 'Não foi possível comprar.', 'error')
+      }
+    } finally {
+      setComprandoId(null)
+    }
+  }
+
+  const handleEquiparConjunto = async (conjunto) => {
+    if (!user?.uid || equipandoId) return
+    setEquipandoId(conjunto.id)
+    try {
+      const resultado = await equiparConjunto(user.uid, conjunto)
+      if (resultado.sucesso) {
+        showToast(`Conjunto ${conjunto.nome} equipado!`, 'success')
+      } else {
+        showToast(resultado.erro || 'Não foi possível equipar.', 'error')
+      }
+    } finally {
+      setEquipandoId(null)
+    }
+  }
+
+  // --- Presentear um amigo ---
+  const handlePresentear = async (amigo) => {
+    if (!user?.uid || !presenteAlvo || presenteandoUid) return
+    setPresenteandoUid(amigo.id)
+    try {
+      const resultado = presenteAlvo.tipo === 'conjunto'
+        ? await presentearConjunto(user.uid, amigo.id, presenteAlvo.conjunto)
+        : await presentearItem(user.uid, amigo.id, presenteAlvo.item)
+      if (resultado.sucesso) {
+        const nomePresente = presenteAlvo.tipo === 'conjunto' ? presenteAlvo.conjunto.nome : presenteAlvo.item.nome
+        showToast(`Você presenteou @${nomeExibicao(amigo)} com ${nomePresente}!`, 'success')
+        setPresenteAlvo(null)
+      } else {
+        showToast(resultado.erro || 'Não foi possível enviar o presente.', 'error')
+      }
+    } finally {
+      setPresenteandoUid(null)
+    }
+  }
+
   const renderBotao = (item) => {
     const jaComprado = comprados.has(item.id)
-    const estaEquipado = equipado?.id === item.id
+    const estaEquipado = equipadoPorTipo(item.tipo)?.id === item.id
+    const ehEmote = item.tipo === 'emote'
 
     if (estaEquipado) {
       return (
         <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2">
           <i className="fa-solid fa-check"></i> Equipado
+        </span>
+      )
+    }
+
+    // Figurinha não é equipável: depois de comprada, é só usar no chat.
+    if (jaComprado && ehEmote) {
+      return (
+        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2">
+          <i className="fa-solid fa-check"></i> Na sua coleção
         </span>
       )
     }
@@ -135,6 +235,18 @@ export default function LojaScreen({ onNavigate }) {
       </button>
     )
   }
+
+  // Botão "Presentear" de um item ou conjunto (abre o seletor de amigos).
+  const renderBotaoPresentear = (alvo, larguraTotal = false) => (
+    <button
+      type="button"
+      onClick={() => setPresenteAlvo(alvo)}
+      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-2 rounded-lg text-xs hover:bg-pink-500/20 transition-colors`}
+      title="Presentear um amigo"
+    >
+      <i className="fa-solid fa-gift"></i> Presentear
+    </button>
+  )
 
   return (
     <section className="space-y-5 fade-in">
@@ -195,6 +307,10 @@ export default function LojaScreen({ onNavigate }) {
             <div className="flex items-center gap-3">
               {item.tipo === 'moldura' ? (
                 <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={item} />
+              ) : item.tipo === 'emote' ? (
+                <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 bg-gray-800/80">
+                  {item.icone}
+                </span>
               ) : (
                 <span
                   className="w-14 h-14 rounded-full flex items-center justify-center text-xl shrink-0"
@@ -223,6 +339,7 @@ export default function LojaScreen({ onNavigate }) {
                 <i className="fa-solid fa-eye"></i> Prévia
               </button>
             </div>
+            {renderBotaoPresentear({ tipo: 'item', item }, true)}
           </div>
         ))}
       </div>
@@ -230,6 +347,87 @@ export default function LojaScreen({ onNavigate }) {
       {itensFiltrados.length === 0 && (
         <p className="text-sm text-gray-400 text-center">Nenhum item nesta categoria.</p>
       )}
+
+      {/* Conjuntos combinando: vários itens por menos que a soma */}
+      <div className="space-y-3">
+        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+          <i className="fa-solid fa-box-open text-brand"></i> Conjuntos
+        </h3>
+        <p className="text-xs text-gray-400">
+          Título, moldura e tema combinando por um preço menor que a soma dos itens.
+        </p>
+        <div className="space-y-3">
+          {CONJUNTOS_LOJA.map((conjunto) => {
+            const jaTemTudo = conjuntoComprado(conjunto)
+            const economia = economiaConjunto(conjunto)
+            const semMoedas = moedas < conjunto.preco
+            return (
+              <div key={conjunto.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0"
+                    style={{ backgroundColor: `${conjunto.cor}22`, color: conjunto.cor }}
+                  >
+                    <i className={`fa-solid ${conjunto.icone}`}></i>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-white text-sm leading-tight">{conjunto.nome}</p>
+                    <p className="text-[11px] text-gray-400">{conjunto.descricao}</p>
+                  </div>
+                  <span className="text-[11px] font-bold text-brand bg-brand/10 border border-brand/40 rounded-full px-2 py-1 whitespace-nowrap">
+                    Economize {economia} moedas
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {conjunto.itens.map((id) => {
+                    const item = buscarItemPorId(id)
+                    if (!item) return null
+                    return (
+                      <span
+                        key={id}
+                        className={`text-[11px] font-bold px-2 py-1 rounded-full border ${comprados.has(id) ? 'bg-brand/10 border-brand/40 text-brand' : 'bg-gray-900 border-gray-700 text-gray-300'}`}
+                      >
+                        {comprados.has(id) ? '✓ ' : ''}{item.nome}
+                      </span>
+                    )
+                  })}
+                </div>
+                <p className="text-xs text-gray-400">
+                  <span className="line-through">{somaConjunto(conjunto)} moedas</span>
+                  {' '}
+                  <span className="font-bold text-brand text-sm">{conjunto.preco} moedas</span>
+                </p>
+                <div className="flex gap-2">
+                  {jaTemTudo ? (
+                    <button
+                      onClick={() => handleEquiparConjunto(conjunto)}
+                      disabled={equipandoId === conjunto.id}
+                      className="flex-1 bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                    >
+                      {equipandoId === conjunto.id ? 'Equipando...' : 'Equipar conjunto'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleComprarConjunto(conjunto)}
+                      disabled={semMoedas || comprandoId === conjunto.id}
+                      className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50"
+                    >
+                      {comprandoId === conjunto.id
+                        ? 'Comprando...'
+                        : (
+                          <>
+                            <i className="fa-solid fa-coins text-brand"></i> Comprar conjunto • {conjunto.preco} moedas
+                          </>
+                        )}
+                    </button>
+                  )}
+                  {renderBotaoPresentear({ tipo: 'conjunto', conjunto })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
 
       {/* Modal de prévia: mostra como o perfil ficaria com o item equipado.
           Só estado local — não compra, não equipa e não gasta moedas. */}
@@ -241,9 +439,11 @@ export default function LojaScreen({ onNavigate }) {
           tituloAtual={tituloAtual}
           corTituloAtual={corTituloAtual}
           molduraAtual={molduraAtual}
+          bannerAtual={bannerAtual}
+          corNickAtual={corNickAtual}
           moedas={moedas}
           jaComprado={comprados.has(previaItem.id)}
-          estaEquipado={equipado?.id === previaItem.id}
+          estaEquipado={equipadoPorTipo(previaItem.tipo)?.id === previaItem.id}
           comprando={comprandoId === previaItem.id}
           equipando={equipandoId === previaItem.id}
           onFechar={() => setPreviaItem(null)}
@@ -251,18 +451,89 @@ export default function LojaScreen({ onNavigate }) {
           onEquipar={() => handleEquiparDaPrevia(previaItem)}
         />
       )}
+
+      {/* Modal de presentear: escolhe um amigo para receber o presente */}
+      {presenteAlvo && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setPresenteAlvo(null)}
+        >
+          <div
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-bold text-white text-sm">
+                Presentear — {presenteAlvo.tipo === 'conjunto' ? presenteAlvo.conjunto.nome : presenteAlvo.item.nome}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPresenteAlvo(null)}
+                aria-label="Fechar"
+                className="text-gray-400 hover:text-white text-xl leading-none px-1"
+              >
+                ×
+              </button>
+            </div>
+            <p className="text-xs text-gray-400">
+              O preço ({presenteAlvo.tipo === 'conjunto' ? presenteAlvo.conjunto.preco : presenteAlvo.item.preco} moedas) sai das SUAS moedas e o item vai para o seu amigo. Ele recebe uma notificação.
+            </p>
+            {carregandoAmigos ? (
+              <p className="text-sm text-gray-400 text-center py-4 animate-pulse">A carregar amigos...</p>
+            ) : amigosDetalhes.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-4">
+                Você ainda não tem amigos para presentear. Adicione amigos na aba Amigos.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {amigosDetalhes.map((amigo) => (
+                  <button
+                    key={amigo.id}
+                    onClick={() => handlePresentear(amigo)}
+                    disabled={presenteandoUid === amigo.id}
+                    className="w-full flex items-center gap-3 bg-gray-900 border border-gray-700 hover:border-pink-400 rounded-xl p-3 text-left transition-colors disabled:opacity-50"
+                  >
+                    <Avatar photoURL={amigo.photoURL} nome={nomeExibicao(amigo)} size="sm" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs font-bold text-white truncate">@{nomeExibicao(amigo)}</span>
+                      <span className="block text-[10px] text-gray-400">Nível {amigo.nivel || 1}</span>
+                    </span>
+                    {presenteandoUid === amigo.id ? (
+                      <span className="text-xs text-pink-300 font-bold">Enviando...</span>
+                    ) : (
+                      <i className="fa-solid fa-gift text-pink-300"></i>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setPresenteAlvo(null)}
+              className="w-full bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2.5 rounded-lg text-xs hover:border-gray-500"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
 
 // Prévia de um item da loja: mock do cabeçalho do Perfil como ele ficaria
-// com o item equipado.
-// - Título: o selo do título aparece sob o nickname, na cor do item, e a
-//   moldura some (só um item fica equipado por vez).
-// - Moldura: o avatar aparece com o anel do item; o título segue o atual.
+// com o item equipado. Equipar é POR TIPO, então a prévia só troca o item
+// do mesmo tipo e mantém os outros equipados (título + moldura + banner +
+// cor de nick podem estar juntos).
+// - Título: o selo do título aparece sob o nickname, na cor do item.
+// - Moldura: o avatar aparece com o anel do item.
 // - Tema: o mock usa a cor do tema como destaque (borda do card, título,
 //   barra de XP e botão) — a aplicação visual de temas no app ainda não
 //   existe, então a prévia é só um mock, sem mudar nada fora do modal.
+// - Banner: o fundo do cartão do mock vira o gradiente do banner.
+// - Cor de nick: o @nickname do mock aparece na cor do item.
+// - Figurinha: o mock mostra o emoji grande (não é equipável; depois de
+//   comprada, é só usar no chat).
 function PreviaItem({
   item,
   usuarioDados,
@@ -270,6 +541,8 @@ function PreviaItem({
   tituloAtual,
   corTituloAtual,
   molduraAtual,
+  bannerAtual,
+  corNickAtual,
   moedas,
   jaComprado,
   estaEquipado,
@@ -282,10 +555,15 @@ function PreviaItem({
   const ehTitulo = item.tipo === 'titulo'
   const ehMoldura = item.tipo === 'moldura'
   const ehTema = item.tipo === 'tema'
+  const ehBanner = item.tipo === 'banner'
+  const ehCorNick = item.tipo === 'cor-nick'
+  const ehEmote = item.tipo === 'emote'
 
   const tituloPrevia = ehTitulo ? item.nome : tituloAtual
   const corTituloPrevia = ehTitulo ? item.cor : (ehTema ? item.cor : corTituloAtual)
-  const molduraPrevia = ehMoldura ? item : (ehTitulo ? null : molduraAtual)
+  const molduraPrevia = ehMoldura ? item : molduraAtual
+  const bannerPrevia = ehBanner ? item : bannerAtual
+  const corNickPrevia = ehCorNick ? item.cor : corNickAtual
   // Cor de destaque do mock: a do tema na prévia de tema, verde padrão no
   // resto (o verde é o `brand` do app).
   const corDestaque = ehTema ? item.cor : '#00FF87'
@@ -316,33 +594,50 @@ function PreviaItem({
           Assim ficaria o seu perfil com este item equipado. Ver a prévia não gasta moedas nem muda o item atual.
         </p>
 
-        {/* Mock do cabeçalho do Perfil */}
-        <div
-          className="rounded-xl border p-4 flex items-center gap-3"
-          style={{ borderColor: `${corDestaque}66`, backgroundColor: '#111827' }}
-        >
-          <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-lg text-white truncate">@{nomeExibicao(usuarioDados)}</p>
-            <span
-              className={`text-xs font-semibold ${corTituloPrevia ? '' : rpg.titleColor}`}
-              style={corTituloPrevia ? { color: corTituloPrevia } : undefined}
-            >
-              {tituloPrevia}
-            </span>
-            <p className="text-[11px] text-gray-400 mt-0.5">Nível {rpg.nivel}</p>
-            <div className="flex justify-between text-[10px] text-gray-500 mt-2">
-              <span>XP no nível</span>
-              <span>{rpg.xpAtualNivel || 0}/100 XP</span>
-            </div>
-            <div className="w-full bg-gray-800 rounded-full h-2 mt-1 overflow-hidden">
-              <div
-                className="h-full transition-all"
-                style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
-              ></div>
+        {ehEmote ? (
+          // Figurinha: emoji grande, sem o cabeçalho do perfil.
+          <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-6 flex flex-col items-center gap-2">
+            <span className="text-6xl leading-none">{item.icone}</span>
+            <p className="text-xs text-gray-400 text-center">
+              Depois de comprada, é só tocar no botão de figurinha no chat para enviar.
+            </p>
+          </div>
+        ) : (
+          // Mock do cabeçalho do Perfil
+          <div
+            className="rounded-xl border p-4 flex items-center gap-3"
+            style={{
+              borderColor: `${corDestaque}66`,
+              backgroundImage: bannerPrevia ? bannerPrevia.gradiente : undefined,
+              backgroundColor: bannerPrevia ? undefined : '#111827',
+            }}
+          >
+            <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />
+            <div className="flex-1 min-w-0">
+              <p
+                className="font-bold text-lg truncate"
+                style={corNickPrevia ? { color: corNickPrevia } : { color: '#fff' }}
+              >@{nomeExibicao(usuarioDados)}</p>
+              <span
+                className={`text-xs font-semibold ${corTituloPrevia ? '' : rpg.titleColor}`}
+                style={corTituloPrevia ? { color: corTituloPrevia } : undefined}
+              >
+                {tituloPrevia}
+              </span>
+              <p className="text-[11px] text-gray-400 mt-0.5">Nível {rpg.nivel}</p>
+              <div className="flex justify-between text-[10px] text-gray-500 mt-2">
+                <span>XP no nível</span>
+                <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+              </div>
+              <div className="w-full bg-gray-800 rounded-full h-2 mt-1 overflow-hidden">
+                <div
+                  className="h-full transition-all"
+                  style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
+                ></div>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {ehTema && (
           <p className="text-[11px] text-gray-500">
@@ -361,6 +656,10 @@ function PreviaItem({
           {estaEquipado ? (
             <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2.5 rounded-lg text-xs flex items-center justify-center gap-2">
               <i className="fa-solid fa-check"></i> Equipado
+            </span>
+          ) : jaComprado && ehEmote ? (
+            <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2.5 rounded-lg text-xs flex items-center justify-center gap-2">
+              <i className="fa-solid fa-check"></i> Na sua coleção
             </span>
           ) : jaComprado ? (
             <button

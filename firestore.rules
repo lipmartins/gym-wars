@@ -109,7 +109,7 @@ service cloud.firestore {
           'emailVerificado', 'mesXp', 'xpMensal', 'mesTemporada',
           'passosHoje', 'missaoConcluidaEm', 'bonusDiaPerfeitoEm',
           'ligaMesAnterior', 'academia', 'ultimoCheckinLocalizacao',
-          'itensComprados', 'itemEquipado', 'ultimaPosicaoRanking',
+          'itensComprados', 'itemEquipado', 'itensEquipados', 'ultimaPosicaoRanking',
           'notificacoesConquistasSincronizadas'
         ]);
 
@@ -121,6 +121,13 @@ service cloud.firestore {
       // amizade funciona no código (AmigosScreen atualiza o documento do
       // OUTRO usuário). Nenhum outro campo pode mudar.
       allow update: if isAuth() && !isOwner(uid) && atualizacaoAmigosPorTerceiro(uid);
+
+      // PRESENTE DE OUTRO USUÁRIO: só adicionar itens em itensComprados
+      // (presentear um amigo com um item/conjunto da Loja). Nenhum outro
+      // campo pode mudar e nada pode ser removido — só adição. A dedução
+      // das moedas acontece no documento de quem presenteia (update do
+      // dono), não aqui.
+      allow update: if isAuth() && !isOwner(uid) && presentePorTerceiro(uid);
 
       allow delete: if false; // perfis nunca são apagados pelo app.
 
@@ -141,7 +148,8 @@ service cloud.firestore {
             'xpMensal', 'mesTemporada', 'passosHoje', 'missaoConcluidaEm',
             'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
             'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
-            'ultimaPosicaoRanking', 'notificacoesConquistasSincronizadas',
+            'itensEquipados', 'ultimaPosicaoRanking',
+            'notificacoesConquistasSincronizadas',
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
             'pesoSemanaRegistro', 'objetivo'
           ])
@@ -175,6 +183,7 @@ service cloud.firestore {
           && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
           && (!chaves.hasAny(['ligaMesAnterior']) || novo.get('ligaMesAnterior', null) == null || novo.get('ligaMesAnterior', null) is map)
           && (!chaves.hasAny(['itemEquipado']) || novo.get('itemEquipado', null) == null || novo.get('itemEquipado', null) is map)
+          && (!chaves.hasAny(['itensEquipados']) || itensEquipadosValidos())
           && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
           && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
           && (!chaves.hasAny(['treinoAtual']) || novo.get('treinoAtual', null) == null || novo.get('treinoAtual', null) is map)
@@ -344,6 +353,30 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amigos'])
           && ((adicionados == [request.auth.uid].toSet() && removidos.size() == 0)
               || (removidos == [request.auth.uid].toSet() && adicionados.size() == 0));
+      }
+
+      // Presente de terceiro: só pode ADICIONAR itens em itensComprados
+      // (presentear). Nada pode ser removido e nenhum outro campo muda.
+      function presentePorTerceiro(uid) {
+        let antigos = resource.data.get('itensComprados', []).toSet();
+        let novos = request.resource.data.get('itensComprados', []).toSet();
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itensComprados'])
+          && request.resource.data.get('itensComprados', []) is list
+          && antigos.difference(novos).size() == 0
+          && novos.difference(antigos).size() >= 1;
+      }
+
+      // itensEquipados: mapa tipo -> id do item equipado. Chaves só nos
+      // tipos equipáveis e valores sempre string (id do catálogo).
+      function itensEquipadosValidos() {
+        let m = request.resource.data.get('itensEquipados', null);
+        return m == null || (m is map
+          && m.keys().toSet().difference(['titulo', 'moldura', 'tema', 'banner', 'cor-nick'].toSet()).size() == 0
+          && (!('titulo' in m) || m.get('titulo') is string)
+          && (!('moldura' in m) || m.get('moldura') is string)
+          && (!('tema' in m) || m.get('tema') is string)
+          && (!('banner' in m) || m.get('banner') is string)
+          && (!('cor-nick' in m) || m.get('cor-nick') is string));
       }
 
       // -----------------------------------------------------------------------
@@ -592,8 +625,12 @@ service cloud.firestore {
           && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
           && (!('tipo' in request.resource.data)
               || request.resource.data.tipo in ['texto', 'checkin'])
+          && (!('emote' in request.resource.data)
+              || (request.resource.data.emote is string
+                  && request.resource.data.emote.size() >= 1
+                  && request.resource.data.emote.size() <= 20))
           && request.resource.data.keys().hasOnly([
-            'senderId', 'user', 'texto', 'createdAt', 'fotoURL', 'tipo'
+            'senderId', 'user', 'texto', 'createdAt', 'fotoURL', 'tipo', 'emote'
           ]);
         allow update: if false;
         allow delete: if isAuth() && resource.data.senderId == request.auth.uid;
@@ -670,8 +707,12 @@ service cloud.firestore {
           && request.resource.data.texto.size() <= 2000
           && request.resource.data.createdAt == request.time
           && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
+          && (!('emote' in request.resource.data)
+              || (request.resource.data.emote is string
+                  && request.resource.data.emote.size() >= 1
+                  && request.resource.data.emote.size() <= 20))
           && request.resource.data.keys().hasOnly([
-            'senderId', 'user', 'texto', 'createdAt', 'fotoURL'
+            'senderId', 'user', 'texto', 'createdAt', 'fotoURL', 'emote'
           ]);
         allow update: if false;
         allow delete: if isAuth() && resource.data.senderId == request.auth.uid;
