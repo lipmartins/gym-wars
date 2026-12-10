@@ -24,6 +24,12 @@ export default function AssistenteIA({ usuario, onAtualizarPlano }) {
     setCarregando(true)
 
     try {
+      // AL-10 (segurança, 10 dez 2026): throttle (5 s), limite diário
+      // (20/dia), teto de histórico (10 msgs) e validação do novoPlano
+      // são aplicados DENTRO de enviarMensagemChatIA (geminiService.js),
+      // então valem para as duas telas de assistente. O novoPlano que
+      // chega aqui já foi validado (tipo e estrutura) — plano inválido
+      // vem como null e nada é aplicado.
       const resultado = await enviarMensagemChatIA(novasMensagens, usuario)
       
       setMensagens(prev => [...prev, { id: Date.now() + 1, sender: 'ia', text: resultado.texto }])

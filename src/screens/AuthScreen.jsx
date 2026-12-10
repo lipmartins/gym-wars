@@ -7,15 +7,21 @@ function traduzirErroAuth(e) {
   const code = e?.code || ''
   // ANTI-ENUMERAÇÃO (segurança): as mensagens de login/cadastro NUNCA
   // revelam se um e-mail tem conta no app. 'user-not-found' e
-  // 'wrong-password' viram a mesma mensagem genérica, e 'email-already-in-use'
-  // também não confirma o cadastro — quem já tem conta usa o "Esqueci minha senha".
+  // 'wrong-password' viram a mesma mensagem genérica, e
+  // 'email-already-in-use' usa a MESMA mensagem do caso de e-mail novo
+  // (M-9, 10 dez 2026): antes, a mensagem de e-mail já cadastrado era
+  // diferente da do fluxo de confirmação, o que permitia testar uma
+  // lista de e-mails e descobrir quais têm conta. O fluxo de
+  // verificação de e-mail continua igual nos dois casos — e-mail novo
+  // vai para a tela de confirmação; e-mail já cadastrado mostra esta
+  // mensagem e o usuário usa Entrar ou "Esqueci a senha".
   const map = {
     'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Vá em Authentication → Settings → Authorized domains.',
     'auth/invalid-email': 'E-mail inválido.',
     'auth/user-not-found': 'E-mail ou senha incorretos.',
     'auth/wrong-password': 'E-mail ou senha incorretos.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
-    'auth/email-already-in-use': 'Não foi possível criar a conta com este e-mail. Tente entrar ou use outro e-mail.',
+    'auth/email-already-in-use': 'Se este e-mail ainda não tiver conta, enviamos a confirmação; se já tiver, use Entrar ou Esqueci a senha.',
     'auth/weak-password': 'A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.',
     'auth/popup-closed-by-user': 'A janela do Google foi fechada.',
     'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',

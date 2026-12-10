@@ -5,8 +5,10 @@
 // `src/utils/pushNotificacoes.js` com:
 //   navigator.serviceWorker.register('/firebase-messaging-sw.js')
 //
-// Usa as builds "compat" do Firebase via CDN (mesma versão 10.8.0
-// instalada no projeto) porque service workers não passam pelo
+// Usa as builds "compat" do Firebase via CDN (mesma versão 10.14.1
+// instalada no projeto — M-7, segurança 10 dez 2026: a 10.8.0 tinha a
+// CVE-2024-11023, corrigida na 10.9.0; manter o CDN SEMPRE na mesma
+// versão do package.json) porque service workers não passam pelo
 // bundler do Vite. Não é importado por nenhum arquivo do app — por
 // isso não afeta o build.
 //
@@ -23,8 +25,8 @@
 // quebraria o push em segundo plano sem ganhar segurança.
 
 /* eslint-disable no-undef */
-importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js')
-importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-compat.js')
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js')
 
 firebase.initializeApp({
   apiKey: 'AIzaSyDGxmBw56zi7qBIAaSTHqWuG7QuvFbL_54',

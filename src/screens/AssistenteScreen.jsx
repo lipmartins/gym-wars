@@ -64,6 +64,12 @@ export default function AssistenteScreen() {
     setLoading(true)
 
     try {
+      // AL-10 (segurança, 10 dez 2026): throttle (5 s), limite diário
+      // (20/dia), teto de histórico (10 msgs) e validação do novoPlano
+      // são aplicados DENTRO de enviarMensagemChatIA (geminiService.js),
+      // então valem para as duas telas de assistente. Aqui fica só a
+      // segunda camada: normalizarTreino/normalizarPlanoAlimentar
+      // limitam o tamanho do que é salvo no perfil.
       const { texto, novoPlano } = await enviarMensagemChatIA(historicoAtualizado, usuarioDados)
       let mensagemRetorno = texto
 
