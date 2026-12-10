@@ -74,6 +74,14 @@ export function metadadosTipo(tipo) {
 // null). O campo `deUid` registra quem enviou, para a regra conferir
 // o remetente. Devolve o id do documento criado (a chaveUnica).
 // Nunca lança erro para quem chama.
+//
+// IMPORTANTE: se o documento já existir, NÃO reescreve nada — o
+// `setDoc(..., { merge: true })` antigo zerava o campo `lida` de
+// volta para `false` a cada recriação, e como as notificações
+// derivadas (convite, desafio, ranking, conquista) usam chaves
+// determinísticas recriadas a cada entrada no app, as notificações
+// já lidas voltavam a aparecer como não lidas. Só cria o documento
+// quando ele ainda não existe.
 export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, origemId = null, chaveUnica = null, rota = null, dados = null } = {}) {
   if (!uid || !titulo) return null
   const deUid = auth.currentUser?.uid || null
@@ -83,9 +91,21 @@ export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, ori
       ? String(chaveUnica)
       : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   try {
+    const ref = doc(db, 'users', uid, 'notificacoes', chave)
+    // Se a notificação já existe (ex.: derivada recriada a cada
+    // entrada no app), preserva o estado dela — principalmente o
+    // `lida` — e não reescreve nada.
+    try {
+      const existente = await getDoc(ref)
+      if (existente.exists()) return chave
+    } catch (errLeitura) {
+      // Se a leitura falhar, segue criando como antes: não quebra o
+      // envio de notificações novas por causa de um erro de leitura.
+      console.error('Erro ao verificar notificação existente, criando mesmo assim:', errLeitura)
+    }
     const meta = metadadosTipo(tipo)
     await setDoc(
-      doc(db, 'users', uid, 'notificacoes', chave),
+      ref,
       {
         deUid,
         tipo,
