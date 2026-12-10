@@ -438,6 +438,10 @@ export default function LojaScreen({ onNavigate }) {
             <> Promoção do mês: nos {Math.max(...configLoja.promoDiasDoMes)} primeiros dias do mês, todos os pacotes dão +{configLoja.promoBonusPercentual}% de moedas.</>
           )}
         </p>
+        <p className="text-xs text-brand bg-brand/10 border border-brand/30 rounded-lg px-3 py-2 flex items-start gap-2">
+          <i className="fa-solid fa-arrow-rotate-left mt-0.5"></i>
+          Depois de pagar o Pix, toque em &ldquo;Voltar para o site&rdquo; na página do Mercado Pago para voltar ao app e ver suas moedas.
+        </p>
         <div className="grid grid-cols-3 gap-2">
           {PACOTES_MOEDAS_CLIENTE.map((pacote) => {
             const moedasEntregues = moedasComBonus(pacote, configLoja)
