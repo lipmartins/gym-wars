@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { todayISO } from '../lib/constants'
-import { CONQUISTAS, gerarIdConquistas } from '../utils/rpg'
+import { CONQUISTAS, gerarIdConquistas, filtrarConquistasValidas } from '../utils/rpg'
 import { notificarConquista } from '../utils/notificacoes'
 
 // Tela de conquistas (troféus): mostra as 8 conquistas do app,
@@ -36,10 +36,14 @@ export default function ConquistasScreen({ onNavigate }) {
   // Persiste as conquistas desbloqueadas e anuncia as novas.
   // Só escreve no Firestore quando há ids novos em relação ao salvo,
   // para não gerar loop de escrita.
+  // M-11 (scan 10/12/2026): a tela só persiste o que gerarIdConquistas
+  // calcula — e os ids já salvos passam por filtrarConquistasValidas,
+  // para um id desconhecido/forjado que esteja no documento não ser
+  // re-gravado nem mantido como conquista válida.
   useEffect(() => {
     if (!user?.uid || !usuarioDados) return
 
-    const salvas = Array.isArray(usuarioDados.conquistas) ? usuarioDados.conquistas : []
+    const salvas = filtrarConquistasValidas(usuarioDados.conquistas)
     const novas = desbloqueadas.filter((id) => !salvas.includes(id))
     if (novas.length === 0) return
 

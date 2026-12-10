@@ -1,5 +1,6 @@
-import { db } from '../firebase'
+import { db, auth } from '../firebase'
 import { doc, getDoc, updateDoc, increment, runTransaction } from 'firebase/firestore'
+import { privadoDocRef } from './perfilPrivado'
 import {
   currentMonthKey,
   todayISO,
@@ -60,6 +61,11 @@ export function incrementosXp(quantidade, dadosUsuario = {}) {
  */
 export async function concederXp(uid, quantidade) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+  // Só o próprio usuário logado recebe XP por esta função — sem isso,
+  // qualquer chamador poderia creditar XP em nome de outro usuário.
+  if (auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Só você pode receber XP como você.' }
+  }
   const qtd = Number(quantidade) || 0
   if (qtd <= 0) return { sucesso: false, erro: 'Quantidade de XP inválida' }
 
@@ -77,6 +83,24 @@ export async function concederXp(uid, quantidade) {
 }
 
 /**
+ * Valida a URL da foto do check-in (AL-8, scan 10/12/2026): a foto é
+ * obrigatória só na UI, mas executarCheckinDiario aceitava qualquer
+ * string — inclusive null ou URL inventada — e a gravava em
+ * photoCheckinURL. Agora só aceita URL real de imagem: data:image/
+ * (Base64, fallback quando o Storage não está habilitado) ou https://
+ * (download URL do Firebase Storage). Nunca null nem string arbitrária.
+ * @param {unknown} urlFoto
+ * @returns {boolean}
+ */
+export function urlFotoCheckinValida(urlFoto) {
+  return (
+    typeof urlFoto === 'string' &&
+    urlFoto.length > 0 &&
+    (urlFoto.startsWith('data:image/') || urlFoto.startsWith('https://'))
+  )
+}
+
+/**
  * Registra o check-in diário com trava transacional (item C): a transação
  * lê o documento do usuário e ABORTA (sem escrever nada) se
  * `dataUltimoCheckin` já for hoje. Isso fecha a brecha do updateDoc
@@ -86,12 +110,28 @@ export async function concederXp(uid, quantidade) {
  * Também limpa `metasConcluidasHoje` quando é a primeira ação do dia
  * (item A.5), para o array do dia anterior não bloquear as metas de hoje.
  *
+ * AL-8 (scan 10/12/2026): `ultimoCheckinLocalizacao` (GPS do check-in)
+ * agora é gravado DENTRO desta mesma transação, no documento privado
+ * (users/{uid}/privado/dados — só o dono lê, ver AL-11), e não mais num
+ * updateDoc separado depois da transação — antes, o campo `verificada`
+ * podia ser escrito direto, fora da transação. O check-in SEM GPS
+ * continua permitido (sem verificação): basta não passar `localizacao`.
+ *
  * @param {string} uid
- * @param {string} urlFoto - URL da foto do check-in (Firebase Storage)
+ * @param {string} urlFoto - URL da foto do check-in (Firebase Storage ou data:image/)
+ * @param {{ lat: number|null, lng: number|null, verificada: boolean, distanciaM: number|null, data: string } | null} [localizacao]
  * @returns {Promise<{ sucesso: boolean, jaFeitoHoje?: boolean, erro?: string }>}
  */
-export async function executarCheckinDiario(uid, urlFoto) {
+export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+  // Só o próprio usuário logado faz check-in para si.
+  if (auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Só você pode fazer check-in como você.' }
+  }
+  // AL-8: foto obrigatória e com formato válido (nunca null/arbitrária).
+  if (!urlFotoCheckinValida(urlFoto)) {
+    return { sucesso: false, erro: 'Foto do check-in inválida.' }
+  }
 
   const hoje = todayISO()
   const ontem = yesterdayISO()
@@ -138,6 +178,27 @@ export async function executarCheckinDiario(uid, urlFoto) {
         dataUltimaAtividade: hoje,
         ...(primeiraAcaoDoDia ? { metasConcluidasHoje: [] } : {}),
       })
+
+      // AL-8/AL-11: localização do check-in dentro da MESMA transação,
+      // no documento privado (só o dono lê). Se não há localização
+      // (sem GPS/permissão/academia), nada é gravado — o check-in vale
+      // do mesmo jeito, só fica sem verificação (decisão de produto).
+      if (localizacao && typeof localizacao === 'object') {
+        txn.set(
+          privadoDocRef(uid),
+          {
+            ultimoCheckinLocalizacao: {
+              lat: typeof localizacao.lat === 'number' ? localizacao.lat : null,
+              lng: typeof localizacao.lng === 'number' ? localizacao.lng : null,
+              verificada: localizacao.verificada === true,
+              distanciaM:
+                typeof localizacao.distanciaM === 'number' ? localizacao.distanciaM : null,
+              data: hoje,
+            },
+          },
+          { merge: true }
+        )
+      }
 
       return { sucesso: true }
     })

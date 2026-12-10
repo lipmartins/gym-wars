@@ -10,6 +10,12 @@
 // "Minha Academia" e usado como padrão quando a academia não tem raio.
 export const RAIO_VERIFICACAO_PADRAO_M = 500
 
+// AL-8 (scan 10/12/2026): teto do raio da academia cadastrada. Antes,
+// por escrita direta no documento, o usuário podia pôr
+// `academia.raioM: 100000000` e "verificar" o check-in de qualquer lugar.
+// O raio usado na verificação nunca passa de 1.000 m — mesmo que o
+// documento traga um valor maior (legado ou forjado).
+
 /**
  * Tenta obter a posição atual do aparelho.
  * @param {number} timeoutMs - tempo máximo de espera (padrão ~8 s)
@@ -52,6 +58,23 @@ export function obterPosicaoAtual(timeoutMs = 8000) {
   })
 }
 
+export const RAIO_MAXIMO_M = 1000
+
+/**
+ * Raio efetivo da academia, limitado ao teto (AL-8): um raio cadastrado
+ * maior que o máximo é cortado para 1.000 m; valor inválido usa o padrão.
+ * @param {Object} academia
+ * @returns {number}
+ */
+export function raioEfetivoM(academia) {
+  const raio =
+    academia && typeof academia.raioM === 'number'
+      ? academia.raioM
+      : RAIO_VERIFICACAO_PADRAO_M
+  if (!Number.isFinite(raio) || raio <= 0) return RAIO_VERIFICACAO_PADRAO_M
+  return Math.min(raio, RAIO_MAXIMO_M)
+}
+
 /**
  * Distância em metros entre dois pontos (lat/lng em graus),
  * pela fórmula de Haversine (Terra ≈ esfera de 6.371 km).
@@ -84,7 +107,8 @@ export function estaDentroDoRaio(pos, academia) {
   ) {
     return false
   }
-  const raio =
-    typeof academia.raioM === 'number' ? academia.raioM : RAIO_VERIFICACAO_PADRAO_M
+  // AL-8: o raio usado nunca passa do teto (1.000 m), mesmo que o
+  // documento da academia traga um valor maior (legado ou forjado).
+  const raio = raioEfetivoM(academia)
   return calcularDistanciaM(pos.lat, pos.lng, academia.lat, academia.lng) <= raio
 }

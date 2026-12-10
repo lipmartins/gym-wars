@@ -92,7 +92,12 @@ export function AuthProvider({ children }) {
       // continua existindo, mas nenhuma tela o renderiza como nome).
       const nomeBase = userAuth.displayName || dadosExtras.nome || 'guerreiro'
       const nicknameGerado = gerarNickname(nomeBase, userAuth.uid)
+      // B-16 (scan 10/12/2026): `...extrasPublicos` vem ANTES dos campos
+      // fixos — antes ele vinha por último e podia sobrescrever os zeros
+      // iniciais (nivel 1, xp 0, xpTemporada 0, moedas 0) com valores
+      // forjados vindos de dadosExtras. Os fixos sempre vencem agora.
       const novoPerfil = {
+        ...extrasPublicos,
         uid: userAuth.uid,
         nome: userAuth.displayName || dadosExtras.nome || nicknameGerado,
         nickname: nicknameGerado,
@@ -107,7 +112,6 @@ export function AuthProvider({ children }) {
         checkinsTotal: 0,
         streak: 0,
         criadoEm: new Date().toISOString(),
-        ...extrasPublicos
       }
       await setDoc(userRef, novoPerfil)
       // Dados pessoais no documento privado (só o dono lê — ver regras).
@@ -162,6 +166,10 @@ export function AuthProvider({ children }) {
   // Os dados privados vencem em caso de campo duplicado (não deveria
   // haver, depois da migração — mas durante a transição o documento
   // público ainda pode ter os campos antigos).
+  // AL-11 (confirmado): `academia` e `ultimoCheckinLocalizacao` chegam
+  // às telas por ESTE merge — a HomeScreen lê `usuarioDados.academia` e
+  // `usuarioDados.ultimoCheckinLocalizacao` sem mudar nada, porque o
+  // AuthContext já escuta users/{uid}/privado/dados e mescla aqui.
   const aplicarDadosCombinados = () => {
     const publico = perfilPublicoRef.current
     if (!publico) return
@@ -481,11 +489,43 @@ export function AuthProvider({ children }) {
   }
 
   // Atualiza campos do perfil (usado pela TreinoScreen para salvar treino/dieta)
+  //
+  // M-12 (scan 10/12/2026): allowlist explícita de campos aceitos e
+  // checagem de dono. Antes, qualquer objeto `dados` era aplicado com
+  // updateDoc — `atualizarUsuario({ xp: 100000 })` passaria pelo código
+  // (só as regras seguravam). Campos fora da lista são descartados; se
+  // não sobrar nenhum campo válido, a escrita é recusada. A lista cobre
+  // todos os usos atuais: TreinoScreen (treinoMensal, treinoAtual,
+  // planoAlimentar), Tutorial (tutorialVisto) e PerfilScreen (photoURL,
+  // nickname). XP, moedas, streak, check-ins, conquistas, amigos e
+  // itens NÃO entram aqui — têm fluxos próprios com travas.
+  const CAMPOS_ATUALIZAVEIS_PERFIL = [
+    'treinoMensal',
+    'treinoAtual',
+    'planoAlimentar',
+    'tutorialVisto',
+    'photoURL',
+    'nickname',
+  ]
   const atualizarUsuario = async (dados) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
+    // M-12: só o próprio usuário logado atualiza o próprio perfil.
+    if (auth.currentUser?.uid !== user.uid) {
+      return { sucesso: false, erro: 'Só você pode atualizar seu perfil.' }
+    }
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+      return { sucesso: false, erro: 'Dados inválidos.' }
+    }
+    const filtrados = {}
+    for (const campo of CAMPOS_ATUALIZAVEIS_PERFIL) {
+      if (dados[campo] !== undefined) filtrados[campo] = dados[campo]
+    }
+    if (Object.keys(filtrados).length === 0) {
+      return { sucesso: false, erro: 'Nenhum campo válido para salvar.' }
+    }
     try {
       const userRef = doc(db, 'users', user.uid)
-      await updateDoc(userRef, dados)
+      await updateDoc(userRef, filtrados)
       return { sucesso: true }
     } catch (err) {
       console.error('Erro ao atualizar perfil:', err)

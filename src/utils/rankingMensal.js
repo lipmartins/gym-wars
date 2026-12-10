@@ -10,7 +10,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore'
 import { db } from '../firebase'
-import { NOMES_MESES } from '../lib/constants'
+import { NOMES_MESES, currentMonthKey } from '../lib/constants'
 import { nomeExibicao } from './firestoreHelpers'
 
 // Arquivamento do ranking mensal (item 2 da terceira rodada).
@@ -20,7 +20,7 @@ import { nomeExibicao } from './firestoreHelpers'
 // (ver utils/xp.js e context/AuthContext.jsx). Ou seja, o XP do mês
 // anterior NÃO fica persistido em lugar nenhum — quando o mês vira, o
 // ranking final do mês que terminou se perde. A solução é salvar um
-// snapshot do top da temporada em `rankings_mensais/{AAAA-MM}`:
+// snapshot do top do mês em `rankings_mensais/{AAAA-MM}`:
 //
 //   rankings_mensais/{AAAA-MM}
 //   {
@@ -29,25 +29,31 @@ import { nomeExibicao } from './firestoreHelpers'
 //     arquivadoEm: Timestamp,         // quando o snapshot foi capturado
 //     total: 50,                      // quantos guerreiros entraram no snapshot
 //     top: [
-//       { uid, nickname, nome, photoURL, xp },  // xp = xpTemporada no momento
+//       { uid, nickname, nome, photoURL, xp },  // xp = XP DO MÊS
 //       ...
 //     ]
 //   }
 //
-// O arquivamento é PREGUIÇOSO (lazy): na abertura da tela de Ranking,
-// `arquivarMesAnteriorSeNecessario()` verifica se já existe o snapshot do
-// mês anterior; se não existir, captura o top 50 atual por `xpTemporada` e
-// o salva. A escrita é idempotente (transação que só escreve se o doc
-// ainda não existir), então vários usuários abrindo a tela ao mesmo tempo
-// não criam snapshots duplicados nem sobrescrevem o existente.
+// AL-7 (scan 10/12/2026): o snapshot usava `xpTemporada` (acumulado da
+// temporada, nunca resetado) — agora usa o XP DO MÊS (`xpMensal` com
+// `mesXp` igual ao mês arquivado). Antes do arquivamento, o conteúdo é
+// VALIDADO (validarSnapshotMensal): top ordenado por XP desc, no máximo
+// 50 entradas, cada entrada com uid/nickname/xp válidos, e o mês
+// arquivado nunca pode ser o mês corrente nem um mês futuro. A escrita
+// continua sendo do cliente (lazy, na abertura do Ranking) — a correção
+// definitiva é o arquivamento por Cloud Function agendada no fim do mês;
+// por escrita direta no console o snapshot continua falsificável, e a
+// trava definitiva precisa estar nas regras (o grupo de regras valida
+// formato de `mes`, ordenação e tamanho do top).
 //
 // Limitação conhecida: como o snapshot é capturado na primeira abertura
 // da tela no mês novo (e não à meia-noite da virada), o XP ganho nos
-// primeiros dias do mês novo — antes de alguém abrir o Ranking — já entra
-// no snapshot do mês anterior. O campo `arquivadoEm` deixa transparente
-// quando a captura aconteceu. Também não há como reconstruir meses
-// anteriores a este mecanismo: o primeiro snapshot só passa a existir
-// depois da primeira virada de mês com o código no ar.
+// primeiros dias do mês novo — antes de alguém abrir o Ranking — já
+// resetou o `xpMensal` de quem treinou, e esse XP não entra no snapshot
+// do mês anterior. O campo `arquivadoEm` deixa transparente quando a
+// captura aconteceu. Também não há como reconstruir meses anteriores a
+// este mecanismo: o primeiro snapshot só passa a existir depois da
+// primeira virada de mês com o código no ar.
 //
 // Regras do Firestore: a leitura precisa ser permitida para usuários
 // autenticados e a escrita (create) também — ver
@@ -83,20 +89,93 @@ export function rotuloMes(chave) {
 }
 
 /**
+ * Chave "AAAA-MM" do mês de uma data (currentMonthKey() não aceita
+ * argumento — esta versão local existe para validar com data de teste).
+ * @param {Date} data
+ * @returns {string}
+ */
+function chaveMes(data) {
+  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * Valida o conteúdo de um snapshot mensal ANTES de gravar (AL-7).
+ * Pura (sem Firestore) para poder ser testada localmente.
+ * @param {{ mes: string, top: Array<{ uid: string, nickname: string, xp: number }> }} snapshot
+ * @param {Date} [agora=new Date()] - data de referência (para testes)
+ * @returns {{ valido: boolean, motivo?: string }}
+ */
+export function validarSnapshotMensal(snapshot, agora = new Date()) {
+  if (!snapshot || typeof snapshot !== 'object') return { valido: false, motivo: 'snapshot-invalido' }
+  const { mes, top } = snapshot
+  // Mês no formato AAAA-MM e sempre PASSADO: nunca o mês corrente nem
+  // um mês futuro (antes, dava até para arquivar '9999-99').
+  if (typeof mes !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
+    return { valido: false, motivo: 'mes-invalido' }
+  }
+  if (mes >= chaveMes(agora)) {
+    return { valido: false, motivo: 'mes-nao-passado' }
+  }
+  if (!Array.isArray(top) || top.length === 0 || top.length > LIMITE_SNAPSHOT) {
+    return { valido: false, motivo: 'top-invalido' }
+  }
+  let xpAnterior = Infinity
+  const uids = new Set()
+  for (const entrada of top) {
+    if (!entrada || typeof entrada !== 'object') return { valido: false, motivo: 'entrada-invalida' }
+    // uid e nickname válidos; xp inteiro >= 0.
+    if (typeof entrada.uid !== 'string' || entrada.uid.trim() === '') {
+      return { valido: false, motivo: 'uid-invalido' }
+    }
+    if (uids.has(entrada.uid)) return { valido: false, motivo: 'uid-duplicado' }
+    uids.add(entrada.uid)
+    if (typeof entrada.nickname !== 'string' || entrada.nickname.trim() === '' || entrada.nickname.length > 20) {
+      return { valido: false, motivo: 'nickname-invalido' }
+    }
+    if (!Number.isInteger(entrada.xp) || entrada.xp < 0) {
+      return { valido: false, motivo: 'xp-invalido' }
+    }
+    // Top ordenado por XP desc (sem inversões).
+    if (entrada.xp > xpAnterior) return { valido: false, motivo: 'top-desordenado' }
+    xpAnterior = entrada.xp
+    // photoURL, quando presente, precisa ser string (nunca URL arbitrária
+    // longa demais — o limite de tamanho fica nas regras).
+    if (entrada.photoURL !== null && entrada.photoURL !== undefined && typeof entrada.photoURL !== 'string') {
+      return { valido: false, motivo: 'foto-invalida' }
+    }
+  }
+  return { valido: true }
+}
+
+/**
  * Busca o snapshot mensal mais recente (o mês anterior exibido na tela).
  * Retorna null quando ainda não existe nenhum mês arquivado.
+ * AL-7: ignora documentos de mês futuro ou do mês corrente (antes, um
+ * doc forjado '9999-99' seria exibido como "mês anterior" por ser o
+ * maior em orderBy('mes','desc')).
  * @returns {Promise<Object|null>} doc do snapshot ou null
  */
 export async function buscarRankingMesAnterior() {
   const q = query(
     collection(db, 'rankings_mensais'),
     orderBy('mes', 'desc'),
-    limit(1)
+    limit(5)
   )
   const snap = await getDocs(q)
   if (snap.empty) return null
-  const docSnap = snap.docs[0]
-  return { id: docSnap.id, ...docSnap.data() }
+  const mesCorrente = currentMonthKey()
+  for (const docSnap of snap.docs) {
+    const dados = docSnap.data()
+    if (
+      typeof dados.mes === 'string' &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(dados.mes) &&
+      dados.mes < mesCorrente &&
+      Array.isArray(dados.top)
+    ) {
+      return { id: docSnap.id, ...dados }
+    }
+  }
+  return null
 }
 
 /**
@@ -114,10 +193,14 @@ export async function arquivarMesAnteriorSeNecessario() {
       return { arquivado: false, motivo: 'ja-existe' }
     }
 
-    // Top da temporada no momento da captura, ordenado por xpTemporada.
+    // AL-7: o top usa o XP DO MÊS (`xpMensal`), não o `xpTemporada`
+    // acumulado. Só entram usuários cujo `mesXp` ainda é o mês
+    // arquivado — quem já ganhou XP no mês novo teve o `xpMensal`
+    // resetado e o XP do mês anterior dele se perdeu (limitação
+    // conhecida, documentada no cabeçalho deste arquivo).
     const q = query(
       collection(db, 'users'),
-      orderBy('xpTemporada', 'desc'),
+      orderBy('xpMensal', 'desc'),
       limit(LIMITE_SNAPSHOT)
     )
     const snap = await getDocs(q)
@@ -129,15 +212,32 @@ export async function arquivarMesAnteriorSeNecessario() {
           nickname: d.nickname || 'atleta',
           nome: nomeExibicao(d),
           photoURL: d.photoURL || null,
-          xp: d.xpTemporada || 0,
+          xp: d.xpMensal || 0,
+          mesXp: d.mesXp,
         }
       })
-      .filter((u) => u.xp > 0)
+      .filter((u) => u.mesXp === chave && u.xp > 0)
+      .map(({ mesXp: _mesXp, ...entrada }) => entrada)
 
-    // Ninguém com XP na temporada: não há o que arquivar (tentar de novo
+    // Ninguém com XP no mês: não há o que arquivar (tentar de novo
     // numa próxima abertura, quando já houver XP acumulado).
     if (top.length === 0) {
       return { arquivado: false, motivo: 'sem-xp' }
+    }
+
+    // AL-7: valida o conteúdo ANTES de gravar — top ordenado por XP
+    // desc, no máximo 50, entradas com uid/nickname/xp válidos, mês
+    // passado (nunca corrente nem futuro).
+    const snapshot = {
+      mes: chave,
+      mesLabel: rotuloMes(chave),
+      total: top.length,
+      top,
+    }
+    const validacao = validarSnapshotMensal(snapshot)
+    if (!validacao.valido) {
+      console.error('Snapshot mensal inválido, arquivamento cancelado:', validacao.motivo)
+      return { arquivado: false, motivo: validacao.motivo }
     }
 
     // Transação: só escreve se o doc continuar inexistente (protege
@@ -146,11 +246,8 @@ export async function arquivarMesAnteriorSeNecessario() {
       const atual = await txn.get(ref)
       if (atual.exists()) return
       txn.set(ref, {
-        mes: chave,
-        mesLabel: rotuloMes(chave),
+        ...snapshot,
         arquivadoEm: serverTimestamp(),
-        total: top.length,
-        top,
       })
     })
 

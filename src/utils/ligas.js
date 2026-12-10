@@ -1,4 +1,4 @@
-import { doc, setDoc } from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { currentMonthKey } from '../lib/constants'
 import { mesAnteriorKey } from './rankingMensal'
@@ -21,21 +21,20 @@ import { mesAnteriorKey } from './rankingMensal'
 //   Ouro     1000–1999 XP
 //   Diamante 2000+ XP
 //
-// Registro do mês anterior: quando o mês vira, o `xpMensal` do mês que
-// terminou é zerado na primeira concessão de XP do mês novo — ou seja,
-// a liga do mês anterior se perde se ninguém a salvar antes. Por isso,
-// `registrarLigaMesAnterior()` salva, de forma preguiçosa (lazy), a
-// liga do mês anterior em `ligaMesAnterior: { mes, liga }` no documento
-// do usuário, na primeira leitura de um mês novo (Perfil ou Ranking).
-// A escrita é idempotente pelo mês: se `ligaMesAnterior.mes` já for o
-// mês anterior, nada é reescrito.
+// Registro do mês anterior: a liga do mês anterior NÃO é mais gravada
+// pelo cliente (M-14, scan 10/12/2026 — antes, qualquer usuário podia
+// gravar `ligaMesAnterior: { mes, liga: 'diamante' }` no próprio perfil,
+// e a função honesta tinha corrida: se o usuário ganhasse XP antes de
+// abrir Perfil/Ranking no mês novo, `xpMensal` já era resetado e a liga
+// se perdia). Agora a liga é DERIVADA do documento arquivado em
+// `rankings_mensais/{AAAA-MM}` (ver derivarLigaMesAnterior): o XP do
+// mês de cada usuário vive no snapshot do mês (AL-7) e a liga é
+// calculada dele na leitura. Nenhuma escrita acontece aqui.
 //
-// Limitação conhecida: o registro só acontece se o usuário abrir o
-// Perfil ou o Ranking ANTES de ganhar o primeiro XP do mês novo. Se
-// ele treinar antes de abrir uma dessas telas, `xpMensal`/`mesXp` já
-// terão sido resetados e a liga do mês anterior não poderá mais ser
-// reconstruída — nesse caso `ligaMesAnterior` fica ausente e a UI
-// mostra "mês anterior: —".
+// Limitação: se o usuário não entrou no top 50 arquivado do mês, não
+// há XP do mês dele no snapshot e a liga derivada fica ausente ("—").
+// A correção definitiva é arquivar o ranking no servidor com todos os
+// usuários (AL-7), não só o top 50.
 
 export const LIGAS = [
   { id: 'bronze', nome: 'Bronze', icone: 'fa-medal', cor: '#CD7F32', min: 0, max: 499 },
@@ -65,50 +64,55 @@ export function ligaPorId(id) {
 }
 
 /**
- * Na primeira leitura de um mês novo, salva a liga do mês anterior em
- * `ligaMesAnterior: { mes, liga }` no documento do usuário (setDoc com
- * merge). Idempotente pelo mês: só escreve se o mês anterior ainda não
- * estiver registrado. Best-effort: qualquer erro é só logado, nunca
- * quebra a tela que chamou.
- *
- * Só registra quando `mesXp` é exatamente o mês anterior ao corrente.
- * Se `mesXp` for o mês atual, ainda não há mês anterior para registrar;
- * se for mais antigo (usuário inativo por 2+ meses), aquele mês não é
- * o mês anterior e a liga dele não é registrada.
+ * Deriva a liga do mês anterior a partir do documento arquivado em
+ * `rankings_mensais/{AAAA-MM}` (M-14): lê o snapshot do mês anterior,
+ * procura o usuário no top e calcula a liga a partir do XP DO MÊS dele
+ * (o snapshot guarda `xp` = xpMensal, ver AL-7 em rankingMensal.js).
+ * Só leitura — nunca grava nada no perfil do usuário.
  *
  * @param {string} uid
- * @param {Object} usuarioDados - documento users/{uid} (lido via AuthContext)
+ * @param {string} [mesAlvo] - chave "AAAA-MM" do mês (padrão: mês anterior)
+ * @returns {Promise<{ mes: string, liga: string, xpMensal: number } | null>}
+ */
+export async function derivarLigaMesAnterior(uid, mesAlvo) {
+  if (!uid) return null
+  const { chave: mesAnterior } = mesAnteriorKey()
+  const mes = mesAlvo || mesAnterior
+  if (typeof mes !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return null
+  // Nunca derivar o mês corrente nem mês futuro.
+  if (mes >= currentMonthKey()) return null
+  try {
+    const snap = await getDoc(doc(db, 'rankings_mensais', mes))
+    if (!snap.exists()) return null
+    const top = snap.data().top
+    if (!Array.isArray(top)) return null
+    const entrada = top.find((e) => e?.uid === uid)
+    if (!entrada || !Number.isInteger(entrada.xp) || entrada.xp < 0) return null
+    return { mes, liga: ligaDoXpMensal(entrada.xp).id, xpMensal: entrada.xp }
+  } catch (err) {
+    console.error('Erro ao derivar liga do mês anterior:', err)
+    return null
+  }
+}
+
+/**
+ * COMPATIBILIDADE (descontinuada, não grava mais nada): antes, esta
+ * função salvava `ligaMesAnterior` no documento do usuário (M-14).
+ * Mantida só para os chamadores existentes (PerfilScreen e
+ * RankingScreen) não quebrarem: agora ela apenas DERIVA a liga do
+ * arquivo mensal e a devolve — sem nenhuma escrita. As telas devem
+ * passar a usar derivarLigaMesAnterior() e exibir o resultado direto,
+ * em vez de ler `usuarioDados.ligaMesAnterior` (que não é mais
+ * preenchido; documentos legados ainda podem tê-lo, e continuam sendo
+ * exibidos até a migração das telas).
+ *
+ * @param {string} uid
+ * @param {Object} usuarioDados - documento users/{uid} (não usado mais)
  * @returns {Promise<{ registrado: boolean, mes?: string, liga?: string, motivo?: string }>}
  */
 export async function registrarLigaMesAnterior(uid, usuarioDados) {
   if (!uid || !usuarioDados) return { registrado: false, motivo: 'sem-dados' }
-
-  const mesXp = usuarioDados.mesXp
-  if (!mesXp || typeof mesXp !== 'string') return { registrado: false, motivo: 'sem-mes-xp' }
-
-  // Mês atual: o XP mensal ainda é deste mês, não há mês anterior.
-  if (mesXp === currentMonthKey()) return { registrado: false, motivo: 'mes-atual' }
-
-  // Só o mês imediatamente anterior conta como "mês anterior".
-  const { chave: mesAnterior } = mesAnteriorKey()
-  if (mesXp !== mesAnterior) return { registrado: false, motivo: 'mes-antigo' }
-
-  // Idempotência: já registrado para este mês, não reescreve.
-  if (usuarioDados.ligaMesAnterior?.mes === mesXp) {
-    return { registrado: false, motivo: 'ja-registrado' }
-  }
-
-  const liga = ligaDoXpMensal(usuarioDados.xpMensal || 0)
-
-  try {
-    await setDoc(
-      doc(db, 'users', uid),
-      { ligaMesAnterior: { mes: mesXp, liga: liga.id } },
-      { merge: true }
-    )
-    return { registrado: true, mes: mesXp, liga: liga.id }
-  } catch (err) {
-    console.error('Erro ao registrar liga do mês anterior:', err)
-    return { registrado: false, motivo: 'erro' }
-  }
+  const derivada = await derivarLigaMesAnterior(uid)
+  if (!derivada) return { registrado: false, motivo: 'sem-arquivo' }
+  return { registrado: false, mes: derivada.mes, liga: derivada.liga, motivo: 'derivado-do-arquivo' }
 }

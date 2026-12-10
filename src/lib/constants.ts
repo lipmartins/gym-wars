@@ -218,12 +218,19 @@ export function todayDiaKey(): string {
 }
 
 export function gerarNickname(nome: string, uid: string): string {
+  // B-17 (scan 10/12/2026): base limitada a 15 caracteres — 15 + '_' + 4
+  // (sufixo do UID) = no máximo 20, consistente com a regra de troca de
+  // nickname (3–20 caracteres). Antes a base ia até 50 e o nickname
+  // gerado podia passar de 20 caracteres. O `_` final é removido: sem
+  // isso, uma base de 15 chars terminada em `_` geraria 21 caracteres
+  // (base + '_' do separador + 4 do sufixo).
   const base = (nome || 'atleta')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '_')
-    .slice(0, 50);
+    .slice(0, 15)
+    .replace(/_+$/, '');
   // O sufixo do UID PRECISA ser minúsculo: UIDs do Firebase Auth contêm
   // letras maiúsculas e a regra de criação do perfil só aceita
   // ^[a-z0-9_]{3,60}$ — sem o toLowerCase, o setDoc do perfil é negado

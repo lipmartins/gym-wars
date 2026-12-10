@@ -10,7 +10,7 @@ import {
   buscarRankingMesAnterior,
   rotuloMes,
 } from '../utils/rankingMensal'
-import { ligaPorId, registrarLigaMesAnterior } from '../utils/ligas'
+import { derivarLigaMesAnterior, ligaPorId } from '../utils/ligas'
 import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
 import { corNickname } from '../utils/loja'
@@ -82,15 +82,22 @@ export default function RankingScreen({ onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tentativa, aba, user?.uid, usuarioDados])
 
-  // Liga do mês anterior: na primeira leitura de um mês novo, salva a
-  // liga do mês que terminou em ligaMesAnterior (ver utils/ligas.js).
+  // Liga do mês anterior: derivada do ranking mensal arquivado
+  // (M-14, só leitura — ver utils/ligas.js derivarLigaMesAnterior).
   // Roda uma única vez por abertura da tela; best-effort.
-  const ligaMesAnteriorRegistrada = useRef(false)
+  const [ligaMesAnterior, setLigaMesAnterior] = useState(null)
+  const ligaMesAnteriorCarregada = useRef(false)
   useEffect(() => {
-    if (!user?.uid || !usuarioDados || ligaMesAnteriorRegistrada.current) return
-    ligaMesAnteriorRegistrada.current = true
-    registrarLigaMesAnterior(user.uid, usuarioDados)
-  }, [user?.uid, usuarioDados])
+    if (!user?.uid || ligaMesAnteriorCarregada.current) return
+    ligaMesAnteriorCarregada.current = true
+    let cancelado = false
+    derivarLigaMesAnterior(user.uid).then((derivada) => {
+      if (!cancelado && derivada) setLigaMesAnterior(derivada)
+    })
+    return () => {
+      cancelado = true
+    }
+  }, [user?.uid])
 
   // Mês anterior: arquiva o ranking do mês que terminou (se ainda não
   // existir snapshot dele) e carrega o snapshot mais recente para exibir.
@@ -132,11 +139,12 @@ export default function RankingScreen({ onNavigate }) {
         <p className="text-xs text-gray-400">
           Os guerreiros com mais XP no Gym Wars. Complete treinos e check-ins para subir de nível.
         </p>
-        {/* Liga do mês anterior (salva em ligaMesAnterior no perfil) */}
-        {usuarioDados?.ligaMesAnterior?.mes ? (
+        {/* Liga do mês anterior: derivada do ranking arquivado; cai para
+            o campo legado do perfil quando ele existir (M-14). */}
+        {(ligaMesAnterior?.mes || usuarioDados?.ligaMesAnterior?.mes) ? (
           <p className="text-xs text-gray-400 flex items-center gap-2 flex-wrap">
-            Mês anterior ({rotuloMes(usuarioDados.ligaMesAnterior.mes)}):
-            <LigaBadge liga={ligaPorId(usuarioDados.ligaMesAnterior.liga)} />
+            Mês anterior ({rotuloMes((ligaMesAnterior || usuarioDados.ligaMesAnterior).mes)}):
+            <LigaBadge liga={ligaPorId((ligaMesAnterior || usuarioDados.ligaMesAnterior).liga)} />
           </p>
         ) : (
           <p className="text-xs text-gray-500">Mês anterior: —</p>

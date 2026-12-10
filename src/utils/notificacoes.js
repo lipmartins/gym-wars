@@ -82,6 +82,32 @@ export function metadadosTipo(tipo) {
 // determinísticas recriadas a cada entrada no app, as notificações
 // já lidas voltavam a aparecer como não lidas. Só cria o documento
 // quando ele ainda não existe.
+// AL-9 (scan 10/12/2026): limites de tamanho — `origemId` com no
+// máximo 120 caracteres e `dados` com no máximo 120 caracteres
+// serializados. Sem limite, um remetente podia gravar milhares de docs
+// com `dados` de até 1 MB cada. Valores acima do limite são cortados
+// (origemId) ou descartados (dados).
+export const MAX_ORIGEM_ID_CHARS = 120
+export const MAX_DADOS_CHARS = 120
+// AL-9: throttle por remetente — no máximo 1 notificação do mesmo
+// tipo/chave por minuto no cliente. Sem ele, com chaveUnica aleatória,
+// dava para inundar a caixa da vítima com N notificações.
+const THROTTLE_MS = 60 * 1000
+const _ultimoEnvioPorChave = new Map()
+
+function _dentroDoThrottle(deUid, tipo, chave) {
+  const agora = Date.now()
+  const chaveThrottle = `${deUid}:${tipo}:${chave}`
+  const ultimo = _ultimoEnvioPorChave.get(chaveThrottle)
+  if (ultimo && agora - ultimo < THROTTLE_MS) return true
+  _ultimoEnvioPorChave.set(chaveThrottle, agora)
+  // Limpeza: descarta entradas com mais de 1 minuto.
+  for (const [k, t] of _ultimoEnvioPorChave) {
+    if (agora - t >= THROTTLE_MS) _ultimoEnvioPorChave.delete(k)
+  }
+  return false
+}
+
 export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, origemId = null, chaveUnica = null, rota = null, dados = null } = {}) {
   if (!uid || !titulo) return null
   const deUid = auth.currentUser?.uid || null
@@ -90,17 +116,45 @@ export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, ori
     chaveUnica && String(chaveUnica).trim() !== ''
       ? String(chaveUnica)
       : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  // AL-9: origemId limitado a 120 caracteres.
+  const origemIdLimitado =
+    origemId === null || origemId === undefined
+      ? null
+      : String(origemId).slice(0, MAX_ORIGEM_ID_CHARS)
+  // AL-9: throttle por remetente/tipo/chave (1/min no cliente). A chave
+  // do throttle é tipo + origem (ou a chaveUnica quando não há origem):
+  // o mesmo evento não gera duas notificações no mesmo minuto.
+  if (_dentroDoThrottle(deUid, tipo, origemIdLimitado || chave)) return chave
+  // AL-9: `dados` limitado a 120 caracteres serializados — acima disso,
+  // o payload é descartado em vez de gravar um mapa sem limite.
+  let dadosLimitados = null
+  if (dados && typeof dados === 'object' && !Array.isArray(dados)) {
+    try {
+      const serializado = JSON.stringify(dados)
+      if (serializado.length <= MAX_DADOS_CHARS) dadosLimitados = dados
+    } catch {
+      dadosLimitados = null
+    }
+  }
   try {
     const ref = doc(db, 'users', uid, 'notificacoes', chave)
     // Se a notificação já existe (ex.: derivada recriada a cada
     // entrada no app), preserva o estado dela — principalmente o
     // `lida` — e não reescreve nada.
+    // AL-9 (caso cross-user): com as regras novas, só o dono lê a
+    // própria subcoleção — o getDoc de quem ENVIA é negado por
+    // permissão e cai no catch. Nesse caso NÃO se pode incluir
+    // `lida: false` no setDoc com merge: ele zeraria o `lida` de uma
+    // notificação já lida. Por isso o campo `lida` é OMITIDO do
+    // payload quando a leitura prévia falhou — o merge preserva o
+    // valor existente e, se o doc não existir, ele nasce sem o campo
+    // (contado como não lido até a primeira marcação).
+    let leituraFalhou = false
     try {
       const existente = await getDoc(ref)
       if (existente.exists()) return chave
     } catch (errLeitura) {
-      // Se a leitura falhar, segue criando como antes: não quebra o
-      // envio de notificações novas por causa de um erro de leitura.
+      leituraFalhou = true
       console.error('Erro ao verificar notificação existente, criando mesmo assim:', errLeitura)
     }
     const meta = metadadosTipo(tipo)
@@ -111,12 +165,12 @@ export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, ori
         tipo,
         titulo,
         texto: texto || '',
-        lida: false,
+        ...(leituraFalhou ? {} : { lida: false }),
         criadoEm: new Date().toISOString(),
-        origemId: origemId ?? null,
+        origemId: origemIdLimitado,
         chaveUnica: chave,
         rota: rota || meta.rota || null,
-        ...(dados && typeof dados === 'object' && !Array.isArray(dados) ? { dados } : {}),
+        ...(dadosLimitados ? { dados: dadosLimitados } : {}),
       },
       { merge: true }
     )

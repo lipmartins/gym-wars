@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useState, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG, NOMES_MESES, isAdminUid } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
-import { registrarLigaMesAnterior } from '../utils/ligas'
 import Tutorial from '../components/Tutorial'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
@@ -124,15 +123,10 @@ export default function PerfilScreen({ onNavigate }) {
   const xpMensal = usuarioDados?.xpMensal || 0
   const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
 
-  // Liga do mês anterior: na primeira leitura de um mês novo, salva a
-  // liga do mês que terminou em ligaMesAnterior (ver utils/ligas.js).
-  // Roda uma única vez por abertura da tela; best-effort.
-  const ligaMesAnteriorRegistrada = useRef(false)
-  useEffect(() => {
-    if (!user?.uid || !usuarioDados || ligaMesAnteriorRegistrada.current) return
-    ligaMesAnteriorRegistrada.current = true
-    registrarLigaMesAnterior(user.uid, usuarioDados)
-  }, [user?.uid, usuarioDados])
+  // Liga do mês anterior: esta tela não a exibe; a derivação a partir
+  // do ranking arquivado (M-14, só leitura) vive em RankingScreen.jsx.
+  // (Antes, este efeito chamava registrarLigaMesAnterior, que gravava
+  // ligaMesAnterior no perfil — escrita removida em M-14.)
 
   // Troca da foto de perfil: upload via photoStorage, salva a URL no
   // Firestore (users/{uid}.photoURL) e no perfil do Firebase Auth.

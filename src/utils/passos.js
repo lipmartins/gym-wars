@@ -41,13 +41,16 @@
 // Falta hoje: Capacitor não configurado no projeto, nenhum plugin de
 // saúde instalado e nenhuma permissão nativa pedida.
 
-import { db } from '../firebase'
-import { doc, updateDoc } from 'firebase/firestore'
+import { db, auth } from '../firebase'
+import { doc, getDoc, updateDoc } from 'firebase/firestore'
 import { METAS, todayISO } from '../lib/constants'
 import { cumprirMeta, isMetaConcluida } from './metas'
 
 export const META_PASSOS_ID = 'passos_10k'
 export const META_PASSOS_TOTAL = 10000
+// M-10: faixa válida da entrada manual de passos (total do dia).
+export const PASSOS_MIN = 0
+export const PASSOS_MAX = 999999
 
 // Duração padrão da sessão de contagem do sensor (beta).
 export const SYNC_SESSAO_MS = 15000
@@ -70,6 +73,22 @@ export function obterPassosHoje(usuarioDados) {
  * passos_10k (XP via cumprirMeta — transacional e idempotente, nunca
  * duplica). O total do dia nunca regride: vale o maior entre o salvo e
  * o novo valor.
+ *
+ * M-10 (scan 10/12/2026): (a) a entrada é VALIDADA — total inteiro de
+ * 0 a 999.999 (valores fora da faixa ou não-numéricos são recusados, não
+ * mais cortados em silêncio); (b) o "nunca regride" compara contra o
+ * valor do SERVIDOR, lido do documento com getDoc — antes usava o
+ * snapshot passado pelo chamador, que podia estar desatualizado ou ser
+ * forjado; (c) a data gravada é sempre hoje (o registro de outro dia
+ * nunca é reaproveitado); (d) só o próprio usuário logado registra
+ * passos para si.
+ *
+ * Passos são AUTODECLARADOS: a entrada manual e o sensor beta (balançar
+ * o celular conta passos) não provam nada — por isso passos só destravam
+ * a meta passos_10k (+10 XP/dia, idempotente) e nunca valem como prova
+ * para nenhum outro XP, ranking ou premiação. Contagem confiável só com
+ * Health Connect/HealthKit no app nativo futuro (ver cabeçalho).
+ *
  * @param {string} uid
  * @param {number} total - total de passos do dia (não o incremento)
  * @param {Object} usuarioDados - snapshot atual, p/ a checagem da meta
@@ -79,15 +98,37 @@ export async function registrarPassos(uid, total, usuarioDados) {
   if (!uid) {
     return { sucesso: false, erro: 'Usuário não identificado.' }
   }
+  // M-10: só o próprio usuário logado registra passos para si.
+  if (auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Só você pode registrar seus passos.' }
+  }
+  // M-10: valida a entrada manual (inteiro, 0–999.999).
+  const totalNumero = Number(total)
+  if (!Number.isFinite(totalNumero) || !Number.isInteger(totalNumero) || totalNumero < PASSOS_MIN || totalNumero > PASSOS_MAX) {
+    return { sucesso: false, erro: 'Total de passos inválido (0 a 999.999).' }
+  }
 
   const hoje = todayISO()
-  const novoTotal = Math.max(0, Math.min(999999, Math.floor(Number(total) || 0)))
-  // Nunca regride no mesmo dia (o sensor recomeça do zero a cada sessão).
-  const totalFinal = Math.max(obterPassosHoje(usuarioDados), novoTotal)
+
+  // M-10: o "nunca regride" usa o valor do SERVIDOR (getDoc no
+  // documento), não o snapshot passado pelo chamador. Se a leitura do
+  // servidor falhar, usa o snapshot como fallback (best-effort) — mas
+  // nunca grava um total menor que o do servidor quando ele é conhecido.
+  let totalServidor = 0
+  try {
+    const snapServidor = await getDoc(doc(db, 'users', uid))
+    if (snapServidor.exists()) {
+      totalServidor = obterPassosHoje(snapServidor.data())
+    }
+  } catch (err) {
+    console.error('Erro ao ler passos do servidor, usando snapshot local:', err)
+    totalServidor = obterPassosHoje(usuarioDados)
+  }
+  const novoTotal = Math.max(totalServidor, totalNumero)
 
   try {
     await updateDoc(doc(db, 'users', uid), {
-      passosHoje: { data: hoje, total: totalFinal },
+      passosHoje: { data: hoje, total: novoTotal },
     })
   } catch (err) {
     console.error('Erro ao salvar passos:', err)
@@ -97,34 +138,34 @@ export async function registrarPassos(uid, total, usuarioDados) {
   const meta = METAS.find((m) => m.id === META_PASSOS_ID)
 
   // Abaixo da meta: só salvou os passos, nada de XP.
-  if (totalFinal < META_PASSOS_TOTAL || !meta) {
-    return { sucesso: true, total: totalFinal, metaConcluida: false }
+  if (novoTotal < META_PASSOS_TOTAL || !meta) {
+    return { sucesso: true, total: novoTotal, metaConcluida: false }
   }
 
   // Atingiu 10.000: cumprirMeta é idempotente — se a meta já foi
   // concluída hoje, retorna jaConcluida e nenhum XP é creditado de novo.
   if (isMetaConcluida(usuarioDados, meta)) {
-    return { sucesso: true, total: totalFinal, metaConcluida: true, jaConcluida: true }
+    return { sucesso: true, total: novoTotal, metaConcluida: true, jaConcluida: true }
   }
 
   const res = await cumprirMeta({ uid, usuarioDados, meta })
   if (res.sucesso) {
     return {
       sucesso: true,
-      total: totalFinal,
+      total: novoTotal,
       metaConcluida: true,
       xpGanho: res.xpGanho,
       bonus: res.bonus,
     }
   }
   if (res.jaConcluida) {
-    return { sucesso: true, total: totalFinal, metaConcluida: true, jaConcluida: true }
+    return { sucesso: true, total: novoTotal, metaConcluida: true, jaConcluida: true }
   }
   // Os passos foram salvos; só a conclusão da meta falhou — o usuário
   // pode tentar de novo (a próxima chamada retenta cumprirMeta).
   return {
     sucesso: true,
-    total: totalFinal,
+    total: novoTotal,
     metaConcluida: false,
     erroMeta: res.erro || 'Erro ao concluir a meta de passos.',
   }

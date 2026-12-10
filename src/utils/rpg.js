@@ -71,12 +71,18 @@ export function calcularProgressoRPG(xpTotal = 0) {
  * @returns {string}
  */
 export function gerarNickname(nome, uid) {
+  // B-17 (scan 10/12/2026): base limitada a 15 caracteres — 15 + '_' + 4
+  // (sufixo do UID) = no máximo 20, consistente com a regra de troca de
+  // nickname (3–20 caracteres). Antes a base ia até 50. O `_` final é
+  // removido: sem isso, uma base de 15 chars terminada em `_` geraria
+  // 21 caracteres (base + '_' do separador + 4 do sufixo).
   const base = (nome || 'atleta')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '_')
-    .slice(0, 50)
+    .slice(0, 15)
+    .replace(/_+$/, '')
     
   // O sufixo do UID PRECISA ser minúsculo: UIDs do Firebase Auth contêm
   // letras maiúsculas e a regra de criação do perfil só aceita
@@ -87,23 +93,56 @@ export function gerarNickname(nome, uid) {
 }
 
 /**
+ * Ids conhecidos de conquistas — a lista de verdade (ver CONQUISTAS
+ * abaixo). M-11: gerarIdConquistas e qualquer persistência de conquistas
+ * só aceitam ids desta lista; ids desconhecidos são descartados antes
+ * de persistir, para um array forjado no documento não virar selo.
+ */
+export const CONQUISTAS_IDS = new Set([
+  'primeiro_checkin',
+  'streak_3',
+  'streak_7',
+  'streak_30',
+  'lvl_5',
+  'fotos_5',
+  'amigos_3',
+  'meta_perfeita',
+])
+
+/**
+ * Filtra uma lista de ids de conquistas, mantendo só os conhecidos.
+ * @param {Array} ids
+ * @returns {Array<string>}
+ */
+export function filtrarConquistasValidas(ids) {
+  if (!Array.isArray(ids)) return []
+  return [...new Set(ids.filter((id) => typeof id === 'string' && CONQUISTAS_IDS.has(id)))]
+}
+
+/**
  * Avalia o perfil do usuário e retorna IDs de conquistas desbloqueadas.
+ * M-11: os ids retornados passam pela validação contra CONQUISTAS_IDS
+ * (nunca sai daqui um id desconhecido) e as entradas são higienizadas
+ * (números negativos ou não-numéricos viram 0).
  * @param {Object} dadosAtleta 
  * @returns {Array<string>}
  */
 export function gerarIdConquistas({ streak = 0, checkinsTotal = 0, xp = 0, historicoFotos = [], amigos = [], metasConcluidasHoje = [] } = {}) {
+  const streakValido = Math.max(0, Number(streak) || 0)
+  const checkinsValidos = Math.max(0, Number(checkinsTotal) || 0)
+  const xpValido = Math.max(0, Number(xp) || 0)
   const ids = []
   
-  if (checkinsTotal >= 1) ids.push('primeiro_checkin')
-  if (streak >= 3) ids.push('streak_3')
-  if (streak >= 7) ids.push('streak_7')
-  if (streak >= 30) ids.push('streak_30')
-  if (calcularProgressoRPG(xp).nivel >= 5) ids.push('lvl_5')
+  if (checkinsValidos >= 1) ids.push('primeiro_checkin')
+  if (streakValido >= 3) ids.push('streak_3')
+  if (streakValido >= 7) ids.push('streak_7')
+  if (streakValido >= 30) ids.push('streak_30')
+  if (calcularProgressoRPG(xpValido).nivel >= 5) ids.push('lvl_5')
   if (Array.isArray(historicoFotos) && historicoFotos.length >= 5) ids.push('fotos_5')
   if (Array.isArray(amigos) && amigos.length >= 3) ids.push('amigos_3')
   if (Array.isArray(metasConcluidasHoje) && metasConcluidasHoje.length >= 5) ids.push('meta_perfeita')
   
-  return ids
+  return filtrarConquistasValidas(ids)
 }
 
 /**

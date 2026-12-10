@@ -10,9 +10,10 @@ import FaixaBanner from '../components/FaixaBanner'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
-import { obterPosicaoAtual, calcularDistanciaM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
+import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
+import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
-import { collection, query, where, getDocs, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore'
+import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -176,8 +177,10 @@ export default function HomeScreen({ onNavigate }) {
     toast.showToast('Localização capturada!', 'success')
   }
 
-  // Salva a academia no documento do usuário:
-  // academia: { nome, lat, lng, raioM: 500 }
+  // Salva a academia no documento PRIVADO do usuário
+  // (users/{uid}/privado/dados — só o dono lê, AL-11): academia é
+  // localização e não pode ficar no documento público. A leitura vem
+  // de usuarioDados, que o AuthContext já mescla com o privado.
   const handleSalvarAcademia = async () => {
     if (!user?.uid) return
     const nome = nomeAcademia.trim()
@@ -191,7 +194,7 @@ export default function HomeScreen({ onNavigate }) {
     }
     setSalvandoAcademia(true)
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
+      const res = await atualizarDadosPrivados(user.uid, {
         academia: {
           nome,
           lat: posicaoAcademia.lat,
@@ -199,6 +202,7 @@ export default function HomeScreen({ onNavigate }) {
           raioM: RAIO_VERIFICACAO_PADRAO_M,
         },
       })
+      if (!res?.sucesso) throw new Error(res?.erro || 'Não foi possível salvar a academia.')
       setAcademiaModalOpen(false)
       toast.showToast(`Academia "${nome}" cadastrada! O check-in será verificado num raio de ${RAIO_VERIFICACAO_PADRAO_M} m.`, 'success')
     } catch (err) {
@@ -214,7 +218,10 @@ export default function HomeScreen({ onNavigate }) {
     if (!user?.uid) return
     setSalvandoAcademia(true)
     try {
-      await updateDoc(doc(db, 'users', user.uid), { academia: null })
+      // AL-11: a academia vive no documento privado; remover grava null
+      // lá (o documento privado em si nunca é apagado pelo cliente).
+      const res = await atualizarDadosPrivados(user.uid, { academia: null })
+      if (!res?.sucesso) throw new Error(res?.erro || 'Não foi possível remover a academia.')
       setPosicaoAcademia(null)
       setNomeAcademia('')
       setAcademiaModalOpen(false)
@@ -258,10 +265,31 @@ export default function HomeScreen({ onNavigate }) {
     try {
       const url = await uploadFotoUsuario(user.uid, file, 'checkin')
 
+      // Verificação de localização (item 3, 4ª rodada): calculada ANTES
+      // do check-in e entregue a executarCheckinDiario, que grava
+      // `ultimoCheckinLocalizacao` DENTRO da mesma transação, no
+      // documento privado (AL-8/AL-11) — nunca mais num updateDoc
+      // separado depois da transação. Se não há academia, posição ou
+      // permissão, o check-in vale do mesmo jeito — só fica sem
+      // verificação. O raio usado é limitado a 1.000 m (AL-8).
+      const pos = posicaoCheckinRef.current
+      let distanciaM = null
+      let verificada = false
+      if (academia && pos) {
+        distanciaM = Math.round(calcularDistanciaM(pos.lat, pos.lng, academia.lat, academia.lng))
+        verificada = distanciaM <= raioEfetivoM(academia)
+      }
+      const localizacaoCheckin =
+        academia && pos
+          ? { lat: pos.lat, lng: pos.lng, verificada, distanciaM, data: hojeStr }
+          : pos
+            ? { lat: pos.lat, lng: pos.lng, verificada: false, distanciaM: null, data: hojeStr }
+            : null
+
       // Trava definitiva: transação no Firestore — lê o doc e aborta se já
       // houver check-in hoje (a guarda acima usa o estado local e pode
       // estar desatualizada, permitindo 2 check-ins no mesmo dia).
-      const res = await executarCheckinDiario(user.uid, url)
+      const res = await executarCheckinDiario(user.uid, url, localizacaoCheckin)
       if (!res.sucesso) {
         toast.showToast(
           res.jaFeitoHoje ? 'Você já fez o check-in de hoje! Volte amanhã.' : (res.erro || 'Erro ao processar o check-in.'),
@@ -269,28 +297,6 @@ export default function HomeScreen({ onNavigate }) {
         )
         return
       }
-
-      // Verificação de localização (item 3, 4ª rodada): NÃO mexe na
-      // transação do check-in. Grava separadamente, via updateDoc, onde o
-      // usuário estava no momento do check-in e se estava dentro do raio
-      // da academia cadastrada. Se não há academia, posição ou permissão,
-      // o check-in vale do mesmo jeito — só fica sem verificação.
-      const pos = posicaoCheckinRef.current
-      let distanciaM = null
-      let verificada = false
-      if (academia && pos) {
-        distanciaM = Math.round(calcularDistanciaM(pos.lat, pos.lng, academia.lat, academia.lng))
-        verificada = distanciaM <= (academia.raioM || RAIO_VERIFICACAO_PADRAO_M)
-      }
-      updateDoc(doc(db, 'users', user.uid), {
-        ultimoCheckinLocalizacao: {
-          lat: pos?.lat ?? null,
-          lng: pos?.lng ?? null,
-          verificada,
-          distanciaM,
-          data: hojeStr,
-        },
-      }).catch((err) => console.error('Erro ao gravar localização do check-in:', err))
 
       // Registra o check-in no desafio semanal (fire-and-forget, sem bloquear o toast)
       registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP }).catch((err) =>

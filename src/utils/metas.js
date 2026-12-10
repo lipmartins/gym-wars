@@ -1,6 +1,6 @@
 import { db } from '../firebase'
 import { doc, runTransaction, increment } from 'firebase/firestore'
-import { METAS_DIARIAS, todayISO, BONUS_DIA_PERFEITO_XP } from '../lib/constants'
+import { METAS, METAS_DIARIAS, todayISO, BONUS_DIA_PERFEITO_XP } from '../lib/constants'
 import { semanaId, registrarAcaoSemanal } from './desafios'
 import { incrementosXp } from './xp'
 import { privadoDocRef } from './perfilPrivado'
@@ -34,8 +34,12 @@ const emAndamento = new Set()
  * @returns {boolean}
  */
 export function isMetaConcluida(usuarioDados, meta) {
-  if (!usuarioDados || !meta) return false
-  if (meta.frequencia === 'semanal') {
+  if (!usuarioDados || !meta?.id) return false
+  // AL-4: resolve a frequência na tabela oficial — a frequência do
+  // argumento do chamador não é confiável para decidir o tipo de trava.
+  const metaOficial = METAS.find((m) => m.id === meta.id)
+  const frequencia = metaOficial ? metaOficial.frequencia : meta.frequencia
+  if (frequencia === 'semanal') {
     return usuarioDados.pesoSemanaRegistro === semanaId()
   }
   return (
@@ -66,15 +70,31 @@ export function pedirPesoKg() {
  * @returns {Promise<{ sucesso: boolean, xpGanho?: number, bonus?: boolean, jaConcluida?: boolean, emAndamento?: boolean, erro?: string }>}
  */
 export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
-  if (!uid || !meta) {
+  if (!uid || !meta?.id) {
     return { sucesso: false, erro: 'Meta inválida.' }
   }
 
+  // AL-4 (scan 10/12/2026): a meta é resolvida por id na tabela METAS
+  // (fonte de verdade do app) e o XP / os atributos / a frequência do
+  // argumento do chamador são IGNORADOS. Antes, `meta.xp` e `meta.attrs`
+  // vindos do chamador eram aplicados direto, então qualquer um podia
+  // chamar cumprirMeta com xp: 99999 e attrs forjados.
+  const metaOficial = METAS.find((m) => m.id === meta.id)
+  if (!metaOficial) {
+    return { sucesso: false, erro: 'Meta desconhecida.' }
+  }
+  const xpMeta = metaOficial.xp
+  const attrsMeta = metaOficial.attrs || {}
+  const ehSemanal = metaOficial.frequencia === 'semanal'
+
   const hoje = todayISO()
   const semana = semanaId()
-  const ehSemanal = meta.frequencia === 'semanal'
 
-  if (ehSemanal && !(Number(pesoKg) > 0)) {
+  // A meta semanal de peso é AUTODECLARADA: o peso vem do próprio
+  // usuário, sem nenhuma verificação (não há balança conectada nem
+  // prova). Aceita-se como registro pessoal — ela vale só os 5 XP da
+  // meta e não serve como prova de nada. Faixa 0–500 kg, como antes.
+  if (ehSemanal && !(Number(pesoKg) > 0 && Number(pesoKg) <= 500)) {
     return { sucesso: false, erro: 'Informe o peso em kg para registrar.' }
   }
 
@@ -137,7 +157,7 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
       // controlada por bonusDiaPerfeitoEm.
       const todasDiariasFeitas = METAS_DIARIAS.every((m) => base.includes(m.id))
       const bonus = todasDiariasFeitas && dados.bonusDiaPerfeitoEm !== hoje
-      const xpTotal = meta.xp + (bonus ? BONUS_DIA_PERFEITO_XP : 0)
+      const xpTotal = xpMeta + (bonus ? BONUS_DIA_PERFEITO_XP : 0)
 
       const updates = {
         metasConcluidasHoje: base,
@@ -146,9 +166,10 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
         historicoDias,
       }
 
-      if (meta.attrs?.disciplina) updates.disciplina = increment(meta.attrs.disciplina)
-      if (meta.attrs?.resistencia) updates.resistencia = increment(meta.attrs.resistencia)
-      if (meta.attrs?.forca) updates.forca = increment(meta.attrs.forca)
+      // Atributos da tabela oficial (AL-4), nunca do argumento.
+      if (attrsMeta.disciplina) updates.disciplina = increment(attrsMeta.disciplina)
+      if (attrsMeta.resistencia) updates.resistencia = increment(attrsMeta.resistencia)
+      if (attrsMeta.forca) updates.forca = increment(attrsMeta.forca)
 
       if (ehSemanal) {
         // Peso semanal vai para o documento privado (só o dono lê).
@@ -170,7 +191,8 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
 
     if (resultado.sucesso) {
       // Soma o XP da meta (e do bônus, se houve) no desafio semanal.
-      registrarAcaoSemanal(uid, { checkins: 0, xp: meta.xp }).catch((err) =>
+      // XP oficial da tabela (AL-4), nunca o do argumento do chamador.
+      registrarAcaoSemanal(uid, { checkins: 0, xp: xpMeta }).catch((err) =>
         console.error('Erro ao registrar meta no desafio semanal:', err)
       )
       if (resultado.bonus) {

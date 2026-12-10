@@ -1,8 +1,8 @@
-import { db } from '../firebase'
+import { db, auth } from '../firebase'
 import {
   collection,
-  addDoc,
   doc,
+  setDoc,
   getDoc,
   getDocs,
   query,
@@ -90,30 +90,63 @@ export async function buscarDueloAtivo(uidA, uidB, idSemana = semanaId(new Date(
   }
 }
 
+// AL-5 (scan 10/12/2026): id DETERMINÍSTICO por par/semana —
+// `semana_uidA_uidB` (uids em ordem alfabética). Duas criações
+// simultâneas do mesmo par na mesma semana caem no MESMO documento
+// (setDoc no mesmo id), em vez de criarem N duelos — e a unicidade
+// "1 duelo ativo por par/semana" deixa de depender só de
+// leitura-antes-escrita. A trava definitiva precisa estar nas regras
+// (o grupo de regras valida o formato do id); por escrita direta no
+// console ainda dá para criar duelos com id aleatório.
+export function dueloIdDeterministico(uidA, uidB, idSemana) {
+  const [primeiro, segundo] = [uidA, uidB].sort()
+  return `${idSemana}_${primeiro}_${segundo}`
+}
+
 // Cria um duelo pendente para a semana atual e notifica o desafiado.
 // Não permite desafiar a si mesmo nem criar um segundo duelo ativo
-// com o mesmo amigo na mesma semana.
+// com o mesmo amigo na mesma semana. Só quem está logado pode desafiar
+// como si mesmo (AL-5: o chamador precisa ser participante).
 export async function desafiarAmigo(desafiadorUid, desafiadoUid) {
   if (!desafiadorUid || !desafiadoUid) {
     return { sucesso: false, erro: 'Usuário não autenticado.' }
+  }
+  if (auth.currentUser?.uid !== desafiadorUid) {
+    return { sucesso: false, erro: 'Só você pode enviar desafios como você.' }
   }
   if (desafiadorUid === desafiadoUid) {
     return { sucesso: false, erro: 'Você não pode desafiar a si mesmo.' }
   }
 
   const idSemana = semanaId(new Date())
+  // Id determinístico: o mesmo par/semana sempre gera o mesmo doc.
+  const dueloId = dueloIdDeterministico(desafiadorUid, desafiadoUid, idSemana)
+  const ref = doc(db, 'duelos', dueloId)
 
   try {
-    const existente = await buscarDueloAtivo(desafiadorUid, desafiadoUid, idSemana)
-    if (existente) {
+    // Se já existe um duelo ativo com esse id, não cria outro.
+    const existenteSnap = await getDoc(ref)
+    if (existenteSnap.exists()) {
+      const existente = existenteSnap.data()
+      if (existente.status === STATUS_DUELO.PENDENTE || existente.status === STATUS_DUELO.ACEITO) {
+        return {
+          sucesso: false,
+          erro: 'Já existe um duelo ativo com este amigo nesta semana.',
+          dueloId,
+        }
+      }
+    }
+    // Defesa extra: duelos legados com id aleatório do mesmo par/semana.
+    const existenteLegado = await buscarDueloAtivo(desafiadorUid, desafiadoUid, idSemana)
+    if (existenteLegado && existenteLegado.id !== dueloId) {
       return {
         sucesso: false,
         erro: 'Já existe um duelo ativo com este amigo nesta semana.',
-        dueloId: existente.id,
+        dueloId: existenteLegado.id,
       }
     }
 
-    const ref = await addDoc(collection(db, 'duelos'), {
+    await setDoc(ref, {
       desafiadorUid,
       desafiadoUid,
       semanaId: idSemana,
@@ -127,11 +160,11 @@ export async function desafiarAmigo(desafiadorUid, desafiadoUid) {
     notificarDuelo(desafiadoUid, {
       titulo: `${nomeDesafiador} te desafiou para um duelo!`,
       texto: 'Quem ganhar mais XP nesta semana vence o duelo e leva +30 XP de bônus. Aceite o desafio!',
-      origemId: ref.id,
-      chaveUnica: `duelo_convite_${ref.id}`,
+      origemId: dueloId,
+      chaveUnica: `duelo_convite_${dueloId}`,
     }).catch((err) => console.error('Erro ao notificar desafio de duelo:', err))
 
-    return { sucesso: true, dueloId: ref.id }
+    return { sucesso: true, dueloId }
   } catch (err) {
     console.error('Erro ao criar duelo:', err)
     return { sucesso: false, erro: 'Erro ao enviar o desafio. Tente novamente.' }
@@ -143,6 +176,11 @@ export async function desafiarAmigo(desafiadorUid, desafiadoUid) {
 export async function responderDuelo(dueloId, uid, aceitar) {
   if (!dueloId || !uid) {
     return { sucesso: false, erro: 'Usuário não autenticado.' }
+  }
+  // AL-5: o uid informado precisa ser o usuário logado — sem isso, um
+  // chamador poderia responder duelos em nome de outro usuário.
+  if (auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Só você pode responder desafios como você.' }
   }
 
   try {
@@ -231,6 +269,10 @@ export async function encerrarDuelo(dueloId, uid) {
   if (!uid) {
     return { sucesso: false, erro: 'Usuário não autenticado.' }
   }
+  // AL-5: o uid informado precisa ser o usuário logado.
+  if (auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Só você pode encerrar duelos como você.' }
+  }
 
   try {
     const ref = doc(db, 'duelos', dueloId)
@@ -241,6 +283,13 @@ export async function encerrarDuelo(dueloId, uid) {
         return { sucesso: false, erro: 'Duelo não encontrado.' }
       }
       const duelo = snap.data()
+
+      // AL-5: só um PARTICIPANTE do duelo pode encerrá-lo. Antes, a
+      // função só checava a trava do vencedor dentro da transação —
+      // qualquer usuário logado podia tentar encerrar o duelo de outros.
+      if (duelo.desafiadorUid !== uid && duelo.desafiadoUid !== uid) {
+        return { sucesso: false, erro: 'Só os participantes podem encerrar este duelo.' }
+      }
 
       // Idempotência: já encerrado (ou recusado) não encerra de novo
       if (duelo.status !== STATUS_DUELO.ACEITO || duelo.vencedorUid !== null) {
@@ -283,6 +332,7 @@ export async function encerrarDuelo(dueloId, uid) {
         xpDesafiado,
         desafiadorUid: duelo.desafiadorUid,
         desafiadoUid: duelo.desafiadoUid,
+        semanaId: duelo.semanaId,
       }
     })
 
@@ -297,9 +347,16 @@ export async function encerrarDuelo(dueloId, uid) {
       if (!resultado.sucesso) {
         console.error('Duelo encerrado, mas o bônus de XP falhou:', resultado.erro)
       }
-      // O bônus também soma nos totais da semana do duelo, para o
-      // histórico do desafio semanal refletir o XP ganho
-      await registrarAcaoSemanal(encerrado.vencedorUid, { xp: BONUS_VENCEDOR_DUELO })
+      // AL-5: o bônus soma nos totais da SEMANA DO DUELO (não da semana
+      // corrente, que já é outra) — para o histórico do desafio semanal
+      // refletir o XP ganho na semana em que o duelo aconteceu.
+      // registrarAcaoSemanal aceita a semana explícita só quando ela é
+      // uma segunda-feira válida e não futura (ver utils/desafios.js).
+      await registrarAcaoSemanal(
+        encerrado.vencedorUid,
+        { xp: BONUS_VENCEDOR_DUELO },
+        { semanaId: encerrado.semanaId }
+      )
     }
 
     // Notifica os dois do resultado (fire-and-forget)

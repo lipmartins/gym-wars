@@ -10,16 +10,30 @@
 //   - evolucaoCorporal: array legado de registros de evolução;
 //   - historicoFotos: fotos antigas da tela Fotos;
 //   - objetivo: objetivo do atleta (Emagrecer / Ganhar Massa / etc.).
+//   - academia: academia cadastrada para verificar o check-in (AL-11);
+//   - ultimoCheckinLocalizacao: GPS do último check-in (AL-11).
+//
+// NOTA M-12: não há nenhum caminho de deleteDoc do documento privado
+// pelo cliente — apagar os dados pessoais só é possível campo a campo
+// (o usuário pode remover a academia, que grava `academia: null`);
+// o documento privado em si nunca é apagado pelo app.
 //
 // As telas continuam lendo esses campos de `usuarioDados` (AuthContext
 // mescla o documento privado no estado), então só as ESCRITAS mudam:
 // quem escreve um desses campos usa `atualizarDadosPrivados` em vez de
 // updateDoc no documento público.
 
-import { db } from '../firebase'
+import { db, auth } from '../firebase'
 import { doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore'
 
 // Campos que vivem no documento privado (nunca no documento público).
+// AL-11 (scan 10/12/2026): `ultimoCheckinLocalizacao` (GPS do último
+// treino) e `academia` (local da academia cadastrada) foram movidos para
+// cá — no documento público, qualquer usuário autenticado podia ler a
+// latitude/longitude do último treino de qualquer pessoa. A migração de
+// documentos legados que ainda têm esses campos no público acontece em
+// migrarPerfilPrivado() (chamada no login) — os valores antigos são
+// copiados para o privado e removidos do público.
 export const CAMPOS_PRIVADOS = [
   'email',
   'historicoPeso',
@@ -27,6 +41,8 @@ export const CAMPOS_PRIVADOS = [
   'evolucaoCorporal',
   'historicoFotos',
   'objetivo',
+  'academia',
+  'ultimoCheckinLocalizacao',
 ]
 
 export function privadoDocRef(uid) {
@@ -45,12 +61,38 @@ export async function lerDadosPrivados(uid) {
   }
 }
 
+// M-12 (scan 10/12/2026): checagem de dono — só o próprio usuário
+// logado pode escrever no próprio documento privado.
+// @param {string} uid
+// @returns {boolean}
+function ehDono(uid) {
+  return !!uid && auth.currentUser?.uid === uid
+}
+
 // Grava campos no documento privado (cria se não existir). Nunca lança
 // erro para o chamador decidir: devolve { sucesso }.
+//
+// M-12: allowlist explícita (só CAMPOS_PRIVADOS) e checagem de dono.
+// Antes, qualquer objeto `dados` era gravado e qualquer uid era aceito —
+// só as regras do Firestore seguravam. Campos fora da allowlist são
+// descartados (e, se não sobrar nada válido, a escrita é recusada).
 export async function atualizarDadosPrivados(uid, dados) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado.' }
+  if (!ehDono(uid)) {
+    return { sucesso: false, erro: 'Só você pode alterar seus dados privados.' }
+  }
+  if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+    return { sucesso: false, erro: 'Dados inválidos.' }
+  }
+  const filtrados = {}
+  for (const campo of CAMPOS_PRIVADOS) {
+    if (dados[campo] !== undefined) filtrados[campo] = dados[campo]
+  }
+  if (Object.keys(filtrados).length === 0) {
+    return { sucesso: false, erro: 'Nenhum campo válido para salvar.' }
+  }
   try {
-    await setDoc(privadoDocRef(uid), dados, { merge: true })
+    await setDoc(privadoDocRef(uid), filtrados, { merge: true })
     return { sucesso: true }
   } catch (err) {
     console.error('Erro ao salvar dados privados do perfil:', err)
@@ -73,6 +115,8 @@ export async function atualizarDadosPrivados(uid, dados) {
 // documento público.
 export async function migrarPerfilPrivado(uid, perfilPublico = null, emailAuth = null) {
   if (!uid) return { sucesso: false, migrados: 0 }
+  // M-12: a migração só roda para o próprio usuário logado.
+  if (!ehDono(uid)) return { sucesso: false, migrados: 0 }
   try {
     let publico = perfilPublico
     if (!publico) {
