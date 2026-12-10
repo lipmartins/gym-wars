@@ -5,7 +5,8 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { corNickname } from '../utils/loja'
+import { corNickname, bannerEquipado } from '../utils/loja'
+import FaixaBanner from '../components/FaixaBanner'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -61,6 +62,9 @@ export default function HomeScreen({ onNavigate }) {
   const academia = usuarioDados?.academia || null
 
   const rpg = calcularProgressoRPG(usuarioDados?.xp || 0)
+
+  // Banner equipado da Loja (faixa no topo do card principal).
+  const banner = bannerEquipado(usuarioDados)
 
   // 2. Ranking da Home: SÓ o usuário + amigos (nunca todos os cadastrados).
   // A lista de amigos está em usuarioDados.amigos (uids); o ranking é
@@ -428,8 +432,11 @@ export default function HomeScreen({ onNavigate }) {
 
   return (
     <section className="space-y-5 fade-in">
-      {/* Card principal do usuário */}
-      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 relative overflow-hidden">
+      {/* Card principal do usuário — banner equipado como faixa no topo,
+          igual ao Perfil. Sem banner, o card fica como antes. */}
+      <div className="rounded-xl border border-gray-800 overflow-hidden">
+        <FaixaBanner banner={banner} />
+        <div className="bg-cardBg p-4 space-y-3 relative">
         <div className="flex items-center gap-3">
           <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" />
           <div className="flex-1">
@@ -477,6 +484,7 @@ export default function HomeScreen({ onNavigate }) {
             </span>
             <span className="text-[9px] text-gray-500 uppercase">Disciplina</span>
           </div>
+        </div>
         </div>
       </div>
 

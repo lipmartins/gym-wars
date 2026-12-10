@@ -11,7 +11,8 @@ import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
+import FaixaBanner from '../components/FaixaBanner'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 
@@ -210,11 +211,13 @@ export default function PerfilScreen({ onNavigate }) {
   return (
     <section className="space-y-5 fade-in">
       <h2 className="text-2xl font-bold text-brand">Perfil do Personagem</h2>
-      {/* Cartão do usuário — com o banner equipado como fundo, se houver */}
-      <div
-        className="p-4 rounded-xl border border-gray-800 space-y-4"
-        style={estiloFundoBanner(banner)}
-      >
+      {/* Cartão do usuário — banner equipado como faixa no topo, se houver.
+          A faixa tem a proporção 3:1 da imagem e fica ACIMA do conteúdo,
+          então nunca cobre texto nem é cortada (antes o banner era o fundo
+          do cartão inteiro e estourava por cima do e-mail). */}
+      <div className="rounded-xl border border-gray-800 overflow-hidden">
+        <FaixaBanner banner={banner} />
+        <div className="bg-cardBg p-4 space-y-4">
         <div className="flex items-center gap-4">
           <div className="flex flex-col items-center gap-1 shrink-0">
             <button
@@ -293,6 +296,7 @@ export default function PerfilScreen({ onNavigate }) {
               <span className="text-[9px] text-gray-500 uppercase">{a.nome}</span>
             </div>
           ))}
+        </div>
         </div>
       </div>
 

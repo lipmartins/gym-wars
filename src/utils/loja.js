@@ -535,6 +535,38 @@ export function estiloFundoBanner(banner, corFundo = '#181926') {
 }
 
 /**
+ * Estilo da FAIXA de banner (componente FaixaBanner): o banner aparece
+ * como uma faixa de largura total no topo do cartão, com a proporção
+ * 3:1 das imagens do catálogo (2736x912) — assim a imagem cabe inteira
+ * sem estourar, sem ser cortada e sem cobrir nenhum texto.
+ * Banner com imagem: a imagem cobre a faixa (o gradiente fica por trás,
+ * como fallback se a imagem falhar). Banner sem imagem: só o gradiente.
+ * Sem banner: null (nada é renderizado).
+ * @param {Object|null} banner - item de banner do catálogo ou null
+ * @returns {Object|null} estilo inline para a faixa, ou null
+ */
+export function estiloFaixaBanner(banner) {
+  if (!banner) return null
+  const estilo = {
+    width: '100%',
+    aspectRatio: '3 / 1',
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+  }
+  if (banner.imagem) {
+    estilo.backgroundImage = banner.gradiente
+      ? `url(${banner.imagem}), ${banner.gradiente}`
+      : `url(${banner.imagem})`
+  } else if (banner.gradiente) {
+    estilo.backgroundImage = banner.gradiente
+  } else {
+    estilo.backgroundColor = '#181926'
+  }
+  return estilo
+}
+
+/**
  * Figurinhas (emotes) compradas por um perfil, na ordem do catálogo.
  * @param {Object} perfil
  * @returns {Array<Object>} itens de emote comprados
