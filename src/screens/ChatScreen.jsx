@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc, updateDoc, arrayUnion } from 'firebase/firestore'
 import { nomeExibicao } from '../utils/firestoreHelpers'
+import { criarNotificacao } from '../utils/notificacoes'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -108,16 +109,75 @@ export default function ChatScreen({ context, onNavigate }) {
         collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
       }
 
-      await addDoc(collectionRef, {
+      const msgRef = await addDoc(collectionRef, {
         senderId: user.uid,
         user: nomeExibicao(usuarioDados),
         texto: t,
         createdAt: serverTimestamp(),
       })
+
+      // 2b. Notificar quem recebeu a mensagem (dentro do app). Nunca pode
+      // quebrar o envio: falha aqui não mostra erro nem restaura o texto.
+      // A chaveUnica é única por mensagem (msg_<idDoDoc>), porque a regra
+      // de update de notificação só permite mudar `lida` — reutilizar a
+      // mesma chave para outra mensagem seria negado.
+      try {
+        await notificarDestinatarios(msgRef.id, t)
+      } catch (err) {
+        console.error('Erro ao criar notificação de mensagem:', err)
+      }
     } catch (e) {
       console.error("Erro ao enviar mensagem:", e)
       toast.showToast('Erro ao enviar mensagem.', 'error')
       setTexto(t)
+    }
+  }
+
+  // Cria a notificação de "nova mensagem" para quem recebeu:
+  // - privado: só o outro participante (o uid é o `id` do contexto);
+  // - grupo: todos os membros, menos quem enviou (chave única por
+  //   destinatário: msg_<idDaMensagem>_<uidDoDestinatario>).
+  const notificarDestinatarios = async (mensagemId, textoMensagem) => {
+    if (!mensagemId || !user?.uid) return
+    const textoCurto = textoMensagem.length > 80
+      ? textoMensagem.slice(0, 80) + '…'
+      : textoMensagem
+
+    if (tipo === 'privado') {
+      if (!id || id === user.uid) return
+      await criarNotificacao(id, {
+        tipo: 'mensagem',
+        titulo: `Nova mensagem de @${nomeExibicao(usuarioDados)}`,
+        texto: textoCurto,
+        chaveUnica: `msg_${mensagemId}`,
+        origemId: chatIdFinal,
+        rota: 'chat',
+        dados: { tipo: 'privado', id, nome },
+      })
+      return
+    }
+
+    if (tipo === 'grupo') {
+      const grupoSnap = await getDoc(doc(db, 'grupos', chatIdFinal))
+      if (!grupoSnap.exists()) return
+      const dadosGrupo = grupoSnap.data() || {}
+      const membros = Array.isArray(dadosGrupo.membros) ? dadosGrupo.membros : []
+      const nomeGrupo = dadosGrupo.nome || nome || 'o clã'
+      const destinatarios = membros.filter((uid) => uid && uid !== user.uid)
+      if (destinatarios.length === 0) return
+      await Promise.all(
+        destinatarios.map((uidDestino) =>
+          criarNotificacao(uidDestino, {
+            tipo: 'mensagem',
+            titulo: `Nova mensagem no grupo ${nomeGrupo}`,
+            texto: textoCurto,
+            chaveUnica: `msg_${mensagemId}_${uidDestino}`,
+            origemId: chatIdFinal,
+            rota: 'chat',
+            dados: { tipo: 'grupo', id: chatIdFinal, nome: nomeGrupo },
+          })
+        )
+      )
     }
   }
 

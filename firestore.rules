@@ -369,7 +369,7 @@ service cloud.firestore {
           && request.resource.data.deUid == request.auth.uid
           && request.resource.data.tipo in [
             'convite_amizade', 'convite_grupo', 'ranking_ultrapassado',
-            'desafio_terminando', 'conquista', 'duelo', 'geral'
+            'desafio_terminando', 'conquista', 'duelo', 'geral', 'mensagem'
           ]
           && request.resource.data.titulo is string
           && request.resource.data.titulo.size() >= 1

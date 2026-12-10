@@ -9,6 +9,7 @@ import {
   Trophy,
   CalendarClock,
   Medal,
+  MessageCircle,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ const ICONES_POR_TIPO = {
   ranking_ultrapassado: Trophy,
   desafio_terminando: CalendarClock,
   conquista: Medal,
+  mensagem: MessageCircle,
   geral: Sparkles,
 }
 
@@ -76,6 +78,20 @@ export default function CentroNotificacoes({ onNavigate }) {
     if (!user?.uid) return
     if (!notificacao.lida) {
       await marcarNotificacaoComoLida(user.uid, notificacao.id)
+    }
+    // Notificação de mensagem: abre O CHAT ESPECÍFICO (privado ou grupo),
+    // usando o `dados` gravado na criação ({ tipo, id, nome }).
+    const dados = notificacao.dados
+    if (
+      dados &&
+      typeof dados === 'object' &&
+      (dados.tipo === 'privado' || dados.tipo === 'grupo') &&
+      dados.id &&
+      onNavigate
+    ) {
+      setAberto(false)
+      onNavigate('chat', dados)
+      return
     }
     const meta = metadadosTipo(notificacao.tipo)
     const rota = notificacao.rota || meta.rota

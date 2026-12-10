@@ -27,7 +27,7 @@ import { currentMonthKey } from '../lib/constants'
 //     deUid: string,       // quem criou a notificação (uid de quem está
 //                           // logado — a regra do Firestore confere)
 //     tipo: 'convite_amizade' | 'convite_grupo' | 'ranking_ultrapassado'
-//         | 'desafio_terminando' | 'conquista' | 'duelo' | 'geral',
+//         | 'desafio_terminando' | 'conquista' | 'duelo' | 'geral' | 'mensagem',
 //     titulo: string,        // título curto exibido na lista
 //     texto: string,         // corpo da notificação
 //     lida: boolean,
@@ -56,6 +56,7 @@ export const TIPOS_NOTIFICACAO = {
   desafio_terminando: { rotulo: 'Desafio semanal', cor: 'text-purple-400', rota: 'desafios' },
   conquista: { rotulo: 'Conquista desbloqueada', cor: 'text-yellow-400', rota: 'conquistas' },
   duelo: { rotulo: 'Duelo', cor: 'text-red-400', rota: 'duelos' },
+  mensagem: { rotulo: 'Nova mensagem', cor: 'text-sky-400', rota: 'amigos' },
   geral: { rotulo: 'Gym Wars', cor: 'text-brand', rota: null },
 }
 
