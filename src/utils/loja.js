@@ -399,18 +399,39 @@ export function buscarItemPorId(id) {
 }
 
 /**
+ * Busca um conjunto do catálogo pelo id.
+ * @param {string} id
+ * @returns {Object|undefined}
+ */
+export function buscarConjuntoPorId(id) {
+  return CONJUNTOS_LOJA.find((conjunto) => conjunto.id === id)
+}
+
+// SEGURANÇA (CR-2): o preço NUNCA vem do argumento do chamador — ele é
+// sempre resolvido no catálogo pelo id. Um objeto forjado com
+// `{ id: 'banner-stickman-biceps', preco: 1 }` é rejeitado (ou cobrado
+// pelo preço real do catálogo) porque só o id é usado para o lookup e o
+// preço usado é o do catálogo. As regras do Firestore também validam
+// que só ids do catálogo entram em itensComprados e que a compra cobra
+// o preço correspondente.
+/**
  * Compra um item: desconta o preço das moedas e adiciona o id em
  * itensComprados. Transação com guarda: só compra se moedas >= preço
  * e o item ainda não foi comprado. NUNCA mexe em xp/xpTemporada.
+ * O preço é SEMPRE o do catálogo (buscarItemPorId) — nunca o do
+ * argumento.
  * @param {string} uid
- * @param {Object} item - item do catálogo (ITENS_LOJA)
+ * @param {Object} item - item do catálogo (ITENS_LOJA) ou { id }
  * @returns {Promise<{ sucesso: boolean, jaComprado?: boolean, erro?: string }>}
  */
 export async function comprarItem(uid, item) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
-  if (!item?.id || typeof item.preco !== 'number') {
+  const itemCatalogo = buscarItemPorId(item?.id)
+  if (!itemCatalogo) {
     return { sucesso: false, erro: 'Item inválido.' }
   }
+  const preco = itemCatalogo.preco
+  const itemId = itemCatalogo.id
 
   try {
     const resultado = await runTransaction(db, async (txn) => {
@@ -424,19 +445,19 @@ export async function comprarItem(uid, item) {
       const dados = snap.data()
       const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
 
-      if (comprados.includes(item.id)) {
+      if (comprados.includes(itemId)) {
         return { sucesso: false, jaComprado: true }
       }
 
       const moedas = dados.moedas || 0
-      if (moedas < item.preco) {
+      if (moedas < preco) {
         return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
       }
 
       // Só moedas são descontadas — o XP do ranking não é tocado.
       txn.update(userRef, {
-        moedas: increment(-item.preco),
-        itensComprados: arrayUnion(item.id),
+        moedas: increment(-preco),
+        itensComprados: arrayUnion(itemId),
       })
 
       return { sucesso: true }
@@ -536,10 +557,13 @@ export function emotesComprados(perfil) {
  */
 export async function equiparItem(uid, item) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
-  if (!item?.id || !item?.tipo) {
+  // O item é sempre resolvido no catálogo pelo id (CR-2): o tipo e o id
+  // usados são os do catálogo, nunca os do argumento.
+  const itemCatalogo = buscarItemPorId(item?.id)
+  if (!itemCatalogo) {
     return { sucesso: false, erro: 'Item inválido.' }
   }
-  if (!TIPOS_EQUIPAVEIS.includes(item.tipo)) {
+  if (!TIPOS_EQUIPAVEIS.includes(itemCatalogo.tipo)) {
     return { sucesso: false, erro: 'Este item não pode ser equipado.' }
   }
 
@@ -549,12 +573,12 @@ export async function equiparItem(uid, item) {
     if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
 
     const comprados = Array.isArray(snap.data().itensComprados) ? snap.data().itensComprados : []
-    if (!comprados.includes(item.id)) {
+    if (!comprados.includes(itemCatalogo.id)) {
       return { sucesso: false, erro: 'Você ainda não comprou este item.' }
     }
 
     await updateDoc(userRef, {
-      [`itensEquipados.${item.tipo}`]: item.id,
+      [`itensEquipados.${itemCatalogo.tipo}`]: itemCatalogo.id,
     })
     return { sucesso: true }
   } catch (err) {
@@ -591,15 +615,20 @@ export async function equiparConjunto(uid, conjunto) {
  * Compra um conjunto: UMA transação que desconta o preço cheio do
  * conjunto das moedas e adiciona TODOS os ids do conjunto em
  * itensComprados (só os que ainda não tem). NUNCA mexe em xp.
+ * O preço e os itens são SEMPRE os do catálogo (buscarConjuntoPorId)
+ * — nunca os do argumento (CR-2).
  * @param {string} uid
- * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @param {Object} conjunto - conjunto do catálogo (CONJUNTOS_LOJA) ou { id }
  * @returns {Promise<{ sucesso: boolean, jaComprado?: boolean, erro?: string, novos?: Array<string> }>}
  */
 export async function comprarConjunto(uid, conjunto) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
-  if (!conjunto?.id || typeof conjunto.preco !== 'number' || !Array.isArray(conjunto.itens)) {
+  const conjuntoCatalogo = buscarConjuntoPorId(conjunto?.id)
+  if (!conjuntoCatalogo) {
     return { sucesso: false, erro: 'Conjunto inválido.' }
   }
+  const preco = conjuntoCatalogo.preco
+  const itensConjunto = conjuntoCatalogo.itens
 
   try {
     const resultado = await runTransaction(db, async (txn) => {
@@ -612,20 +641,20 @@ export async function comprarConjunto(uid, conjunto) {
 
       const dados = snap.data()
       const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
-      const novos = conjunto.itens.filter((id) => id && !comprados.includes(id))
+      const novos = itensConjunto.filter((id) => id && !comprados.includes(id))
 
       if (novos.length === 0) {
         return { sucesso: false, jaComprado: true }
       }
 
       const moedas = dados.moedas || 0
-      if (moedas < conjunto.preco) {
+      if (moedas < preco) {
         return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
       }
 
       // Só moedas são descontadas — o XP do ranking não é tocado.
       txn.update(userRef, {
-        moedas: increment(-conjunto.preco),
+        moedas: increment(-preco),
         itensComprados: arrayUnion(...novos),
       })
 
@@ -644,9 +673,11 @@ export async function comprarConjunto(uid, conjunto) {
  * das moedas de QUEM PRESENTEIA e adiciona o id em itensComprados do
  * AMIGO. Depois da transação, cria uma notificação para o destinatário.
  * Não deixa presentear a si mesmo nem um item que o amigo já tem.
+ * O preço é SEMPRE o do catálogo (buscarItemPorId) — nunca o do
+ * argumento (CR-2).
  * @param {string} uidPresenteador
  * @param {string} uidDestinatario
- * @param {Object} item - item do catálogo (ITENS_LOJA)
+ * @param {Object} item - item do catálogo (ITENS_LOJA) ou { id }
  * @returns {Promise<{ sucesso: boolean, erro?: string }>}
  */
 export async function presentearItem(uidPresenteador, uidDestinatario, item) {
@@ -656,9 +687,12 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
   if (uidPresenteador === uidDestinatario) {
     return { sucesso: false, erro: 'Você não pode presentear a si mesmo.' }
   }
-  if (!item?.id || typeof item.preco !== 'number') {
+  const itemCatalogo = buscarItemPorId(item?.id)
+  if (!itemCatalogo) {
     return { sucesso: false, erro: 'Item inválido.' }
   }
+  const preco = itemCatalogo.preco
+  const itemId = itemCatalogo.id
 
   try {
     const resultado = await runTransaction(db, async (txn) => {
@@ -671,19 +705,19 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
       }
 
       const moedas = quemSnap.data().moedas || 0
-      if (moedas < item.preco) {
+      if (moedas < preco) {
         return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
       }
 
       const compradosAmigo = Array.isArray(amigoSnap.data().itensComprados)
         ? amigoSnap.data().itensComprados
         : []
-      if (compradosAmigo.includes(item.id)) {
+      if (compradosAmigo.includes(itemId)) {
         return { sucesso: false, erro: 'Seu amigo já tem este item.' }
       }
 
-      txn.update(quemRef, { moedas: increment(-item.preco) })
-      txn.update(amigoRef, { itensComprados: arrayUnion(item.id) })
+      txn.update(quemRef, { moedas: increment(-preco) })
+      txn.update(amigoRef, { itensComprados: arrayUnion(itemId) })
 
       return {
         sucesso: true,
@@ -692,7 +726,7 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
     })
 
     if (resultado.sucesso) {
-      await notificarPresente(uidDestinatario, resultado.apelidoQuem, item.nome)
+      await notificarPresente(uidDestinatario, resultado.apelidoQuem, itemCatalogo.nome)
     }
     return resultado
   } catch (err) {
@@ -706,9 +740,11 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
  * preço cheio do conjunto de quem presenteia e adiciona os ids do
  * conjunto (só os que o amigo ainda não tem) em itensComprados do
  * amigo. Depois, notifica o destinatário.
+ * O preço e os itens são SEMPRE os do catálogo (buscarConjuntoPorId)
+ * — nunca os do argumento (CR-2).
  * @param {string} uidPresenteador
  * @param {string} uidDestinatario
- * @param {Object} conjunto - item de CONJUNTOS_LOJA
+ * @param {Object} conjunto - conjunto do catálogo (CONJUNTOS_LOJA) ou { id }
  * @returns {Promise<{ sucesso: boolean, erro?: string, novos?: Array<string> }>}
  */
 export async function presentearConjunto(uidPresenteador, uidDestinatario, conjunto) {
@@ -718,9 +754,12 @@ export async function presentearConjunto(uidPresenteador, uidDestinatario, conju
   if (uidPresenteador === uidDestinatario) {
     return { sucesso: false, erro: 'Você não pode presentear a si mesmo.' }
   }
-  if (!conjunto?.id || typeof conjunto.preco !== 'number' || !Array.isArray(conjunto.itens)) {
+  const conjuntoCatalogo = buscarConjuntoPorId(conjunto?.id)
+  if (!conjuntoCatalogo) {
     return { sucesso: false, erro: 'Conjunto inválido.' }
   }
+  const preco = conjuntoCatalogo.preco
+  const itensConjunto = conjuntoCatalogo.itens
 
   try {
     const resultado = await runTransaction(db, async (txn) => {
@@ -733,19 +772,19 @@ export async function presentearConjunto(uidPresenteador, uidDestinatario, conju
       }
 
       const moedas = quemSnap.data().moedas || 0
-      if (moedas < conjunto.preco) {
+      if (moedas < preco) {
         return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
       }
 
       const compradosAmigo = Array.isArray(amigoSnap.data().itensComprados)
         ? amigoSnap.data().itensComprados
         : []
-      const novos = conjunto.itens.filter((id) => id && !compradosAmigo.includes(id))
+      const novos = itensConjunto.filter((id) => id && !compradosAmigo.includes(id))
       if (novos.length === 0) {
         return { sucesso: false, erro: 'Seu amigo já tem todos os itens deste conjunto.' }
       }
 
-      txn.update(quemRef, { moedas: increment(-conjunto.preco) })
+      txn.update(quemRef, { moedas: increment(-preco) })
       txn.update(amigoRef, { itensComprados: arrayUnion(...novos) })
 
       return {
@@ -756,7 +795,7 @@ export async function presentearConjunto(uidPresenteador, uidDestinatario, conju
     })
 
     if (resultado.sucesso) {
-      await notificarPresente(uidDestinatario, resultado.apelidoQuem, conjunto.nome)
+      await notificarPresente(uidDestinatario, resultado.apelidoQuem, conjuntoCatalogo.nome)
     }
     return resultado
   } catch (err) {

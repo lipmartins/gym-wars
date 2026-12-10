@@ -14,10 +14,15 @@
 //
 //  PRINCÍPIOS
 //  - Menor privilégio: cada coleção só permite o que o código realmente faz.
-//  - XP e moedas têm teto por escrita (+100 XP / -800 moedas por compra) para
-//    limitar fraude — mas NÃO eliminam a fraude: quem souber usar o console do
-//    navegador pode repetir escritas. A proteção real exige Cloud Functions
-//    (ver relatorio.md, achado P0-2).
+//  - XP e moedas têm teto por escrita, aplicado DE FATO em updateProprio
+//    (CR-1, dez/2026): XP/xpTemporada no máximo +100 por escrita; moedas
+//    só crescem junto com o XP (1:1, mesmo teto) e só caem numa compra ou
+//    presente (no máximo 1.500, o preço do item mais caro); atributos no
+//    máximo +10 por escrita; checkinsTotal +1 por escrita; streak +1 ou
+//    recomeço em 1. Itens da loja só entram em itensComprados pelo preço
+//    do catálogo (CR-2). Isso NÃO elimina a fraude: quem souber usar o
+//    console do navegador pode repetir escritas de +100. A proteção real
+//    exige Cloud Functions (ver relatorio.md, achado P0-2).
 //  - Fotos de evolução são privadas no Firestore, e as fotos antigas
 //    (`historicoFotos`) agora vivem no documento privado
 //    `users/{uid}/privado/dados` (só o dono lê) — ver achado P1-5.
@@ -140,6 +145,10 @@ service cloud.firestore {
         && request.resource.data.xp == 0
         && request.resource.data.xpTemporada == 0
         && request.resource.data.moedas == 0
+        // CR-2: o perfil nasce sem itens da loja — a criação do app nunca
+        // define itensComprados (ver AuthContext.criarPerfilUsuarioSeNaoExiste).
+        && (!('itensComprados' in request.resource.data)
+            || request.resource.data.itensComprados == [])
         && request.resource.data.keys().hasOnly([
           'uid', 'nome', 'nickname', 'photoURL', 'photoCheckinURL',
           'fcmTokens', 'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
@@ -204,26 +213,32 @@ service cloud.firestore {
           && novo.get('nivel', 1) == 1
           && (novo.get('mesTemporada', null) == null || mesValido(novo.get('mesTemporada', '')))
           && (!chaves.hasAny(['nickname']) || nicknameValido(novo.nickname))
-          && (!chaves.hasAny(['xp']) || (novo.get('xp', 0) >= 0 && novo.get('xp', 0) <= 100000))
-          && (!chaves.hasAny(['xpTemporada']) || (novo.get('xpTemporada', 0) >= 0 && novo.get('xpTemporada', 0) <= 100000))
-          && (!chaves.hasAny(['xpMensal']) || (novo.get('xpMensal', 0) >= 0 && novo.get('xpMensal', 0) <= 100000))
-          && (!chaves.hasAny(['moedas']) || (novo.get('moedas', 0) >= 0 && novo.get('moedas', 0) <= 100000))
-          && (!chaves.hasAny(['forca']) || (novo.get('forca', 0) >= 0 && novo.get('forca', 0) <= 1000))
-          && (!chaves.hasAny(['resistencia']) || (novo.get('resistencia', 0) >= 0 && novo.get('resistencia', 0) <= 1000))
-          && (!chaves.hasAny(['disciplina']) || (novo.get('disciplina', 0) >= 0 && novo.get('disciplina', 0) <= 1000))
-          && (!chaves.hasAny(['checkinsTotal']) || (novo.get('checkinsTotal', 0) >= 0 && novo.get('checkinsTotal', 0) <= 10000))
-          && (!chaves.hasAny(['streak']) || (novo.get('streak', 0) >= 0 && novo.get('streak', 0) <= 10000))
+          // CR-1 — tetos por ESCRITA (delta contra o valor antigo), não
+          // faixas absolutas no valor novo: o maior ganho legítimo numa
+          // só escrita é o check-in (+50 XP). Repetir escritas de +100
+          // continua possível — a proteção real exige Cloud Functions.
+          // `deltaNum` usa request.resource.data (valor pós-incremento,
+          // pois increment() já está aplicado quando a regra avalia).
+          && (!chaves.hasAny(['xp']) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 100))
+          && (!chaves.hasAny(['xpTemporada']) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 100))
+          && (!chaves.hasAny(['xpMensal']) || xpMensalValido())
+          && (!chaves.hasAny(['moedas']) || moedasValido())
+          && (!chaves.hasAny(['forca']) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
+          && (!chaves.hasAny(['resistencia']) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 10))
+          && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 10))
+          && (!chaves.hasAny(['checkinsTotal']) || deltaNum('checkinsTotal') == 1 || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
+          && (!chaves.hasAny(['streak']) || streakValido())
           && (!chaves.hasAny(['dataUltimoCheckin']) || novo.get('dataUltimoCheckin', '') is string)
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
           && (!chaves.hasAny(['amigos']) || novo.get('amigos', []) is list)
           && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
           && (!chaves.hasAny(['conquistas']) || novo.get('conquistas', []) is list)
-          && (!chaves.hasAny(['itensComprados']) || novo.get('itensComprados', []) is list)
+          && (!chaves.hasAny(['itensComprados']) || itensCompradosValidos())
           && (!chaves.hasAny(['academia']) || novo.get('academia', null) == null || novo.get('academia', null) is map)
           && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || novo.get('ultimoCheckinLocalizacao', null) == null || novo.get('ultimoCheckinLocalizacao', null) is map)
           && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
           && (!chaves.hasAny(['ligaMesAnterior']) || novo.get('ligaMesAnterior', null) == null || novo.get('ligaMesAnterior', null) is map)
-          && (!chaves.hasAny(['itemEquipado']) || novo.get('itemEquipado', null) == null || novo.get('itemEquipado', null) is map)
+          && (!chaves.hasAny(['itemEquipado']) || itemEquipadoValido())
           && (!chaves.hasAny(['itensEquipados']) || itensEquipadosValidos())
           && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
           && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
@@ -241,6 +256,116 @@ service cloud.firestore {
           && (!chaves.hasAny(['notificacoesConquistasSincronizadas']) || novo.get('notificacoesConquistasSincronizadas', false) is bool)
           && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0)
           && (!chaves.hasAny(['fcmTokens']) || novo.get('fcmTokens', []) is list);
+      }
+
+      // -----------------------------------------------------------------
+      // CR-1 — tetos por escrita (delta contra resource.data).
+      // ATENÇÃO: estas funções usam SÓ `chaves` (diff calculado uma vez
+      // em updateProprio) e os documentos novo/antigo — nunca mudou()/
+      // naoMudou(), que recalculam diff() e estouram o orçamento de
+      // avaliação (lição de 09/12/2026).
+      // -----------------------------------------------------------------
+
+      // Delta de um campo numérico entre o valor novo (pós-incremento) e
+      // o antigo. Campos ausentes valem 0. Se o valor não for número, a
+      // subtração falha e a regra nega a escrita (fail-closed).
+      function deltaNum(campo) {
+        return request.resource.data.get(campo, 0) - resource.data.get(campo, 0);
+      }
+
+      // xpMensal: dentro do mês só cresce até +100 por escrita; na virada
+      // do mês (mesXp mudou) ele recomeça do ganho, em valor absoluto
+      // (0–100) — é assim que incrementosXp() reinicia o mês.
+      function xpMensalValido() {
+        let novo = request.resource.data.get('xpMensal', 0);
+        return (request.resource.data.get('mesXp', '') != resource.data.get('mesXp', null)
+                && novo >= 0 && novo <= 100)
+          || (deltaNum('xpMensal') >= 0 && deltaNum('xpMensal') <= 100);
+      }
+
+      // Moedas: só crescem junto com o XP (1:1, mesmo teto de +100) e só
+      // caem numa compra ou presente (no máximo 1.500, o preço do item
+      // mais caro). O crédito do Mercado Pago é feito pelo servidor
+      // (Admin SDK) e não passa por estas regras.
+      function moedasValido() {
+        let dMoedas = deltaNum('moedas');
+        return dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp');
+      }
+
+      // Streak: só pode virar 1 (recomeço após falhar um dia) ou crescer
+      // +1 (check-in em dia consecutivo). Documentos antigos sem o campo
+      // podem recebê-lo com 0 (preenchimento inicial) ou 1.
+      function streakValido() {
+        let novo = request.resource.data.get('streak', 0);
+        return novo == 1 || novo == resource.data.get('streak', 0) + 1
+          || (novo == 0 && !('streak' in resource.data));
+      }
+
+      // -----------------------------------------------------------------
+      // CR-2 — catálogo da loja embutido nas regras. MANTER SINCRONIZADO
+      // com ITENS_LOJA e CONJUNTOS_LOJA em src/utils/loja.js (preços em
+      // moedas). Se um preço ou item mudar no código, mude aqui também.
+      // -----------------------------------------------------------------
+      function idsCatalogo() {
+        return ['titulo-novato-ouro', 'titulo-guerreiro-academia',
+          'titulo-lenda-ferro', 'titulo-imortal-gym', 'moldura-bronze',
+          'moldura-prata', 'moldura-ouro', 'moldura-diamante', 'tema-fogo',
+          'tema-oceano', 'tema-neon', 'banner-fogo', 'banner-oceano',
+          'banner-neon', 'banner-stickman-biceps',
+          'banner-stickman-agachamento', 'banner-stickman-supino',
+          'banner-stickman-terra', 'banner-stickwoman-agachamento',
+          'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
+          'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul',
+          'cor-nick-roxo', 'emote-forca', 'emote-fogo', 'emote-raio',
+          'emote-bravo', 'emote-trofeu', 'emote-coroa'];
+      }
+
+      // Compra válida: quando itensComprados ganha itens, a escrita tem
+      // que ter o formato de UMA compra da loja — 1 item pelo preço do
+      // catálogo, ou um subconjunto de um conjunto pelo preço do conjunto
+      // (a compra de conjunto cobra o preço cheio mesmo quando o usuário
+      // já tem parte dos itens) — e as moedas têm que cair exatamente
+      // esse valor. Sem isso, um updateDoc direto adicionaria a loja
+      // inteira de graça. Compras de conjunto adicionam no máximo 3 itens.
+      function compraValida() {
+        let antigos = resource.data.get('itensComprados', []).toSet();
+        let novos = request.resource.data.get('itensComprados', []).toSet();
+        let adicionados = novos.difference(antigos);
+        let cobranca = resource.data.get('moedas', 0)
+          - request.resource.data.get('moedas', 0);
+        return adicionados.size() == 0
+          || (adicionados.size() <= 3
+            && ((adicionados.size() == 1 && (
+                (cobranca == 50 && adicionados.difference(['emote-forca'].toSet()).size() == 0)
+                || (cobranca == 75 && adicionados.difference(['emote-fogo'].toSet()).size() == 0)
+                || (cobranca == 100 && adicionados.difference(['emote-raio', 'titulo-novato-ouro'].toSet()).size() == 0)
+                || (cobranca == 125 && adicionados.difference(['emote-bravo'].toSet()).size() == 0)
+                || (cobranca == 150 && adicionados.difference(['emote-trofeu', 'moldura-bronze', 'cor-nick-dourado'].toSet()).size() == 0)
+                || (cobranca == 200 && adicionados.difference(['emote-coroa', 'titulo-guerreiro-academia', 'tema-fogo'].toSet()).size() == 0)
+                || (cobranca == 250 && adicionados.difference(['cor-nick-vermelho'].toSet()).size() == 0)
+                || (cobranca == 300 && adicionados.difference(['moldura-prata', 'banner-fogo'].toSet()).size() == 0)
+                || (cobranca == 350 && adicionados.difference(['titulo-lenda-ferro', 'cor-nick-azul'].toSet()).size() == 0)
+                || (cobranca == 400 && adicionados.difference(['tema-oceano', 'banner-oceano'].toSet()).size() == 0)
+                || (cobranca == 450 && adicionados.difference(['moldura-ouro'].toSet()).size() == 0)
+                || (cobranca == 500 && adicionados.difference(['titulo-imortal-gym', 'cor-nick-roxo'].toSet()).size() == 0)
+                || (cobranca == 600 && adicionados.difference(['moldura-diamante', 'tema-neon', 'banner-neon'].toSet()).size() == 0)
+                || (cobranca == 1500 && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento'].toSet()).size() == 0)
+              ))
+              || (cobranca == 750 && adicionados.difference(['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'].toSet()).size() == 0)
+              || (cobranca == 1300 && adicionados.difference(['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'].toSet()).size() == 0)
+            ));
+      }
+
+      // itensComprados: só ids do catálogo, no máximo 100 itens (o
+      // catálogo tem 31), e qualquer adição tem que ser uma compra válida
+      // (ver compraValida). Remover itens próprios continua permitido
+      // (só prejudica quem remove).
+      function itensCompradosValidos() {
+        let lista = request.resource.data.get('itensComprados', []);
+        return lista is list
+          && lista.size() <= 100
+          && lista.toSet().difference(idsCatalogo().toSet()).size() == 0
+          && compraValida();
       }
 
       // O campo nivel nunca aumenta pelo app (nível é calculado no cliente);
@@ -266,70 +391,14 @@ service cloud.firestore {
         return !mudou('nickname') || nicknameValido(request.resource.data.nickname);
       }
 
-      // XP só cresce, no máximo +100 por escrita (maior ganho legítimo é o
-      // check-in, +50). Repetir escritas ainda é possível — ver relatorio.md.
-      function xpValido(campo) {
-        // Sem `is int` (nega inteiros validos nesta avaliacao) e sem delta
-        // contra resource.data. So faixa no valor novo; antifraude real exige
-        // Cloud Function (ver relatorio.md).
-        return !mudou(campo)
-          || (request.resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) <= 100000);
-      }
-
-      // xpMensal: quando o mês vira, o valor é ZERADO e recomeça do ganho
-      // (escrita absoluta ≤ 100); dentro do mês, só cresce até +100.
-      function xpMensalValido() {
-        return !mudou('xpMensal')
-          || (request.resource.data.get('xpMensal', 0) >= 0
-              && request.resource.data.get('xpMensal', 0) <= 100000);
-      }
-
-      // Moedas: crescem no máximo +100 por escrita (mesmo teto do XP) e só
-      // podem DIMINUIR numa compra: até -800 e somente se exatamente 1 item
-      // foi adicionado a itensComprados na mesma escrita. LIMITAÇÃO: as regras
-      // não conhecem o preço do item — um usuário pode comprar o item mais
-      // caro pagando menos moedas. Preço real só com Cloud Function.
-      function moedasValido() {
-        return !mudou('moedas')
-          || (request.resource.data.get('moedas', 0) >= 0
-              && request.resource.data.get('moedas', 0) <= 100000);
-      }
-
-      // Atributos (força/resistência/disciplina): só crescem, no máximo +10
-      // por escrita (maior ganho legítimo é o check-in, +10 de força).
-      function atributoValido(campo) {
-        return !mudou(campo)
-          || (request.resource.data.get(campo, 0) >= 0
-              && request.resource.data.get(campo, 0) <= 1000);
-      }
-
-      // Total de check-ins: só cresce, +1 por escrita (a trava de 1 check-in
-      // por dia é feita pela transação no código + dataUltimoCheckin).
-      function checkinsTotalValido() {
-        return !mudou('checkinsTotal')
-          || (request.resource.data.get('checkinsTotal', 0) >= 0
-              && request.resource.data.get('checkinsTotal', 0) <= 10000);
-      }
-
-      // Streak: só pode virar 1 (recomeço) ou crescer +1. Documentos antigos
-      // sem o campo podem recebê-lo com 0.
-      function streakValido() {
-        return !mudou('streak')
-          || (request.resource.data.get('streak', 0) >= 0
-              && request.resource.data.get('streak', 0) <= 10000);
-      }
-
-      // Datas (YYYY-MM-DD) só podem avançar, nunca voltar. Impede o truque de
-      // voltar dataUltimoCheckin/dataUltimaAtividade para ganhar XP de novo
-      // no mesmo dia (as metas são liberadas quando a data muda).
-      function dataMonotonica(campo) {
-        // So checa que e texto; a monotonicidade (comparar com resource.data)
-        // tambem negava escritas legitimas. A trava de 1x/dia fica na
-        // transacao do codigo.
-        return !mudou(campo)
-          || (request.resource.data.get(campo, '') is string);
-      }
+      // REMOVIDO (CR-1, dez/2026): as antigas xpValido, xpMensalValido,
+      // moedasValido, atributoValido, checkinsTotalValido, streakValido e
+      // dataMonotonica só checavam faixas absolutas no valor novo e NUNCA
+      // foram chamadas — era o teto de +100 XP que não existia. Os tetos
+      // por escrita agora vivem de fato em updateProprio (deltaNum,
+      // xpMensalValido, moedasValido, streakValido) e são aplicados.
+      // A monotonicidade de datas continua fora: ela negava escritas
+      // legítimas; a trava de 1x/dia fica na transação do código.
 
       function listaDeStringsValida(campo) {
         return !mudou(campo) || request.resource.data.get(campo, []) is list;
@@ -374,14 +443,17 @@ service cloud.firestore {
         return !mudou('fcmTokens') || request.resource.data.fcmTokens is list;
       }
 
-      // Só é possível equipar um item que já foi comprado (está em itensComprados).
+      // Só é possível equipar um item que já foi comprado — conferido
+      // contra a lista NOVA de itensComprados (a da mesma escrita), para
+      // um item comprado agora já poder ser equipado em seguida. A versão
+      // anterior conferia contra a lista antiga e nunca era chamada.
       function itemEquipadoValido() {
-        return !mudou('itemEquipado')
-          || request.resource.data.itemEquipado == null
-          || (request.resource.data.itemEquipado is map
-              && request.resource.data.itemEquipado.get('id', '') is string
-              && request.resource.data.itemEquipado.get('id', '')
-                 in resource.data.get('itensComprados', []));
+        let ie = request.resource.data.get('itemEquipado', null);
+        let comprados = request.resource.data.get('itensComprados', []);
+        return ie == null
+          || (ie is map
+              && ie.get('id', '') is string
+              && ie.get('id', '') in comprados);
       }
 
       // Escrita de terceiro na lista de amigos: só pode adicionar ou remover
@@ -398,26 +470,45 @@ service cloud.firestore {
 
       // Presente de terceiro: só pode ADICIONAR itens em itensComprados
       // (presentear). Nada pode ser removido e nenhum outro campo muda.
+      // CR-2: os itens adicionados têm que ser ids válidos do catálogo,
+      // no máximo 3 por escrita (o tamanho de um conjunto) e a lista
+      // final tem no máximo 100 itens — sem isso, um terceiro inflava
+      // itensComprados da vítima com qualquer string até o limite de 1 MB.
+      // A cobrança das moedas continua acontecendo no documento de quem
+      // presenteia (update do dono) — as regras não conseguem amarrar as
+      // duas escritas; a proteção real exige Cloud Function.
       function presentePorTerceiro(uid) {
         let antigos = resource.data.get('itensComprados', []).toSet();
         let novos = request.resource.data.get('itensComprados', []).toSet();
+        let adicionados = novos.difference(antigos);
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itensComprados'])
           && request.resource.data.get('itensComprados', []) is list
+          && request.resource.data.get('itensComprados', []).size() <= 100
           && antigos.difference(novos).size() == 0
-          && novos.difference(antigos).size() >= 1;
+          && adicionados.size() >= 1
+          && adicionados.size() <= 3
+          && adicionados.difference(idsCatalogo().toSet()).size() == 0;
       }
 
       // itensEquipados: mapa tipo -> id do item equipado. Chaves só nos
       // tipos equipáveis e valores sempre string (id do catálogo).
+      // CR-2: cada id equipado tem que estar em itensComprados (o item
+      // precisa ter sido comprado) — conferido contra a lista NOVA.
+      // ATENÇÃO: NÃO usar m.get('tipo') aqui — o compilador de regras
+      // rejeita/quebra .get() sobre mapa em variável `let` (o deploy
+      // avisou "Incorrect number of arguments supplied to function: get"
+      // e o equipar legítimo passou a ser negado). Usa-se acesso por
+      // colchetes m['tipo'] + hasAny no conjunto de comprados.
       function itensEquipadosValidos() {
         let m = request.resource.data.get('itensEquipados', null);
+        let comprados = request.resource.data.get('itensComprados', []).toSet();
         return m == null || (m is map
           && m.keys().toSet().difference(['titulo', 'moldura', 'tema', 'banner', 'cor-nick'].toSet()).size() == 0
-          && (!('titulo' in m) || m.get('titulo') is string)
-          && (!('moldura' in m) || m.get('moldura') is string)
-          && (!('tema' in m) || m.get('tema') is string)
-          && (!('banner' in m) || m.get('banner') is string)
-          && (!('cor-nick' in m) || m.get('cor-nick') is string));
+          && (!('titulo' in m) || comprados.hasAny([m['titulo']]))
+          && (!('moldura' in m) || comprados.hasAny([m['moldura']]))
+          && (!('tema' in m) || comprados.hasAny([m['tema']]))
+          && (!('banner' in m) || comprados.hasAny([m['banner']]))
+          && (!('cor-nick' in m) || comprados.hasAny([m['cor-nick']])));
       }
 
       // -----------------------------------------------------------------------
