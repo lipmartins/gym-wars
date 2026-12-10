@@ -4,7 +4,8 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
+import FaixaBanner from '../components/FaixaBanner'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 
@@ -125,11 +126,13 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         <i className="fa-solid fa-arrow-left"></i> Voltar
       </button>
 
-      {/* Cartão do usuário — somente leitura, com o banner equipado */}
-      <div
-        className="p-4 rounded-xl border border-gray-800 space-y-4"
-        style={estiloFundoBanner(banner)}
-      >
+      {/* Cartão do usuário — somente leitura, com o banner equipado
+          como faixa no topo (igual ao Perfil e à Home). O banner NUNCA
+          é o fundo do cartão inteiro: era ele que deixava o cartão
+          todo verde e cobria o conteúdo. */}
+      <div className="rounded-xl border border-gray-800 overflow-hidden">
+        <FaixaBanner banner={banner} />
+        <div className="bg-cardBg p-4 space-y-4">
         <div className="flex items-center gap-4">
           <Avatar photoURL={perfil.photoURL} nome={nomeExibicao(perfil)} size="lg" frame={molduraEquipada} />
           <div className="flex-1 min-w-0">
@@ -173,6 +176,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
               <span className="text-[9px] text-gray-500 uppercase">{a.nome}</span>
             </div>
           ))}
+        </div>
         </div>
       </div>
 

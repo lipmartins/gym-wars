@@ -1,14 +1,30 @@
-// Faixa de banner equipado no topo de um cartão (Perfil e Home).
+// Faixa de banner equipado no topo de um cartão (Perfil, Home e
+// Perfil Público).
 //
-// O banner aparece como uma faixa de largura total, com a proporção 3:1
-// das imagens do catálogo (2736x912) — a imagem cabe inteira, sem
-// estourar, sem ser cortada e sem cobrir nenhum texto do cartão.
-// Sem banner equipado, não renderiza nada (sem placeholder quebrado).
+// A imagem é um <img> com object-fit `contain` dentro de uma faixa
+// 3:1 — ela aparece INTEIRA, sem corte e sem distorção, mesmo que o
+// banner não tenha exatos 3:1 (ex.: stickman-terra, 2640x864). O fundo
+// da faixa é o escuro da própria imagem, então as laterais do
+// `contain` somem no fundo. Banners só de gradiente (sem imagem)
+// mostram o gradiente como fundo da faixa. A faixa fica ACIMA do
+// conteúdo do cartão e nunca cobre texto. Sem banner equipado, não
+// renderiza nada (sem placeholder quebrado).
 import React from 'react'
 import { estiloFaixaBanner } from '../utils/loja'
 
 export default function FaixaBanner({ banner }) {
   const estilo = estiloFaixaBanner(banner)
   if (!estilo) return null
-  return <div aria-hidden="true" style={estilo} />
+  return (
+    <div aria-hidden="true" style={estilo}>
+      {banner.imagem ? (
+        <img
+          src={banner.imagem}
+          alt=""
+          draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+        />
+      ) : null}
+    </div>
+  )
 }

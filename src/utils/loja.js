@@ -512,58 +512,25 @@ export function bannerEquipado(perfil) {
 }
 
 /**
- * Estilo de fundo do cartão de perfil para um banner equipado.
- * Banner com imagem: a imagem cobre o cartão (o gradiente fica por trás,
- * como fallback se a imagem falhar). Banner sem imagem: só o gradiente.
- * Sem banner: só a cor de fundo.
- * @param {Object|null} banner - item de banner do catálogo ou null
- * @param {string} corFundo - cor de fundo quando não há banner
- * @returns {Object} estilo inline para o cartão
- */
-export function estiloFundoBanner(banner, corFundo = '#181926') {
-  if (!banner) return { backgroundColor: corFundo }
-  if (banner.imagem) {
-    const camadas = banner.gradiente ? `url(${banner.imagem}), ${banner.gradiente}` : `url(${banner.imagem})`
-    return {
-      backgroundImage: camadas,
-      backgroundSize: 'cover',
-      backgroundPosition: 'center',
-      backgroundColor: corFundo,
-    }
-  }
-  return { backgroundImage: banner.gradiente, backgroundColor: corFundo }
-}
-
-/**
  * Estilo da FAIXA de banner (componente FaixaBanner): o banner aparece
- * como uma faixa de largura total no topo do cartão, com a proporção
- * 3:1 das imagens do catálogo (2736x912) — assim a imagem cabe inteira
- * sem estourar, sem ser cortada e sem cobrir nenhum texto.
- * Banner com imagem: a imagem cobre a faixa (o gradiente fica por trás,
- * como fallback se a imagem falhar). Banner sem imagem: só o gradiente.
- * Sem banner: null (nada é renderizado).
- * @param {Object|null} banner - item de banner do catálogo ou null
- * @returns {Object|null} estilo inline para a faixa, ou null
- */
+// Faixa 3:1 do banner equipado no topo do cartão (Perfil, Home e
+// Perfil Público). A imagem é renderizada com <img> + object-fit
+// `contain` (ver FaixaBanner.jsx), então ela aparece INTEIRA, sem
+// corte e sem distorção — mesmo que um banner futuro não tenha exatos
+// 3:1 (ex.: stickman-terra, 2640x864 = 3,06:1). Com imagem, o fundo
+// da faixa é o escuro da própria imagem (#0D0E15), então as laterais
+// do `contain` somem no fundo; sem imagem (banner de gradiente), a
+// faixa é o próprio gradiente. A faixa fica ACIMA do conteúdo do
+// cartão e nunca cobre texto — nunca usar o banner como fundo do
+// cartão inteiro (foi o bug do cartão todo verde).
 export function estiloFaixaBanner(banner) {
   if (!banner) return null
-  const estilo = {
+  return {
     width: '100%',
     aspectRatio: '3 / 1',
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-    backgroundRepeat: 'no-repeat',
+    overflow: 'hidden',
+    background: banner.imagem ? '#0D0E15' : banner.gradiente || '#181926',
   }
-  if (banner.imagem) {
-    estilo.backgroundImage = banner.gradiente
-      ? `url(${banner.imagem}), ${banner.gradiente}`
-      : `url(${banner.imagem})`
-  } else if (banner.gradiente) {
-    estilo.backgroundImage = banner.gradiente
-  } else {
-    estilo.backgroundColor = '#181926'
-  }
-  return estilo
 }
 
 /**

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import Avatar from '../components/Avatar'
+import FaixaBanner from '../components/FaixaBanner'
 import {
   ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
-  equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner,
+  equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto,
 } from '../utils/loja'
@@ -33,7 +33,7 @@ const FILTROS = [
 // Seções da loja, na ordem em que aparecem quando o filtro é "Todos".
 // Cada seção agrupa os itens de um tipo, com título, ícone e quantidade.
 const SECOES = [
-  { id: 'banner', titulo: 'Banners', icone: 'fa-image', descricao: 'O fundo do cartão do seu perfil.' },
+  { id: 'banner', titulo: 'Banners', icone: 'fa-image', descricao: 'A faixa no topo do cartão do seu perfil.' },
   { id: 'titulo', titulo: 'Títulos', icone: 'fa-crown', descricao: 'O título exibido sob o seu nickname.' },
   { id: 'moldura', titulo: 'Molduras', icone: 'fa-circle', descricao: 'O anel colorido ao redor do seu avatar.' },
   { id: 'tema', titulo: 'Temas', icone: 'fa-palette', descricao: 'As cores de destaque do seu perfil.' },
@@ -703,8 +703,10 @@ export default function LojaScreen({ onNavigate }) {
 // - Tema: o mock usa a cor do tema como destaque (borda do card, título,
 //   barra de XP e botão) — a aplicação visual de temas no app ainda não
 //   existe, então a prévia é só um mock, sem mudar nada fora do modal.
-// - Banner: o fundo do cartão do mock vira o gradiente do banner — ou a
-//   imagem do banner, quando ele tiver uma (ex.: Banner Stickman).
+// - Banner: a faixa no topo do mock mostra o banner — ou a imagem
+//   do banner, quando ele tiver uma (ex.: Banner Stickman). O banner
+//   nunca é o fundo do cartão inteiro (era ele que deixava o cartão
+//   todo verde e cobria o conteúdo).
 // - Cor de nick: o @nickname do mock aparece na cor do item.
 // - Figurinha: o mock mostra o emoji grande (não é equipável; depois de
 //   comprada, é só usar no chat).
@@ -777,14 +779,14 @@ function PreviaItem({
             </p>
           </div>
         ) : (
-          // Mock do cabeçalho do Perfil
+          // Mock do cabeçalho do Perfil — faixa do banner no topo,
+          // igual ao Perfil real, e conteúdo abaixo em fundo sólido.
           <div
-            className="rounded-xl border p-4 flex items-center gap-3"
-            style={{
-              borderColor: `${corDestaque}66`,
-              ...estiloFundoBanner(bannerPrevia, '#111827'),
-            }}
+            className="rounded-xl border overflow-hidden"
+            style={{ borderColor: `${corDestaque}66` }}
           >
+            <FaixaBanner banner={bannerPrevia} />
+            <div className="bg-cardBg p-4 flex items-center gap-3">
             <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />
             <div className="flex-1 min-w-0">
               <p
@@ -808,6 +810,7 @@ function PreviaItem({
                   style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
                 ></div>
               </div>
+            </div>
             </div>
           </div>
         )}
