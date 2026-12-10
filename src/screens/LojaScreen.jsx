@@ -10,6 +10,10 @@ import {
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
+import {
+  PACOTES_MOEDAS_CLIENTE, SEM_PROMO, lerConfigLojaCliente, iniciarCompraMoedas,
+  promoVigenteCliente, moedasComBonus, formatarPreco,
+} from '../utils/moedas'
 
 // Loja com XP: cosméticos (títulos, molduras de avatar, temas, banners,
 // cores de nickname e figurinhas) comprados com moedas. As moedas são
@@ -67,6 +71,46 @@ export default function LojaScreen({ onNavigate }) {
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
   const [carregandoAmigos, setCarregandoAmigos] = useState(false)
   const [presenteandoUid, setPresenteandoUid] = useState(null)
+  // Compra de moedas (Mercado Pago): config da promoção + pacote em compra.
+  const [configLoja, setConfigLoja] = useState(SEM_PROMO)
+  const [comprandoPacoteId, setComprandoPacoteId] = useState(null)
+  const promoMoedas = promoVigenteCliente(configLoja)
+
+  // Carrega a config da loja (promoção mensal) e trata o retorno do
+  // pagamento: o Mercado Pago devolve o usuário com ?pagamento=sucesso |
+  // falha | pendente. O parâmetro é limpo da URL depois de exibir o aviso.
+  useEffect(() => {
+    lerConfigLojaCliente().then(setConfigLoja).catch(() => {})
+    const params = new URLSearchParams(window.location.search)
+    const resultado = params.get('pagamento')
+    if (!resultado) return
+    if (resultado === 'sucesso') {
+      // As moedas chegam via webhook (pode levar alguns segundos). Se o
+      // saldo ainda não subiu, avise que está confirmando — o saldo atualiza
+      // sozinho quando o webhook creditar (listener em tempo real).
+      let pendente = null
+      try { pendente = JSON.parse(sessionStorage.getItem('gw_compra_moedas') || 'null') } catch { pendente = null }
+      sessionStorage.removeItem('gw_compra_moedas')
+      const saldoAtual = usuarioDados?.moedas || 0
+      const jaCreditou = pendente && saldoAtual >= (pendente.saldoAntes || 0) + (pendente.moedas || 0)
+      if (jaCreditou) {
+        showToast('Pagamento aprovado! Suas moedas já estão na conta.', 'success')
+      } else {
+        showToast('Pagamento aprovado! Estamos confirmando — as moedas entram na conta em instantes.', 'info')
+      }
+    } else if (resultado === 'pendente') {
+      sessionStorage.removeItem('gw_compra_moedas')
+      showToast('Pagamento pendente — quando o Mercado Pago confirmar, suas moedas entram na conta.', 'info')
+    } else if (resultado === 'falha') {
+      sessionStorage.removeItem('gw_compra_moedas')
+      showToast('Pagamento não concluído. Você pode tentar novamente.', 'error')
+    }
+    const url = new URL(window.location.href)
+    url.searchParams.delete('pagamento')
+    window.history.replaceState({}, '', url.pathname + url.search)
+    // Só na montagem: o aviso do retorno do pagamento é exibido uma vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Carrega os amigos (nome/nickname) quando o seletor de presente abre.
   useEffect(() => {
@@ -116,6 +160,30 @@ export default function LojaScreen({ onNavigate }) {
       return false
     } finally {
       setComprandoId(null)
+    }
+  }
+
+  // Comprar moedas (Mercado Pago, Pix ou cartão): cria o pagamento no
+  // servidor e redireciona para o checkout. O crédito das moedas é feito
+  // pelo webhook do servidor, após a confirmação do pagamento.
+  const handleComprarMoedas = async (pacote) => {
+    if (!user?.uid || comprandoPacoteId) return
+    setComprandoPacoteId(pacote.id)
+    try {
+      const url = await iniciarCompraMoedas(user, pacote.id)
+      // Guarda o esperado para o aviso de retorno: se o saldo ainda não
+      // subiu quando voltar, avisamos que está confirmando.
+      try {
+        sessionStorage.setItem('gw_compra_moedas', JSON.stringify({
+          pacoteId: pacote.id,
+          moedas: moedasComBonus(pacote, configLoja),
+          saldoAntes: moedas,
+        }))
+      } catch { /* sem sessionStorage, o aviso de retorno é genérico */ }
+      window.location.href = url
+    } catch (err) {
+      showToast(err.message || 'Não foi possível iniciar o pagamento.', 'error')
+      setComprandoPacoteId(null)
     }
   }
 
@@ -349,6 +417,62 @@ export default function LojaScreen({ onNavigate }) {
           Comprar aqui NÃO gasta o seu XP — o ranking continua intacto. Só as moedas são gastas.
         </p>
       </div>
+
+      {/* Comprar moedas (Mercado Pago, Pix ou cartão): pacotes no topo da
+          loja. As moedas compradas NÃO são XP — o ranking continua intacto.
+          Só aparece no filtro "Todos", como os conjuntos. */}
+      {filtro === 'todos' && (
+      <div className="space-y-3">
+        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+          <i className="fa-solid fa-coins text-brand"></i> Comprar moedas
+          {promoMoedas && (
+            <span className="text-[11px] font-bold text-black bg-brand rounded-full px-2 py-1">
+              Promoção: +{configLoja.promoBonusPercentual}% de bônus
+            </span>
+          )}
+        </h3>
+        <p className="text-xs text-gray-400">
+          Pague por Pix ou cartão no Mercado Pago. As moedas entram na sua conta
+          assim que o pagamento for confirmado.
+          {promoMoedas && (
+            <> Promoção do mês: nos {Math.max(...configLoja.promoDiasDoMes)} primeiros dias do mês, todos os pacotes dão +{configLoja.promoBonusPercentual}% de moedas.</>
+          )}
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {PACOTES_MOEDAS_CLIENTE.map((pacote) => {
+            const moedasEntregues = moedasComBonus(pacote, configLoja)
+            const bonus = moedasEntregues - pacote.moedas
+            const melhorValor = pacote.id === 'pacote-5000'
+            return (
+              <div
+                key={pacote.id}
+                className={`bg-cardBg p-3 rounded-xl border space-y-2 flex flex-col items-center text-center ${melhorValor ? 'border-brand' : 'border-gray-800'}`}
+              >
+                {melhorValor && (
+                  <span className="text-[10px] font-bold text-black bg-brand rounded-full px-2 py-0.5">Melhor valor</span>
+                )}
+                <span className="text-lg font-bold text-brand">
+                  <i className="fa-solid fa-coins"></i> {moedasEntregues.toLocaleString('pt-BR')}
+                </span>
+                {bonus > 0 && (
+                  <span className="text-[11px] font-bold text-brand">
+                    +{bonus.toLocaleString('pt-BR')} de bônus
+                  </span>
+                )}
+                <span className="text-sm font-bold text-white">{formatarPreco(pacote.preco)}</span>
+                <button
+                  onClick={() => handleComprarMoedas(pacote)}
+                  disabled={comprandoPacoteId !== null}
+                  className="w-full bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                >
+                  {comprandoPacoteId === pacote.id ? 'Abrindo...' : 'Comprar'}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      )}
 
       {/* Filtros por tipo */}
       <div className="flex gap-2 flex-wrap">

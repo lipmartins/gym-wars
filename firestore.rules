@@ -891,6 +891,30 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
+    // config/{docId} — configurações do app (ex.: config/loja, com a
+    // promoção mensal de moedas). Qualquer usuário autenticado pode LER
+    // (a loja precisa da promoção); só o admin (Filipe) pode escrever.
+    // -------------------------------------------------------------------------
+    match /config/{docId} {
+      allow read: if isAuth();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // compras/{compraId} — compras de moedas via Mercado Pago.
+    // O cliente NUNCA escreve aqui: só o servidor (Admin SDK) cria a
+    // compra pendente (api/criar-pagamento-moedas.js) e marca como
+    // aprovada no webhook (api/webhook-mercadopago.js). O dono pode ler
+    // as próprias compras; o admin lê todas.
+    // -------------------------------------------------------------------------
+    match /compras/{compraId} {
+      allow get: if isAuth()
+        && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
     // SEM CATCH-ALL DE PROPÓSITO.
     // Qualquer coleção ou documento não listado acima é negado por padrão.
     // Se o app passar a usar uma coleção nova, ela precisa de um bloco aqui.
