@@ -95,12 +95,30 @@ export default function LojaScreen({ onNavigate }) {
   // declarado depois dele quebraria a Loja com erro de inicialização.
   const [abrindoCaixa, setAbrindoCaixa] = useState(false)
   const [caixaRevelada, setCaixaRevelada] = useState(null) // { item, jaEquipado }
+  // Fase da abertura animada: null (fechado) | 'abrindo' (presente
+  // tremendo, compra em andamento) | 'revelada' (item surgindo).
+  const [caixaFase, setCaixaFase] = useState(null)
+
+  // Peças de confete da revelação (posições/cores fixas por índice —
+  // sem Math.random no render, para não remontar a cada re-render).
+  const confetes = useMemo(() => {
+    const cores = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#ffffff']
+    return Array.from({ length: 22 }, (_, i) => ({
+      id: i,
+      cor: cores[i % cores.length],
+      left: `${6 + ((i * 41) % 88)}%`,
+      x: `${((i * 53) % 141) - 70}px`,
+      rot: `${360 + ((i * 67) % 361)}deg`,
+      delay: `${(i % 6) * 0.05}s`,
+      redondo: i % 3 === 0,
+    }))
+  }, [])
 
   // Trava a rolagem da página de fundo enquanto qualquer modal da Loja
   // está aberto (prévia, confirmar compra, compra concluída, presentear):
   // sem isso, no iOS o gesto de rolar dentro do modal rola a Loja de
   // trás e o modal fica parado.
-  useTravarRolagemFundo(Boolean(previaItem || confirmacaoCompra || compraConcluida || presenteAlvo || caixaRevelada))
+  useTravarRolagemFundo(Boolean(previaItem || confirmacaoCompra || compraConcluida || presenteAlvo || caixaFase))
 
   // Carrega a config da loja (promoção mensal) e trata o retorno do
   // pagamento: o Mercado Pago devolve o usuário com ?pagamento=sucesso |
@@ -289,7 +307,10 @@ export default function LojaScreen({ onNavigate }) {
   }
   const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
   // FUNC-7: abrir a caixa misteriosa — sorteia um item que você ainda
-  // não tem e abre o modal de revelação.
+  // não tem. A abertura é animada: o modal abre com o presente
+  // tremendo enquanto a compra acontece (mínimo de ~1,6s de suspense)
+  // e só então o item surge. Se a compra falhar, o modal fecha e o
+  // erro aparece — sem comemoração falsa.
   const handleAbrirCaixa = async () => {
     if (!user?.uid || abrindoCaixa) return
     if (moedas < PRECO_CAIXA_MISTERIOSA) {
@@ -297,16 +318,28 @@ export default function LojaScreen({ onNavigate }) {
       return
     }
     setAbrindoCaixa(true)
+    setCaixaRevelada(null)
+    setCaixaFase('abrindo')
+    const inicio = Date.now()
     try {
       const resultado = await abrirCaixaMisteriosa(user.uid)
+      const espera = Math.max(0, 1600 - (Date.now() - inicio))
+      if (espera > 0) await new Promise((resolve) => setTimeout(resolve, espera))
       if (resultado.sucesso) {
         setCaixaRevelada({ item: resultado.item, jaEquipado: resultado.jaEquipado })
+        setCaixaFase('revelada')
       } else {
+        setCaixaFase(null)
         showToast(resultado.erro || 'Não foi possível abrir a caixa.', 'error')
       }
     } finally {
       setAbrindoCaixa(false)
     }
+  }
+
+  const fecharCaixa = () => {
+    setCaixaFase(null)
+    setCaixaRevelada(null)
   }
 
   // FUNC-2: compra de escudo — protege a sequência se você perder um
@@ -1131,67 +1164,123 @@ export default function LojaScreen({ onNavigate }) {
           </div>
         </div>
       )}
-      {/* FUNC-7: Modal de revelação da caixa misteriosa — mesmo padrão
-          visual dos outros modais da Loja. */}
-      {caixaRevelada && (
+      {/* FUNC-7: Modal da caixa misteriosa — abertura animada: o
+          presente treme enquanto a compra acontece ('abrindo') e o
+          item surge com raios e confete ('revelada'). Tocar fora só
+          fecha depois da revelação. */}
+      {caixaFase && (
         <div
           className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
-          onClick={() => setCaixaRevelada(null)}
+          onClick={() => { if (caixaFase === 'revelada') fecharCaixa() }}
         >
           <div className="min-h-full flex justify-center p-4 pb-6">
           <div
-            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4 text-center"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4 text-center overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm flex items-center justify-center gap-2">
               <i className="fa-solid fa-gift text-purple-400"></i>
-              Você ganhou!
+              {caixaFase === 'abrindo' ? 'Abrindo sua caixa...' : 'Você ganhou!'}
             </h3>
-            {caixaRevelada.item.tipo === 'emote' ? (
-              <span className="mx-auto w-20 h-20 rounded-full flex items-center justify-center text-5xl bg-gray-800/80">
-                {caixaRevelada.item.icone}
-              </span>
-            ) : caixaRevelada.item.tipo === 'banner' && caixaRevelada.item.gradiente ? (
-              <span
-                className="mx-auto block w-full h-20 rounded-xl border border-gray-700"
-                style={{ background: caixaRevelada.item.gradiente }}
+
+            {/* Palco da abertura */}
+            <div className="relative h-52 flex items-center justify-center">
+              {caixaFase === 'revelada' && <div className="raios-item" aria-hidden="true" />}
+              <div
+                className={`caixa-presente ${caixaFase === 'abrindo' ? 'caixa-abrindo' : ''}`}
                 aria-hidden="true"
-              />
-            ) : (
-              <span
-                className="mx-auto w-20 h-20 rounded-full flex items-center justify-center text-3xl"
-                style={{ backgroundColor: `${caixaRevelada.item.cor}22`, color: caixaRevelada.item.cor }}
               >
-                <i className={`fa-solid ${caixaRevelada.item.icone}`}></i>
-              </span>
-            )}
-            <p className="font-bold text-white">{caixaRevelada.item.nome}</p>
-            <p className="text-xs text-gray-400">{caixaRevelada.item.descricao}</p>
-            <p className="text-xs font-bold text-brand">
-              {caixaRevelada.item.tipo === 'emote'
-                ? 'A figurinha já está na sua coleção — é só usar no chat.'
-                : caixaRevelada.jaEquipado
-                  ? 'Já está equipado!'
-                  : 'O item já está na sua coleção.'}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCaixaRevelada(null)}
-                className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
-              >
-                Fechar
-              </button>
-              {caixaRevelada.jaEquipado && (
-                <button
-                  type="button"
-                  onClick={() => { setCaixaRevelada(null); onNavigate && onNavigate('perfil') }}
-                  className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
-                >
-                  Ver no perfil
-                </button>
+                {caixaFase === 'abrindo' && <div className="caixa-brilho" />}
+                <div className={`caixa-corpo ${caixaFase === 'revelada' ? 'caixa-sumindo' : ''}`} />
+                <div className={`caixa-tampa ${caixaFase === 'revelada' ? 'caixa-tampa-voando' : ''}`} />
+                <div className={`caixa-laco ${caixaFase === 'revelada' ? 'caixa-tampa-voando' : ''}`}>🎀</div>
+              </div>
+              {caixaFase === 'revelada' && caixaRevelada && (
+                <>
+                  {confetes.map((c) => (
+                    <span
+                      key={c.id}
+                      className="confete-peca"
+                      style={{
+                        left: c.left,
+                        backgroundColor: c.cor,
+                        borderRadius: c.redondo ? '50%' : '2px',
+                        '--confete-x': c.x,
+                        '--confete-rot': c.rot,
+                        animationDelay: c.delay,
+                      }}
+                      aria-hidden="true"
+                    />
+                  ))}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="item-surgindo" style={{ animationDelay: '0.15s' }}>
+                      {caixaRevelada.item.tipo === 'emote' ? (
+                        <span className="mx-auto w-24 h-24 rounded-full flex items-center justify-center text-6xl bg-gray-800/80 shadow-2xl">
+                          {caixaRevelada.item.icone}
+                        </span>
+                      ) : caixaRevelada.item.tipo === 'banner' && caixaRevelada.item.imagem ? (
+                        <img
+                          src={caixaRevelada.item.imagem}
+                          alt=""
+                          className="mx-auto block w-56 h-24 object-cover rounded-xl border border-gray-700 shadow-2xl"
+                        />
+                      ) : caixaRevelada.item.tipo === 'banner' && caixaRevelada.item.gradiente ? (
+                        <span
+                          className="mx-auto block w-56 h-24 rounded-xl border border-gray-700 shadow-2xl"
+                          style={{ background: caixaRevelada.item.gradiente }}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span
+                          className="mx-auto w-24 h-24 rounded-full flex items-center justify-center text-4xl shadow-2xl"
+                          style={{ backgroundColor: `${caixaRevelada.item.cor}22`, color: caixaRevelada.item.cor }}
+                        >
+                          <i className={`fa-solid ${caixaRevelada.item.icone}`}></i>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
+
+            {caixaFase === 'abrindo' ? (
+              <p className="text-xs text-gray-400">Segura a emoção, o item já vem...</p>
+            ) : caixaRevelada && (
+              <>
+                <p className="font-bold text-white texto-subindo" style={{ animationDelay: '0.35s' }}>
+                  {caixaRevelada.item.nome}
+                </p>
+                <p className="text-xs text-gray-400 texto-subindo" style={{ animationDelay: '0.45s' }}>
+                  {caixaRevelada.item.descricao}
+                </p>
+                <p className="text-xs font-bold text-brand texto-subindo" style={{ animationDelay: '0.55s' }}>
+                  {caixaRevelada.item.tipo === 'emote'
+                    ? 'A figurinha já está na sua coleção — é só usar no chat.'
+                    : caixaRevelada.jaEquipado
+                      ? 'Já está equipado!'
+                      : 'O item já está na sua coleção.'}
+                </p>
+                <div className="flex gap-2 texto-subindo" style={{ animationDelay: '0.65s' }}>
+                  <button
+                    type="button"
+                    onClick={fecharCaixa}
+                    className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
+                  >
+                    Fechar
+                  </button>
+                  {caixaRevelada.jaEquipado && (
+                    <button
+                      type="button"
+                      onClick={() => { fecharCaixa(); onNavigate && onNavigate('perfil') }}
+                      className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
+                    >
+                      Ver no perfil
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
           </div>
         </div>

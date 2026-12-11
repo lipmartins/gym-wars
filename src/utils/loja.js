@@ -1,5 +1,5 @@
 import { db } from '../firebase'
-import { doc, getDoc, updateDoc, increment, arrayUnion, runTransaction, deleteField } from 'firebase/firestore'
+import { doc, increment, arrayUnion, runTransaction, deleteField } from 'firebase/firestore'
 
 // Loja com XP (item 7): cosméticos comprados com "moedas".
 //
@@ -536,6 +536,68 @@ export function buscarConjuntoPorId(id) {
   return CONJUNTOS_LOJA.find((conjunto) => conjunto.id === id)
 }
 
+// --- Limpeza defensiva da coleção (auto-cura) ---
+// As regras validam a lista INTEIRA de itensComprados (só ids do
+// catálogo) e o mapa INTEIRO de itensEquipados (chaves nos tipos
+// equipáveis, valores comprados) em qualquer escrita que toque um
+// dos dois. Uma conta antiga com um id desconhecido na lista (ex.:
+// id de conjunto ou item removido do catálogo) ou uma chave estranha
+// no mapa fica com TODA compra negada, com erro genérico — foi o que
+// aconteceu com a caixa misteriosa em 11/12/2026 (o escudo, que não
+// toca itensComprados, comprava normal). Por isso toda escrita da
+// loja limpa os dois campos junto: o que não é do catálogo sai da
+// lista (a interface nem consegue exibir) e o mapa de equipados fica
+// só com entradas válidas e compradas.
+const IDS_CATALOGO = new Set(ITENS_LOJA.map((item) => item.id))
+
+function limparComprados(comprados) {
+  const limpos = []
+  for (const id of comprados) {
+    if (typeof id === 'string' && IDS_CATALOGO.has(id) && !limpos.includes(id)) {
+      limpos.push(id)
+    }
+  }
+  return limpos
+}
+
+function limparEquipados(equipados, compradosLimpos) {
+  // Ausente: as regras aceitam (mapa nulo). Presente mas inválido:
+  // devolve {} para a escrita sobrescrever e curar o campo.
+  if (equipados === undefined || equipados === null) return null
+  if (typeof equipados !== 'object' || Array.isArray(equipados)) return {}
+  const limpo = {}
+  for (const [tipo, id] of Object.entries(equipados)) {
+    if (TIPOS_EQUIPAVEIS.includes(tipo) && typeof id === 'string' && compradosLimpos.includes(id)) {
+      limpo[tipo] = id
+    }
+  }
+  return limpo
+}
+
+// Campos extras de limpeza para mesclar numa escrita da loja, ou {}
+// quando a conta já está limpa. `compradosNovos` é a lista final
+// (já com o item da compra). Quando há sujeira, a escrita grava a
+// lista/mapa inteiros limpos em vez de arrayUnion/campo pontual —
+// os extras vêm DEPOIS no objeto da escrita e sobrescrevem.
+function limpezaColecao(dados, compradosNovos) {
+  const brutos = dados?.itensComprados
+  const listaLimpa = limparComprados(compradosNovos)
+  const listaMudou = (brutos !== undefined && !Array.isArray(brutos))
+    || listaLimpa.length !== compradosNovos.length
+    || listaLimpa.some((id, i) => id !== compradosNovos[i])
+  const equipadosLimpos = limparEquipados(dados?.itensEquipados, listaLimpa)
+  const equipadosAtuais = dados?.itensEquipados
+  const equipadosMudou = equipadosLimpos !== null && (
+    typeof equipadosAtuais !== 'object' || equipadosAtuais === null || Array.isArray(equipadosAtuais)
+    || Object.keys(equipadosLimpos).length !== Object.keys(equipadosAtuais).length
+    || Object.entries(equipadosLimpos).some(([tipo, id]) => equipadosAtuais[tipo] !== id)
+  )
+  const extras = {}
+  if (listaMudou) extras.itensComprados = listaLimpa
+  if (equipadosMudou) extras.itensEquipados = equipadosLimpos
+  return extras
+}
+
 // SEGURANÇA (CR-2): o preço NUNCA vem do argumento do chamador — ele é
 // sempre resolvido no catálogo pelo id. Um objeto forjado com
 // `{ id: 'banner-stickman-biceps', preco: 1 }` é rejeitado (ou cobrado
@@ -584,9 +646,12 @@ export async function comprarItem(uid, item) {
       }
 
       // Só moedas são descontadas — o XP do ranking não é tocado.
+      // limpezaColecao: auto-cura de id desconhecido/equipado inválido
+      // (sem isso as regras negam a compra inteira).
       txn.update(userRef, {
         moedas: increment(-preco),
         itensComprados: arrayUnion(itemId),
+        ...limpezaColecao(dados, [...comprados, itemId]),
       })
 
       return { sucesso: true }
@@ -747,6 +812,7 @@ export async function comprarItemComDesconto(uid, itemId) {
       txn.update(userRef, {
         moedas: increment(-preco),
         itensComprados: arrayUnion(itemCatalogo.id),
+        ...limpezaColecao(dados, [...comprados, itemCatalogo.id]),
       })
 
       return { sucesso: true }
@@ -805,6 +871,7 @@ export async function abrirCaixaMisteriosa(uid) {
         moedas: increment(-PRECO_CAIXA_MISTERIOSA),
         itensComprados: arrayUnion(sorteado.id),
         caixasAbertas: increment(1),
+        ...limpezaColecao(dados, [...comprados, sorteado.id]),
       })
 
       return { sucesso: true, item: sorteado }
@@ -1006,18 +1073,32 @@ export async function equiparItem(uid, item) {
 
   try {
     const userRef = doc(db, 'users', uid)
-    const snap = await getDoc(userRef)
-    if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
+    // Transação: lê, limpa a coleção (auto-cura — ver limpezaColecao)
+    // e grava o mapa de equipados inteiro já limpo, com o item novo.
+    // Sem a limpeza, uma entrada inválida antiga no mapa negava até
+    // equipar um item comprado normalmente.
+    const resultado = await runTransaction(db, async (txn) => {
+      const snap = await txn.get(userRef)
+      if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
 
-    const comprados = Array.isArray(snap.data().itensComprados) ? snap.data().itensComprados : []
-    if (!comprados.includes(itemCatalogo.id)) {
-      return { sucesso: false, erro: 'Você ainda não comprou este item.' }
-    }
+      const dados = snap.data()
+      const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
+      if (!comprados.includes(itemCatalogo.id)) {
+        return { sucesso: false, erro: 'Você ainda não comprou este item.' }
+      }
 
-    await updateDoc(userRef, {
-      [`itensEquipados.${itemCatalogo.tipo}`]: itemCatalogo.id,
+      const extras = limpezaColecao(dados, comprados)
+      const equipadosBase = extras.itensEquipados
+        || (dados.itensEquipados && typeof dados.itensEquipados === 'object' && !Array.isArray(dados.itensEquipados)
+          ? dados.itensEquipados
+          : {})
+      txn.update(userRef, {
+        ...extras,
+        itensEquipados: { ...equipadosBase, [itemCatalogo.tipo]: itemCatalogo.id },
+      })
+      return { sucesso: true }
     })
-    return { sucesso: true }
+    return resultado
   } catch (err) {
     console.error('Erro ao equipar item:', err)
     return { sucesso: false, erro: 'Erro ao equipar o item. Tente novamente.' }
@@ -1045,18 +1126,34 @@ export async function desequiparItem(uid, tipo) {
 
   try {
     const userRef = doc(db, 'users', uid)
-    const snap = await getDoc(userRef)
-    if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
+    // Transação com a mesma auto-cura do equipar (limpezaColecao):
+    // grava o mapa inteiro limpo, sem o tipo desequipada.
+    const resultado = await runTransaction(db, async (txn) => {
+      const snap = await txn.get(userRef)
+      if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
 
-    const atualizacoes = {
-      [`itensEquipados.${tipo}`]: deleteField(),
-    }
-    const legado = snap.data().itemEquipado
-    if (legado && legado.tipo === tipo) {
-      atualizacoes.itemEquipado = deleteField()
-    }
-    await updateDoc(userRef, atualizacoes)
-    return { sucesso: true }
+      const dados = snap.data()
+      const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
+      const extras = limpezaColecao(dados, comprados)
+      const equipadosBase = {
+        ...(extras.itensEquipados
+          || (dados.itensEquipados && typeof dados.itensEquipados === 'object' && !Array.isArray(dados.itensEquipados)
+            ? dados.itensEquipados
+            : {})),
+      }
+      delete equipadosBase[tipo]
+      const atualizacoes = {
+        ...extras,
+        itensEquipados: equipadosBase,
+      }
+      const legado = dados.itemEquipado
+      if (legado && legado.tipo === tipo) {
+        atualizacoes.itemEquipado = deleteField()
+      }
+      txn.update(userRef, atualizacoes)
+      return { sucesso: true }
+    })
+    return resultado
   } catch (err) {
     console.error('Erro ao desequipar item:', err)
     return { sucesso: false, erro: 'Erro ao remover o item. Tente novamente.' }
@@ -1132,6 +1229,7 @@ export async function comprarConjunto(uid, conjunto) {
       txn.update(userRef, {
         moedas: increment(-preco),
         itensComprados: arrayUnion(...novos),
+        ...limpezaColecao(dados, [...comprados, ...novos]),
       })
 
       return { sucesso: true, novos }

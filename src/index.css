@@ -78,3 +78,155 @@ body {
     animation: none;
   }
 }
+
+/* Caixa misteriosa: abertura animada — presente tremendo, tampa
+   voando, item surgindo com raios girando e confete. As cores seguem
+   o tema equipado (--cor-tema-rgb). */
+.caixa-presente {
+  position: relative;
+  width: 124px;
+  height: 124px;
+}
+.caixa-corpo {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  height: 80px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgb(var(--cor-tema-rgb) / 0.95), rgb(var(--cor-tema-rgb) / 0.5));
+  box-shadow: 0 16px 36px rgb(var(--cor-tema-rgb) / 0.35), inset 0 -12px 20px rgba(0, 0, 0, 0.28);
+}
+.caixa-corpo::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.85);
+}
+.caixa-tampa {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 80px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, rgb(var(--cor-tema-rgb)), rgb(var(--cor-tema-rgb) / 0.65));
+  box-shadow: 0 8px 20px rgb(var(--cor-tema-rgb) / 0.4), inset 0 -6px 12px rgba(0, 0, 0, 0.22);
+}
+.caixa-tampa::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.9);
+}
+.caixa-laco {
+  position: absolute;
+  left: 50%;
+  /* margin em vez de transform: a animação da tampa usa transform e
+     brigaria com o translateX(-50%) de centralização. */
+  margin-left: -18px;
+  bottom: 100px;
+  font-size: 36px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+}
+.caixa-brilho {
+  position: absolute;
+  inset: -34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--cor-tema-rgb) / 0.4) 0%, transparent 65%);
+  animation: caixaBrilho 0.9s ease-in-out infinite;
+}
+@keyframes caixaBrilho {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes caixaTremer {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  15% { transform: rotate(-4deg) scale(1.03); }
+  30% { transform: rotate(4deg) scale(1.03); }
+  45% { transform: rotate(-5deg) scale(1.06); }
+  60% { transform: rotate(5deg) scale(1.06); }
+  75% { transform: rotate(-3deg) scale(1.1); }
+  90% { transform: rotate(2deg) scale(1.13); }
+}
+.caixa-abrindo {
+  animation: caixaTremer 0.9s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+@keyframes tampaVoar {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(-140px) rotate(-30deg); opacity: 0; }
+}
+.caixa-tampa-voando {
+  animation: tampaVoar 0.6s ease-out forwards;
+}
+@keyframes caixaSumir {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.55) translateY(30px); opacity: 0; }
+}
+.caixa-sumindo {
+  animation: caixaSumir 0.5s ease-in forwards;
+}
+@keyframes itemSurgir {
+  0% { transform: scale(0) translateY(34px); opacity: 0; }
+  55% { transform: scale(1.18) translateY(-6px); opacity: 1; }
+  75% { transform: scale(0.94) translateY(2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.item-surgindo {
+  animation: itemSurgir 0.65s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+@keyframes raiosGirar {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.raios-item {
+  position: absolute;
+  inset: -76px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgb(var(--cor-tema-rgb) / 0.22) 0deg 10deg, transparent 10deg 24deg);
+  -webkit-mask-image: radial-gradient(circle, black 0%, transparent 68%);
+  mask-image: radial-gradient(circle, black 0%, transparent 68%);
+  animation: raiosGirar 14s linear infinite;
+}
+@keyframes confeteCair {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--confete-x, 0px), 200px) rotate(var(--confete-rot, 540deg)); opacity: 0; }
+}
+.confete-peca {
+  position: absolute;
+  top: 30%;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: confeteCair 1.5s ease-in forwards;
+}
+@keyframes textoSubir {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.texto-subindo {
+  animation: textoSubir 0.45s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .caixa-abrindo,
+  .caixa-brilho,
+  .caixa-tampa-voando,
+  .caixa-sumindo,
+  .item-surgindo,
+  .raios-item,
+  .confete-peca,
+  .texto-subindo {
+    animation: none;
+  }
+}
