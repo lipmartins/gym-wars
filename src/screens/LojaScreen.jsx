@@ -147,7 +147,15 @@ export default function LojaScreen({ onNavigate }) {
   )
   const itensDoTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo)
 
-  if (!usuarioDados) return null
+  // Enquanto o perfil não carrega, mostrar o carregamento em vez de
+  // uma loja em branco (mesmo estado usado na Home).
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-5 fade-in">
+        <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar seu perfil...</p>
+      </section>
+    )
+  }
 
   // Comprar um item: abre o modal de confirmação antes de debitar
   // (nada é cobrado sem o usuário confirmar). Se faltarem moedas, o
@@ -380,9 +388,20 @@ export default function LojaScreen({ onNavigate }) {
       <div className="flex items-center gap-3">
         {item.imagem ? (
           <img
-            src={item.imagem}
+            src={item.miniatura || item.imagem}
             alt={item.nome}
+            loading="lazy"
+            width={item.miniatura ? 120 : undefined}
+            height={item.miniatura ? 40 : undefined}
             className="w-14 h-14 rounded-lg object-cover object-right shrink-0 border border-gray-700"
+          />
+        ) : item.tipo === 'banner' && item.gradiente ? (
+          // Banner só de gradiente: mini-faixa com o próprio gradiente
+          // em vez do círculo de ícone genérico.
+          <span
+            className="w-14 h-14 rounded-lg shrink-0 border border-gray-700"
+            style={{ background: item.gradiente }}
+            aria-hidden="true"
           />
         ) : item.tipo === 'moldura' ? (
           <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={item} />
@@ -690,9 +709,21 @@ export default function LojaScreen({ onNavigate }) {
             {carregandoAmigos ? (
               <p className="text-sm text-gray-400 text-center py-4 animate-pulse">A carregar amigos...</p>
             ) : amigosDetalhes.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-4">
-                Você ainda não tem amigos para presentear. Adicione amigos na aba Amigos.
-              </p>
+              <div className="text-center py-4 space-y-3">
+                <p className="text-sm text-gray-400">
+                  Você ainda não tem amigos para presentear. Adicione amigos na aba Amigos.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresenteAlvo(null)
+                    if (onNavigate) onNavigate('amigos')
+                  }}
+                  className="bg-brand text-black font-bold px-4 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
+                >
+                  Ir para Amigos
+                </button>
+              </div>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {amigosDetalhes.map((amigo) => (
