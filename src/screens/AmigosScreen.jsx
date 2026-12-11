@@ -35,6 +35,10 @@ export default function AmigosScreen({ onNavigate }) {
   const [loading, setLoading] = useState(false)
     
   const [amigosDetalhes, setAmigosDetalhes] = useState([])
+  // Enquanto os detalhes dos amigos carregam, mostra "Carregando..." em
+  // vez da mensagem de lista vazia (antes, ela piscava por um instante
+  // mesmo para quem já tinha amigos).
+  const [carregandoAmigos, setCarregandoAmigos] = useState(true)
   const [solicitacoesRecebidas, setSolicitacoesRecebidas] = useState([])
   const [solicitacoesEnviadas, setSolicitacoesEnviadas] = useState([])
   const [todosUsuarios, setTodosUsuarios] = useState([])
@@ -100,8 +104,12 @@ export default function AmigosScreen({ onNavigate }) {
   useEffect(() => {
     let mounted = true
     async function loadAmigos() {
+      if (mounted) setCarregandoAmigos(true)
       if (!meusAmigosUids.length) {
-        if (mounted) setAmigosDetalhes([])
+        if (mounted) {
+          setAmigosDetalhes([])
+          setCarregandoAmigos(false)
+        }
         return
       }
 
@@ -112,9 +120,13 @@ export default function AmigosScreen({ onNavigate }) {
           .filter((snap) => snap.exists())
           .map((snap) => ({ id: snap.id, ...snap.data() }))
 
-        if (mounted) setAmigosDetalhes(lista)
+        if (mounted) {
+          setAmigosDetalhes(lista)
+          setCarregandoAmigos(false)
+        }
       } catch (err) {
         console.error("Erro ao carregar amigos:", err)
+        if (mounted) setCarregandoAmigos(false)
       }
     }
 
@@ -828,7 +840,9 @@ export default function AmigosScreen({ onNavigate }) {
                 <i className="fa-solid fa-swords"></i> Meus duelos
               </button>
             </div>
-            {amigosDetalhes.length === 0 ? (
+            {carregandoAmigos ? (
+              <p className="text-xs text-gray-500 italic">Carregando amigos...</p>
+            ) : amigosDetalhes.length === 0 ? (
               <p className="text-xs text-gray-500 italic">Você ainda não possui amigos adicionados.</p>
             ) : (
               <div className="space-y-2">
@@ -883,7 +897,9 @@ export default function AmigosScreen({ onNavigate }) {
       {abaAtiva === 'chats' && (
         <div className="space-y-3">
           <h3 className="font-bold text-gray-300 text-xs">Suas Conversas Ativas</h3>
-          {amigosDetalhes.length === 0 ? (
+          {carregandoAmigos ? (
+            <p className="text-xs text-gray-500 italic">Carregando conversas...</p>
+          ) : amigosDetalhes.length === 0 ? (
             <p className="text-xs text-gray-500 italic">Adicione amigos na aba ao lado para iniciar conversas.</p>
           ) : conversasVisiveis.length === 0 ? (
             <p className="text-xs text-gray-500 italic">Nenhuma conversa ativa. As conversas apagadas voltam a aparecer quando chegar uma mensagem nova.</p>
