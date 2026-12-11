@@ -726,8 +726,13 @@ service cloud.firestore {
       // preço do tipo — fora do sábado (ou com data de outro
       // sábado), nenhum id casa. request.time é UTC; São Paulo é
       // UTC-3 fixo (sem horário de verão desde 2019), então
-      // request.time - 3h dá a data/hora local. dayOfWeek(): 7 =
-      // sábado (1 = domingo, 7 = sábado). Em função separada e atrás da guarda de preço em
+      // request.time - 3h dá a data/hora local. O dia da semana é
+      // conferido por aritmética, NÃO por dayOfWeek(): a documentação
+      // oficial só diz que ele retorna 1-7, sem mapear qual número é
+      // qual dia — se a convenção fosse outra, toda compra de sábado
+      // seria negada na estreia. 1970-01-01 foi quinta, então
+      // dias-desde-epoch % 7 == 2 é sábado (qui=0, sex=1, sáb=2;
+      // verificado: 2026-12-12 -> 20799 dias -> resto 2). Em função separada e atrás da guarda de preço em
       // compraValida() para não custar orçamento nas outras compras
       // (bug da caixa, 11 dez 2026).
       function compraSabadoValida(adicionados, cobranca) {
@@ -735,7 +740,7 @@ service cloud.firestore {
         let prefixo = 'sab_' + string(local.year())
           + (local.month() < 10 ? '0' : '') + string(local.month())
           + (local.day() < 10 ? '0' : '') + string(local.day()) + '_';
-        return local.dayOfWeek() == 7
+        return (local.date().toMillis() / 86400000) % 7 == 2
           && ((cobranca == 600 && adicionados.difference([
                 prefixo + 'titulo_1', prefixo + 'titulo_2',
                 prefixo + 'cor-nick_1', prefixo + 'cor-nick_2'].toSet()).size() == 0)
