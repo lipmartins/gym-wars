@@ -241,7 +241,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickman-biceps.png',
+    imagem: '/banners/stickman-biceps-faixa.webp',
+    miniatura: '/banners/stickman-biceps-mini.webp',
   },
   {
     id: 'banner-stickman-agachamento',
@@ -252,7 +253,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickman-agachamento.png',
+    imagem: '/banners/stickman-agachamento-faixa.webp',
+    miniatura: '/banners/stickman-agachamento-mini.webp',
   },
   {
     id: 'banner-stickman-supino',
@@ -263,7 +265,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickman-supino.png',
+    imagem: '/banners/stickman-supino-faixa.webp',
+    miniatura: '/banners/stickman-supino-mini.webp',
   },
   {
     id: 'banner-stickman-terra',
@@ -274,7 +277,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickman-terra.png',
+    imagem: '/banners/stickman-terra-faixa.webp',
+    miniatura: '/banners/stickman-terra-mini.webp',
   },
   {
     id: 'banner-stickwoman-agachamento',
@@ -285,7 +289,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickwoman-agachamento.png',
+    imagem: '/banners/stickwoman-agachamento-faixa.webp',
+    miniatura: '/banners/stickwoman-agachamento-mini.webp',
   },
   {
     id: 'banner-stickwoman-barra',
@@ -296,7 +301,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickwoman-barra.png',
+    imagem: '/banners/stickwoman-barra-faixa.webp',
+    miniatura: '/banners/stickwoman-barra-mini.webp',
   },
   {
     id: 'banner-stickwoman-desenvolvimento',
@@ -307,7 +313,8 @@ export const ITENS_LOJA = [
     icone: 'fa-dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
-    imagem: '/banners/stickwoman-desenvolvimento.png',
+    imagem: '/banners/stickwoman-desenvolvimento-faixa.webp',
+    miniatura: '/banners/stickwoman-desenvolvimento-mini.webp',
   },
 
   // --- Cores de nickname (mudam a cor do @nickname em todo o app) ---
