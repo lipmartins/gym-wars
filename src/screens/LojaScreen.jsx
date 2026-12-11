@@ -10,7 +10,7 @@ import {
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto, comprarEscudo, PRECO_ESCUDO, MAX_ESCUDOS,
   itemDoDia, precoComDesconto, comprarItemComDesconto,
-  abrirCaixaMisteriosa, PRECO_CAIXA_MISTERIOSA, domingoSP, TIPOS_ITEM,
+  abrirCaixaMisteriosa, PRECO_CAIXA_MISTERIOSA, sabadoSP, TIPOS_ITEM,
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -306,13 +306,13 @@ export default function LojaScreen({ onNavigate }) {
     return `${h}h ${m}min`
   }
   const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
-  // Exclusivos de Domingo: 12 itens novos só no domingo (horário de
+  // Exclusivos de Sábado: 12 itens novos só no sábado (horário de
   // Brasília). `agora` atualiza a cada minuto, então a vitrine entra e
   // sai sozinha na virada da meia-noite e a contagem anda junto.
-  const domingo = useMemo(() => domingoSP(agora), [agora])
-  const tempoAteFimDoDomingo = () => {
-    const h = Math.floor(domingo.msAteMeiaNoite / 3600000)
-    const m = Math.floor((domingo.msAteMeiaNoite % 3600000) / 60000)
+  const exclusivos = useMemo(() => sabadoSP(agora), [agora])
+  const tempoAteFimDoSabado = () => {
+    const h = Math.floor(exclusivos.msAteMeiaNoite / 3600000)
+    const m = Math.floor((exclusivos.msAteMeiaNoite % 3600000) / 60000)
     return `${h}h ${m}min`
   }
   // FUNC-7: abrir a caixa misteriosa — sorteia um item que você ainda
@@ -540,17 +540,17 @@ export default function LojaScreen({ onNavigate }) {
 
   // Cartão de um item da loja (comprar/equipar, prévia e presentear).
   // O tipo não é repetido no cartão: ele já aparece no título da seção.
-  // Item exclusivo de domingo: selo dourado, rótulo do tipo (a seção
+  // Item exclusivo de sábado: selo dourado, rótulo do tipo (a seção
   // mistura os 6 tipos) e SEM botão de presentear.
   const renderCartaoItem = (item) => (
     <div
       key={item.id}
-      className={`bg-cardBg p-4 rounded-xl border space-y-3 flex flex-col ${item.exclusivoDomingo ? 'border-amber-400/60' : 'border-gray-800'}`}
+      className={`bg-cardBg p-4 rounded-xl border space-y-3 flex flex-col ${item.exclusivoSabado ? 'border-amber-400/60' : 'border-gray-800'}`}
     >
-      {item.exclusivoDomingo && (
+      {item.exclusivoSabado && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-bold text-black bg-amber-400 rounded-full px-2 py-0.5 whitespace-nowrap">
-            ⭐ EXCLUSIVO DE DOMINGO
+            ⭐ EXCLUSIVO DE SÁBADO
           </span>
           <span className="text-[10px] font-bold text-amber-300 whitespace-nowrap">
             {TIPOS_ITEM[item.tipo]}
@@ -569,7 +569,7 @@ export default function LojaScreen({ onNavigate }) {
           />
         ) : item.tipo === 'banner' && item.gradiente ? (
           // Banner só de gradiente: mini-faixa com o próprio gradiente
-          // em vez do círculo de ícone genérico. Banner de domingo tem
+          // em vez do círculo de ícone genérico. Banner de sábado tem
           // um símbolo (emoji) sobre o degradê.
           <span
             className="w-14 h-14 rounded-lg shrink-0 border border-gray-700 flex items-center justify-center text-2xl"
@@ -621,7 +621,7 @@ export default function LojaScreen({ onNavigate }) {
           <i className="fa-solid fa-eye"></i> Prévia
         </button>
       </div>
-      {!item.exclusivoDomingo && renderBotaoPresentear({ tipo: 'item', item }, true)}
+      {!item.exclusivoSabado && renderBotaoPresentear({ tipo: 'item', item }, true)}
     </div>
   )
 
@@ -657,33 +657,33 @@ export default function LojaScreen({ onNavigate }) {
         </p>
       </div>
 
-      {/* Exclusivos de Domingo: no domingo, a vitrine com os 12 itens
+      {/* Exclusivos de Sábado: no sábado, a vitrine com os 12 itens
           novos do dia (só até meia-noite; quem compra fica com o item
           para sempre). Nos outros dias, só uma faixa discreta avisando. */}
-      {domingo.ehDomingo ? (
+      {exclusivos.ehSabado ? (
         <div className="space-y-3">
           <div className="bg-cardBg p-4 rounded-xl border border-amber-400/60 space-y-1">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                <span aria-hidden="true">⭐</span> Exclusivos de Domingo
+                <span aria-hidden="true">⭐</span> Exclusivos de Sábado
               </h3>
               <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
-                Termina em {tempoAteFimDoDomingo()}
+                Termina em {tempoAteFimDoSabado()}
               </span>
             </div>
             <p className="text-xs text-gray-400">
               12 itens novos, só hoje. Amanhã eles somem da loja — mas quem
-              comprar fica com o item para sempre. Domingo que vem tem outros.
+              comprar fica com o item para sempre. Sábado que vem tem outros.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {domingo.itens.map((item) => renderCartaoItem(item))}
+            {exclusivos.itens.map((item) => renderCartaoItem(item))}
           </div>
         </div>
       ) : (
         <p className="text-xs text-gray-400 bg-cardBg border border-gray-800 rounded-xl px-4 py-3 flex items-center gap-2">
           <span aria-hidden="true">⭐</span>
-          Todo domingo a loja tem 12 itens exclusivos, só naquele dia. Não perca o próximo!
+          Todo sábado a loja tem 12 itens exclusivos, só naquele dia. Não perca o próximo!
         </p>
       )}
 

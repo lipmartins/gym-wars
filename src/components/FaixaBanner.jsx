@@ -28,7 +28,7 @@ export default function FaixaBanner({ banner }) {
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
         />
       ) : banner.simbolo ? (
-        // Banner exclusivo de domingo: símbolo sobre o degradê.
+        // Banner exclusivo de sábado: símbolo sobre o degradê.
         <span
           style={{
             position: 'absolute', right: '6%', top: '50%',

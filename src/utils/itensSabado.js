@@ -1,30 +1,32 @@
-// Itens Exclusivos de Domingo — módulo PURO (sem Firebase), para a
+// Itens Exclusivos de Sábado — módulo PURO (sem Firebase), para a
 // geração ser testável em Node e reusada pela loja.
 //
-// Ideia do Filipe (11 dez 2026): todo domingo aparecem na loja 2 itens
+// Ideia do Filipe (11 dez 2026): todo sábado aparecem na loja 2 itens
 // exclusivos NOVOS de cada categoria (banner, tema, emote, moldura,
-// cor-nick, titulo = 12 itens), só durante o domingo. Quem compra fica
-// com o item para sempre; na segunda eles somem da loja e no domingo
-// seguinte são itens novos. Preço premium, acima dos tradicionais.
+// cor-nick, titulo = 12 itens), só durante o sábado. Quem compra fica
+// com o item para sempre; no domingo eles somem da loja e no sábado
+// seguinte são itens novos. (Nasceu como domingo; o Filipe trocou
+// para sábado no mesmo dia — muita gente não treina domingo, e
+// sábado junta treino de manhã com tempo livre de celular.) Preço premium, acima dos tradicionais.
 //
-// ID determinístico: dom_<AAAAMMDD do domingo>_<tipo>_<1|2>
-// (ex.: dom_20261213_tema_1). A geração é determinística a partir da
-// data: todo mundo vê os mesmos itens no mesmo domingo, e
-// buscarItemDomingo(id) reconstrói o item de qualquer domingo passado
+// ID determinístico: sab_<AAAAMMDD do sábado>_<tipo>_<1|2>
+// (ex.: sab_20261212_tema_1). A geração é determinística a partir da
+// data: todo mundo vê os mesmos itens no mesmo sábado, e
+// buscarItemSabado(id) reconstrói o item de qualquer sábado passado
 // a partir do ID — é assim que o item comprado continua renderizando
 // no perfil/ranking/chat para sempre, sem precisar guardar o item no
-// banco. As regras do Firestore aceitam a compra só no domingo atual
+// banco. As regras do Firestore aceitam a compra só no sábado atual
 // (America/Sao_Paulo, relógio do servidor) e pelo preço do tipo.
 //
 // Os itens são gerados por combinação (paletas de cores × nomes ×
 // símbolos), sem arquivos de imagem novos: banner é degradê + símbolo,
 // tema/moldura/cor-nick são cores, título é texto, emote é emoji.
 
-export const TIPOS_DOMINGO = ['banner', 'tema', 'emote', 'moldura', 'cor-nick', 'titulo']
+export const TIPOS_SABADO = ['banner', 'tema', 'emote', 'moldura', 'cor-nick', 'titulo']
 
 // Preço premium por tipo (acima dos tradicionais da mesma categoria).
-// MANTER SINCRONIZADO com compraDomingoValida() em firestore.rules.
-export const PRECOS_DOMINGO = {
+// MANTER SINCRONIZADO com compraSabadoValida() em firestore.rules.
+export const PRECOS_SABADO = {
   titulo: 600,
   'cor-nick': 600,
   moldura: 700,
@@ -33,20 +35,20 @@ export const PRECOS_DOMINGO = {
   emote: 300,
 }
 
-const REGEX_ID_DOMINGO = /^dom_(\d{4})(\d{2})(\d{2})_(banner|tema|emote|moldura|cor-nick|titulo)_([12])$/
+const REGEX_ID_SABADO = /^sab_(\d{4})(\d{2})(\d{2})_(banner|tema|emote|moldura|cor-nick|titulo)_([12])$/
 
 /**
- * O id tem o formato de um item de domingo?
+ * O id tem o formato de um item de sábado?
  * @param {unknown} id
  * @returns {boolean}
  */
-export function ehItemDomingo(id) {
-  return typeof id === 'string' && REGEX_ID_DOMINGO.test(id)
+export function ehItemSabado(id) {
+  return typeof id === 'string' && REGEX_ID_SABADO.test(id)
 }
 
-// Paletas de cores dos itens de domingo: nome + cor principal (destaque),
+// Paletas de cores dos itens de sábado: nome + cor principal (destaque),
 // cor escura (base do degradê do banner) e cor clara (ponta do degradê).
-// 28 paletas combinadas com os nomes de cada tipo dão meses de domingos
+// 28 paletas combinadas com os nomes de cada tipo dão meses de sábados
 // sem repetir a mesma combinação.
 const PALETAS = [
   { nome: 'Aurora', cor: '#f59e0b', escura: '#451a03', clara: '#fde68a' },
@@ -66,7 +68,7 @@ const PALETAS = [
   { nome: 'Neblina', cor: '#94a3b8', escura: '#0f172a', clara: '#e2e8f0' },
   { nome: 'Magenta', cor: '#d946ef', escura: '#4a044e', clara: '#f0abfc' },
   { nome: 'Lima', cor: '#84cc16', escura: '#1a2e05', clara: '#bef264' },
-  { nome: 'Céu de Domingo', cor: '#0ea5e9', escura: '#0c2d48', clara: '#7dd3fc' },
+  { nome: 'Céu de Sábado', cor: '#0ea5e9', escura: '#0c2d48', clara: '#7dd3fc' },
   { nome: 'Pôr do Sol', cor: '#ea580c', escura: '#431407', clara: '#fed7aa' },
   { nome: 'Lua Cheia', cor: '#cbd5e1', escura: '#1e293b', clara: '#f8fafc' },
   { nome: 'Tempestade', cor: '#64748b', escura: '#020617', clara: '#cbd5e1' },
@@ -86,8 +88,8 @@ const TITULO_PREFIXOS = [
   'Coração', 'Alma', 'Fúria', 'Brilho', 'Filho', 'Filha', 'Voz',
 ]
 const TITULO_COMPLEMENTOS = [
-  'do Amanhecer', 'da Aurora', 'do Domingo', 'do Descanso Ativo',
-  'da Semana Nova', 'do Ferro', 'da Disciplina', 'do Foco',
+  'do Amanhecer', 'da Aurora', 'do Sábado', 'do Fim de Semana',
+  'da Garra', 'do Ferro', 'da Disciplina', 'do Foco',
   'da Constância', 'do Treino', 'da Arena', 'do Olimpo',
   'da Madrugada', 'do Horizonte', 'da Vitória', 'do Esforço',
   'da Força', 'do Ritmo', 'da Persistência', 'do Novo Ciclo',
@@ -113,12 +115,12 @@ const MOLDURA_SUFIXOS = [
   'Sagrada', 'Ancestral', 'Brilhante', 'Majestosa',
 ]
 
-// Emotes de domingo: emojis fora do catálogo fixo (para não repetir as
+// Emotes de sábado: emojis fora do catálogo fixo (para não repetir as
 // figurinhas tradicionais), cada um com nome próprio. O conjunto é
 // exportado porque o chat valida a figurinha recebida contra uma
 // allowlist (ehEmoteValido em loja.js) — sem isso, a figurinha de
-// domingo cairia no balão de texto comum.
-const EMOTES_DOMINGO_LISTA = [
+// sábado cairia no balão de texto comum.
+const EMOTES_SABADO_LISTA = [
   { icone: '🦁', nome: 'Leão' },
   { icone: '🐺', nome: 'Lobo' },
   { icone: '🦅', nome: 'Águia' },
@@ -144,7 +146,7 @@ const EMOTES_DOMINGO_LISTA = [
   { icone: '🌙', nome: 'Lua' },
   { icone: '🪐', nome: 'Planeta' },
 ]
-export const EMOTES_DOMINGO = new Set(EMOTES_DOMINGO_LISTA.map((e) => e.icone))
+export const EMOTES_SABADO = new Set(EMOTES_SABADO_LISTA.map((e) => e.icone))
 
 // --- Seed determinística (FNV-1a + mulberry32) ---
 function hashSeed(texto) {
@@ -168,7 +170,7 @@ function rngDaSeed(seed) {
 }
 
 // Dois índices distintos de uma lista (os 2 itens do mesmo tipo no mesmo
-// domingo nunca repetem a mesma paleta/nome/emoji).
+// sábado nunca repetem a mesma paleta/nome/emoji).
 function doisIndices(rng, tamanho) {
   const primeiro = Math.floor(rng() * tamanho)
   let segundo = Math.floor(rng() * (tamanho - 1))
@@ -182,21 +184,21 @@ function formatarDataCurta(dataStr) {
 }
 
 function descricaoExclusiva(dataStr, frase) {
-  return `${frase} Exclusivo do domingo ${formatarDataCurta(dataStr)} — só quem comprou naquele dia tem.`
+  return `${frase} Exclusivo do sábado ${formatarDataCurta(dataStr)} — só quem comprou naquele dia tem.`
 }
 
-// Gera os 2 itens de um tipo para o domingo `dataStr` ('AAAAMMDD').
+// Gera os 2 itens de um tipo para o sábado `dataStr` ('AAAAMMDD').
 function gerarDoTipo(dataStr, tipo) {
-  const rng = rngDaSeed(hashSeed(`dom_${dataStr}_${tipo}`))
+  const rng = rngDaSeed(hashSeed(`sab_${dataStr}_${tipo}`))
   const paletas = doisIndices(rng, PALETAS.length).map((i) => PALETAS[i])
-  const preco = PRECOS_DOMINGO[tipo]
+  const preco = PRECOS_SABADO[tipo]
 
   const montar = (slot, campos) => ({
-    id: `dom_${dataStr}_${tipo}_${slot}`,
+    id: `sab_${dataStr}_${tipo}_${slot}`,
     tipo,
     preco,
-    exclusivoDomingo: true,
-    dataDomingo: dataStr,
+    exclusivoSabado: true,
+    dataSabado: dataStr,
     ...campos,
   })
 
@@ -209,7 +211,7 @@ function gerarDoTipo(dataStr, tipo) {
       const nome = `${prefixos[i]} ${complementos[i]}`
       return montar(slot, {
         nome,
-        descricao: descricaoExclusiva(dataStr, `Título de quem não pulou o domingo.`),
+        descricao: descricaoExclusiva(dataStr, `Título de quem não pulou o sábado.`),
         icone: icones[i],
         cor: paletas[i].cor,
       })
@@ -273,11 +275,11 @@ function gerarDoTipo(dataStr, tipo) {
   }
 
   // emote
-  const emotes = doisIndices(rng, EMOTES_DOMINGO_LISTA.length).map((i) => EMOTES_DOMINGO_LISTA[i])
+  const emotes = doisIndices(rng, EMOTES_SABADO_LISTA.length).map((i) => EMOTES_SABADO_LISTA[i])
   return [1, 2].map((slot) => {
     const i = slot - 1
     return montar(slot, {
-      nome: `${emotes[i].nome} de Domingo`,
+      nome: `${emotes[i].nome} de Sábado`,
       descricao: descricaoExclusiva(dataStr, 'Figurinha rara para o chat.'),
       icone: emotes[i].icone,
       cor: paletas[i].cor,
@@ -286,20 +288,20 @@ function gerarDoTipo(dataStr, tipo) {
 }
 
 /**
- * Os 12 itens exclusivos de um domingo.
- * @param {string} dataStr - data do domingo em 'AAAAMMDD'
+ * Os 12 itens exclusivos de um sábado.
+ * @param {string} dataStr - data do sábado em 'AAAAMMDD'
  * @returns {Array<Object>} 12 itens (2 por tipo), ou [] se a data não
- *   for um domingo válido
+ *   for um sábado válido
  */
-export function gerarItensDomingo(dataStr) {
-  if (!dataEhDomingo(dataStr)) return []
-  return TIPOS_DOMINGO.flatMap((tipo) => gerarDoTipo(dataStr, tipo))
+export function gerarItensSabado(dataStr) {
+  if (!dataEhSabado(dataStr)) return []
+  return TIPOS_SABADO.flatMap((tipo) => gerarDoTipo(dataStr, tipo))
 }
 
-// 'AAAAMMDD' é uma data real e cai num domingo? (UTC: a data do ID é a
+// 'AAAAMMDD' é uma data real e cai num sábado? (UTC: a data do ID é a
 // data de calendário em America/Sao_Paulo; o dia da semana da data de
 // calendário é o mesmo em qualquer fuso.)
-function dataEhDomingo(dataStr) {
+function dataEhSabado(dataStr) {
   if (typeof dataStr !== 'string' || !/^\d{8}$/.test(dataStr)) return false
   const ano = Number(dataStr.slice(0, 4))
   const mes = Number(dataStr.slice(4, 6))
@@ -308,24 +310,24 @@ function dataEhDomingo(dataStr) {
   return data.getUTCFullYear() === ano
     && data.getUTCMonth() === mes - 1
     && data.getUTCDate() === dia
-    && data.getUTCDay() === 0
+    && data.getUTCDay() === 6
 }
 
 /**
- * Reconstrói um item de domingo a partir do ID, em qualquer dia — é o
+ * Reconstrói um item de sábado a partir do ID, em qualquer dia — é o
  * que faz o item comprado renderizar para sempre.
  * @param {string} id
  * @returns {Object|undefined}
  */
-export function buscarItemDomingo(id) {
-  if (!ehItemDomingo(id)) return undefined
-  const [, ano, mes, dia, tipo] = REGEX_ID_DOMINGO.exec(id)
+export function buscarItemSabado(id) {
+  if (!ehItemSabado(id)) return undefined
+  const [, ano, mes, dia, tipo] = REGEX_ID_SABADO.exec(id)
   const dataStr = `${ano}${mes}${dia}`
-  if (!dataEhDomingo(dataStr)) return undefined
+  if (!dataEhSabado(dataStr)) return undefined
   return gerarDoTipo(dataStr, tipo).find((item) => item.id === id)
 }
 
-// --- Domingo em America/Sao_Paulo (o fuso que manda na vitrine) ---
+// --- Sábado em America/Sao_Paulo (o fuso que manda na vitrine) ---
 // As regras usam request.time - 3h (UTC-3 fixo, sem horário de verão
 // desde 2019); aqui usamos o fuso nomeado, que dá a mesma data.
 
@@ -350,20 +352,20 @@ function partesSP(agora) {
 }
 
 /**
- * Estado da vitrine de domingo para um instante.
+ * Estado da vitrine de sábado para um instante.
  * @param {Date} [agora]
- * @returns {{ ehDomingo: boolean, dataStr: string, itens: Array<Object>,
+ * @returns {{ ehSabado: boolean, dataStr: string, itens: Array<Object>,
  *   msAteMeiaNoite: number }}
  */
-export function domingoSP(agora = new Date()) {
+export function sabadoSP(agora = new Date()) {
   const p = partesSP(agora)
   const dataStr = `${p.year}${p.month}${p.day}`
-  const ehDomingo = p.weekday === 'Sun'
+  const ehSabado = p.weekday === 'Sat'
   const segundosDoDia = Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second)
   return {
-    ehDomingo,
+    ehSabado,
     dataStr,
-    itens: ehDomingo ? gerarItensDomingo(dataStr) : [],
+    itens: ehSabado ? gerarItensSabado(dataStr) : [],
     msAteMeiaNoite: Math.max(0, (86400 - segundosDoDia) * 1000),
   }
 }

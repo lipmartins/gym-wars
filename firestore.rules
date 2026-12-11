@@ -700,7 +700,7 @@ service cloud.firestore {
               || (adicionados.size() == 1 && cobranca == 300
                   && deltaNum('caixasAbertas') == 1
                   && adicionados.hasAny(idsCatalogo()))
-              // Exclusivos de Domingo — ver compraDomingoValida(). A
+              // Exclusivos de Sábado — ver compraSabadoValida(). A
               // guarda de preço vem antes: compra comum que casa num
               // ramo acima nem chega aqui (curto-circuito do ||), e a
               // oferta do dia (80% do catálogo) nunca cobra 300/600/
@@ -708,34 +708,34 @@ service cloud.firestore {
               || (adicionados.size() == 1
                   && (cobranca == 300 || cobranca == 600
                       || cobranca == 700 || cobranca == 900)
-                  && compraDomingoValida(adicionados, cobranca))
+                  && compraSabadoValida(adicionados, cobranca))
               // FUNC-6: oferta do dia — ver ofertaDoDiaValida().
               || (adicionados.size() == 1
                   && ofertaDoDiaValida(adicionados, cobranca))
             ));
       }
 
-      // Exclusivos de Domingo (11 dez 2026): 2 itens novos por tipo,
-      // só no domingo, preço premium por tipo (titulo/cor-nick 600,
+      // Exclusivos de Sábado (11 dez 2026): 2 itens novos por tipo,
+      // só no sábado, preço premium por tipo (titulo/cor-nick 600,
       // moldura/tema 700, banner 900, emote 300 — sincronizado com
-      // PRECOS_DOMINGO em src/utils/itensDomingo.js). O id é
-      // dom_<AAAAMMDD>_<tipo>_<1|2> com a data do domingo em
+      // PRECOS_SABADO em src/utils/itensSabado.js). O id é
+      // sab_<AAAAMMDD>_<tipo>_<1|2> com a data do sábado em
       // America/Sao_Paulo. Como a linguagem de regras não extrai o
       // elemento de um conjunto, a conferência monta os ids válidos
-      // DESTE domingo e exige que o adicionado seja um deles, pelo
-      // preço do tipo — fora do domingo (ou com data de outro
-      // domingo), nenhum id casa. request.time é UTC; São Paulo é
+      // DESTE sábado e exige que o adicionado seja um deles, pelo
+      // preço do tipo — fora do sábado (ou com data de outro
+      // sábado), nenhum id casa. request.time é UTC; São Paulo é
       // UTC-3 fixo (sem horário de verão desde 2019), então
-      // request.time - 3h dá a data/hora local. dayOfWeek(): 1 =
-      // domingo. Em função separada e atrás da guarda de preço em
+      // request.time - 3h dá a data/hora local. dayOfWeek(): 7 =
+      // sábado (1 = domingo, 7 = sábado). Em função separada e atrás da guarda de preço em
       // compraValida() para não custar orçamento nas outras compras
       // (bug da caixa, 11 dez 2026).
-      function compraDomingoValida(adicionados, cobranca) {
+      function compraSabadoValida(adicionados, cobranca) {
         let local = request.time - duration.value(3, 'h');
-        let prefixo = 'dom_' + string(local.year())
+        let prefixo = 'sab_' + string(local.year())
           + (local.month() < 10 ? '0' : '') + string(local.month())
           + (local.day() < 10 ? '0' : '') + string(local.day()) + '_';
-        return local.dayOfWeek() == 1
+        return local.dayOfWeek() == 7
           && ((cobranca == 600 && adicionados.difference([
                 prefixo + 'titulo_1', prefixo + 'titulo_2',
                 prefixo + 'cor-nick_1', prefixo + 'cor-nick_2'].toSet()).size() == 0)
@@ -771,8 +771,8 @@ service cloud.firestore {
       }
 
       // itensComprados: no máximo 300 itens (catálogo fixo tem 42; o
-      // teto subiu de 100 com os Exclusivos de Domingo — 12 itens
-      // novos por semana encheriam 100 em ~5 domingos de colecionador),
+      // teto subiu de 100 com os Exclusivos de Sábado — 12 itens
+      // novos por semana encheriam 100 em ~5 sábados de colecionador),
       // e qualquer adição tem que ser uma compra válida (ver
       // compraValida — cada ramo já limita os ids adicionados). A conferência da lista INTEIRA contra o catálogo
       // saiu daqui: custava orçamento de avaliação em toda compra e
@@ -925,7 +925,7 @@ service cloud.firestore {
       // tipos equipáveis e valores sempre string (id do catálogo).
       // CR-2: cada id equipado tem que estar em itensComprados (o item
       // precisa ter sido comprado) — conferido contra a lista NOVA.
-      // Exclusivo de domingo equipado passa por aqui sem ramo próprio:
+      // Exclusivo de sábado equipado passa por aqui sem ramo próprio:
       // a conferência é de POSSE, não de catálogo fixo.
       // ATENÇÃO: NÃO usar m.get('tipo') aqui — o compilador de regras
       // rejeita/quebra .get() sobre mapa em variável `let` (o deploy

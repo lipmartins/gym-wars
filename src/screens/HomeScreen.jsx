@@ -5,7 +5,7 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, domingoSP } from '../utils/loja'
+import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, sabadoSP } from '../utils/loja'
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -512,19 +512,19 @@ export default function HomeScreen({ onNavigate }) {
   const listaMetas = Array.isArray(METAS) ? METAS : []
   const exerciciosHoje = treinoHoje()
 
-  // Exclusivos de Domingo: card chamativo na Home SOMENTE no domingo
+  // Exclusivos de Sábado: card chamativo na Home SOMENTE no sábado
   // (horário de Brasília), com contagem até meia-noite. Nos outros
   // dias nada aparece — a Home fica limpa. O relógio atualiza a cada
   // minuto para o card entrar/sair sozinho na virada do dia.
-  const [agoraDomingo, setAgoraDomingo] = useState(() => new Date())
+  const [agoraSabado, setAgoraSabado] = useState(() => new Date())
   useEffect(() => {
-    const t = setInterval(() => setAgoraDomingo(new Date()), 60000)
+    const t = setInterval(() => setAgoraSabado(new Date()), 60000)
     return () => clearInterval(t)
   }, [])
-  const domingo = domingoSP(agoraDomingo)
-  const tempoAteFimDoDomingo = () => {
-    const h = Math.floor(domingo.msAteMeiaNoite / 3600000)
-    const m = Math.floor((domingo.msAteMeiaNoite % 3600000) / 60000)
+  const exclusivos = sabadoSP(agoraSabado)
+  const tempoAteFimDoSabado = () => {
+    const h = Math.floor(exclusivos.msAteMeiaNoite / 3600000)
+    const m = Math.floor((exclusivos.msAteMeiaNoite % 3600000) / 60000)
     return `${h}h ${m}min`
   }
 
@@ -607,9 +607,9 @@ export default function HomeScreen({ onNavigate }) {
         </div>
       </div>
 
-      {/* Exclusivos de Domingo — só no domingo (ver domingoSP acima).
+      {/* Exclusivos de Sábado — só no sábado (ver sabadoSP acima).
           Toque leva direto à Loja, onde a vitrine fica no topo. */}
-      {domingo.ehDomingo && (
+      {exclusivos.ehSabado && (
         <button
           type="button"
           onClick={() => onNavigate && onNavigate('loja')}
@@ -618,10 +618,10 @@ export default function HomeScreen({ onNavigate }) {
         >
           <span className="flex items-center justify-between gap-3">
             <span className="font-bold text-white text-sm">
-              🔥 Exclusivos de Domingo — só hoje!
+              🔥 Exclusivos de Sábado — só hoje!
             </span>
             <span className="text-[11px] font-bold text-amber-200 whitespace-nowrap">
-              Termina em {tempoAteFimDoDomingo()}
+              Termina em {tempoAteFimDoSabado()}
             </span>
           </span>
           <span className="block text-xs text-amber-100/90">

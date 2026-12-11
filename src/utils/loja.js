@@ -1,11 +1,11 @@
 import { db } from '../firebase'
 import { doc, increment, arrayUnion, runTransaction, deleteField } from 'firebase/firestore'
-import { buscarItemDomingo, ehItemDomingo, EMOTES_DOMINGO } from './itensDomingo'
+import { buscarItemSabado, ehItemSabado, EMOTES_SABADO } from './itensSabado'
 
-// Itens Exclusivos de Domingo (11 dez 2026): geração determinística em
-// src/utils/itensDomingo.js. Reexportado daqui para as telas importarem
+// Itens Exclusivos de Sábado (11 dez 2026): geração determinística em
+// src/utils/itensSabado.js. Reexportado daqui para as telas importarem
 // tudo da loja num lugar só.
-export { gerarItensDomingo, domingoSP, ehItemDomingo, PRECOS_DOMINGO } from './itensDomingo'
+export { gerarItensSabado, sabadoSP, ehItemSabado, PRECOS_SABADO } from './itensSabado'
 
 // Loja com XP (item 7): cosméticos comprados com "moedas".
 //
@@ -525,14 +525,14 @@ export function economiaConjunto(conjunto) {
 }
 
 /**
- * Busca um item pelo id: catálogo fixo ou, para id dom_*, o item
- * exclusivo daquele domingo reconstruído a partir do ID (funciona em
+ * Busca um item pelo id: catálogo fixo ou, para id sab_*, o item
+ * exclusivo daquele sábado reconstruído a partir do ID (funciona em
  * qualquer dia — é o que faz o item comprado renderizar para sempre).
  * @param {string} id
  * @returns {Object|undefined}
  */
 export function buscarItemPorId(id) {
-  return ITENS_LOJA.find((item) => item.id === id) || buscarItemDomingo(id)
+  return ITENS_LOJA.find((item) => item.id === id) || buscarItemSabado(id)
 }
 
 /**
@@ -561,10 +561,10 @@ const IDS_CATALOGO = new Set(ITENS_LOJA.map((item) => item.id))
 function limparComprados(comprados) {
   const limpos = []
   for (const id of comprados) {
-    // Catálogo fixo OU item de domingo válido (reconstruível pelo ID):
+    // Catálogo fixo OU item de sábado válido (reconstruível pelo ID):
     // sem o segundo, a limpeza apagaria o exclusivo comprado na
     // próxima compra/equipar do usuário.
-    if (typeof id === 'string' && (IDS_CATALOGO.has(id) || buscarItemDomingo(id)) && !limpos.includes(id)) {
+    if (typeof id === 'string' && (IDS_CATALOGO.has(id) || buscarItemSabado(id)) && !limpos.includes(id)) {
       limpos.push(id)
     }
   }
@@ -1041,12 +1041,12 @@ export function emotesComprados(perfil) {
   if (comprados.length === 0) return []
   const set = new Set(comprados)
   const doCatalogo = ITENS_LOJA.filter((item) => item.tipo === 'emote' && set.has(item.id))
-  // Figurinhas exclusivas de domingo já compradas (reconstruídas pelo ID).
-  const deDomingo = comprados
-    .filter((id) => ehItemDomingo(id))
-    .map((id) => buscarItemDomingo(id))
+  // Figurinhas exclusivas de sábado já compradas (reconstruídas pelo ID).
+  const deSabado = comprados
+    .filter((id) => ehItemSabado(id))
+    .map((id) => buscarItemSabado(id))
     .filter((item) => item && item.tipo === 'emote')
-  return [...doCatalogo, ...deDomingo]
+  return [...doCatalogo, ...deSabado]
 }
 
 // SEGURANÇA (FUNC-5, auditoria XSS 10/12/2026): figurinhas válidas do
@@ -1063,11 +1063,11 @@ const EMOTES_CATALOGO = new Set(
 /**
  * @param {unknown} icone - valor do campo `emote` da mensagem
  * @returns {boolean} true só se for uma figurinha do catálogo ou uma
- *   figurinha exclusiva de domingo (conjunto fechado de emojis —
+ *   figurinha exclusiva de sábado (conjunto fechado de emojis —
  *   continua impossível injetar texto arbitrário como figurinha)
  */
 export function ehEmoteValido(icone) {
-  return typeof icone === 'string' && (EMOTES_CATALOGO.has(icone) || EMOTES_DOMINGO.has(icone))
+  return typeof icone === 'string' && (EMOTES_CATALOGO.has(icone) || EMOTES_SABADO.has(icone))
 }
 
 /**
@@ -1285,10 +1285,10 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
   if (!itemCatalogo) {
     return { sucesso: false, erro: 'Item inválido.' }
   }
-  // Exclusivo de domingo não é presenteável: quem quer, compra no
-  // domingo (as regras de presente também só aceitam o catálogo fixo).
-  if (itemCatalogo.exclusivoDomingo) {
-    return { sucesso: false, erro: 'Item exclusivo de domingo não pode ser presenteado.' }
+  // Exclusivo de sábado não é presenteável: quem quer, compra no
+  // sábado (as regras de presente também só aceitam o catálogo fixo).
+  if (itemCatalogo.exclusivoSabado) {
+    return { sucesso: false, erro: 'Item exclusivo de sábado não pode ser presenteado.' }
   }
   const preco = itemCatalogo.preco
   const itemId = itemCatalogo.id

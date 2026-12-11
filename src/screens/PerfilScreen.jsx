@@ -123,14 +123,14 @@ export default function PerfilScreen({ onNavigate }) {
 
   // Itens comprados por tipo (só o que o usuário já tem aparece no menu
   // "Personalizar perfil"). A lista vem do catálogo fixo + os exclusivos
-  // de domingo já comprados (reconstruídos pelo ID — sem isso, quem
+  // de sábado já comprados (reconstruídos pelo ID — sem isso, quem
   // desequipar um exclusivo não conseguiria equipar de novo por aqui).
   const idsComprados = new Set(Array.isArray(usuarioDados?.itensComprados) ? usuarioDados.itensComprados : [])
   const compradosPorTipo = (tipo) => [
     ...ITENS_LOJA.filter((item) => item.tipo === tipo && idsComprados.has(item.id)),
     ...[...idsComprados]
       .map((id) => buscarItemPorId(id))
-      .filter((item) => item && item.exclusivoDomingo && item.tipo === tipo),
+      .filter((item) => item && item.exclusivoSabado && item.tipo === tipo),
   ]
 
   // Equipar pelo menu: mesmo caminho da Loja (equiparItem valida no
