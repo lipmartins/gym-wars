@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react';
+import { onAuthStateChanged, signInAnonymously, signOut } from 'firebase/auth';
 import { auth } from './firebase';
 
 import AuthScreen from './screens/AuthScreen';
@@ -30,7 +30,25 @@ import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
-import { guardarRefConviteDaUrl } from './utils/convites';
+import { guardarRefConviteDaUrl, resolverUidPorNickname } from './utils/convites';
+
+// Perfil compartilhável (Função 5): lê o nickname da rota pública —
+// /perfil/<nickname> ou ?perfil=<nickname> — para o modo visitante.
+function lerNicknamePerfilDaUrl() {
+  try {
+    const caminho = window.location.pathname || ''
+    if (caminho.startsWith('/perfil/')) {
+      const nick = decodeURIComponent(caminho.slice('/perfil/'.length).split('/')[0] || '')
+        .replace(/@/g, '').trim().toLowerCase()
+      if (nick) return nick
+    }
+    const params = new URLSearchParams(window.location.search)
+    const nick = (params.get('perfil') || '').replace(/@/g, '').trim().toLowerCase()
+    return nick || null
+  } catch {
+    return null
+  }
+}
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
@@ -70,6 +88,13 @@ export default function App() {
   const [abaAtiva, setAbaAtiva] = useState('home');
   // Contexto extra de navegação (ex.: onNavigate('chat', { chatId, tipo }))
   const [navContext, setNavContext] = useState(null);
+  // Rota pública /perfil/<nick> (Função 5): nickname da URL (fixo por
+  // carregamento), uid resolvido e estado da resolução.
+  const [perfilNick] = useState(lerNicknamePerfilDaUrl);
+  const [perfilUid, setPerfilUid] = useState(null);
+  const [perfilStatus, setPerfilStatus] = useState(perfilNick ? 'carregando' : null);
+  const perfilAnonimoTentadoRef = useRef(false);
+  const perfilNavegadoRef = useRef(false);
 
   // Convite com recompensa (Função 4): ao carregar, lê `?ref=` da URL e
   // guarda em localStorage — precisa sobreviver ao cadastro e à
@@ -113,6 +138,48 @@ export default function App() {
     setNavContext(contexto);
   }, [user?.uid, showToast]);
 
+  // Rota pública /perfil/<nick> (Função 5).
+  // - Usuário real logado: resolve nickname→uid e navega para o perfil
+  //   público normal (com BottomNav e sino).
+  // - Sessão anônima: resolve e exibe no shell mínimo de visitante.
+  // - Sem usuário: tenta signInAnonymously SÓ para esta rota, para o
+  //   get no Firestore funcionar (a regra exige isAuth()). Se o login
+  //   anônimo falhar (não habilitado no console), mostra mensagem
+  //   amigável — o fluxo normal de login não é afetado.
+  useEffect(() => {
+    if (!perfilNick || loading) return
+    if (user && !user.isAnonymous) {
+      if (perfilNavegadoRef.current) return
+      perfilNavegadoRef.current = true
+      resolverUidPorNickname(perfilNick).then((uidResolvido) => {
+        if (uidResolvido) {
+          setPerfilUid(uidResolvido)
+          setPerfilStatus('ok')
+          handleNavigate('perfil-publico', { id: uidResolvido, origem: 'home' })
+        } else {
+          setPerfilStatus('nao-encontrado')
+        }
+      })
+      return
+    }
+    if (user && user.isAnonymous) {
+      if (perfilStatus !== 'carregando') return
+      resolverUidPorNickname(perfilNick).then((uidResolvido) => {
+        if (uidResolvido) {
+          setPerfilUid(uidResolvido)
+          setPerfilStatus('ok')
+        } else {
+          setPerfilStatus('nao-encontrado')
+        }
+      })
+      return
+    }
+    if (!user && !perfilAnonimoTentadoRef.current) {
+      perfilAnonimoTentadoRef.current = true
+      signInAnonymously(auth).catch(() => setPerfilStatus('anonimo-falhou'))
+    }
+  }, [user, perfilNick, loading, perfilStatus, handleNavigate]);
+
   // Skeleton simples da Home enquanto o Firebase valida o token:
   // evita a tela em branco/pulsando no primeiro acesso.
   if (loading) {
@@ -134,6 +201,99 @@ export default function App() {
         </main>
       </div>
     );
+  }
+
+  // Rota pública /perfil/<nick> (Função 5): shell mínimo de visitante —
+  // sem BottomNav e sem sino de notificações. Os estados de erro têm
+  // mensagem amigável e botão para entrar no app.
+  if (perfilNick && perfilStatus === 'nao-encontrado') {
+    return (
+      <div className="min-h-screen bg-darkBg text-white">
+        <header className="max-w-md mx-auto p-4 pb-0">
+          <span className="font-black text-lg text-white flex items-center gap-2">
+            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+          </span>
+        </header>
+        <main className="max-w-md mx-auto p-4">
+          <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
+            <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+            <p className="text-sm text-gray-400 font-bold">Perfil não encontrado.</p>
+            <p className="text-xs text-gray-500">Confira o link — o nickname pode ter mudado.</p>
+            {user && !user.isAnonymous ? (
+              <button
+                onClick={() => handleNavigate('home')}
+                className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
+              >
+                Voltar ao início
+              </button>
+            ) : (
+              <button
+                onClick={async () => {
+                  try { await signOut(auth) } catch { /* sem sessão para encerrar */ }
+                  window.location.href = '/'
+                }}
+                className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
+              >
+                Entrar no app
+              </button>
+            )}
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (perfilNick && perfilStatus === 'anonimo-falhou') {
+    return (
+      <div className="min-h-screen bg-darkBg text-white">
+        <header className="max-w-md mx-auto p-4 pb-0">
+          <span className="font-black text-lg text-white flex items-center gap-2">
+            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+          </span>
+        </header>
+        <main className="max-w-md mx-auto p-4">
+          <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
+            <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+            <p className="text-sm text-gray-400 font-bold">Não foi possível abrir o perfil sem entrar.</p>
+            <p className="text-xs text-gray-500">Faça login no Gym Wars para ver este perfil.</p>
+            <button
+              onClick={() => { window.location.href = '/' }}
+              className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
+            >
+              Entrar no app
+            </button>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (perfilNick && perfilStatus === 'ok' && perfilUid && user?.isAnonymous) {
+    return (
+      <div className="min-h-screen bg-darkBg text-white">
+        <header className="max-w-md mx-auto p-4 pb-0">
+          <span className="font-black text-lg text-white flex items-center gap-2">
+            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+          </span>
+        </header>
+        <main className="max-w-md mx-auto p-4">
+          <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+            <PerfilPublicoScreen onNavigate={handleNavigate} context={{ id: perfilUid, visitante: true, origem: 'home' }} />
+          </Suspense>
+        </main>
+      </div>
+    )
+  }
+
+  if (perfilNick && perfilStatus === 'carregando') {
+    return (
+      <div className="min-h-screen bg-darkBg text-white pb-20">
+        <main className="max-w-md mx-auto p-4" aria-label="A carregar Gym Wars...">
+          <div className="h-40 rounded-2xl bg-gray-800/70 animate-pulse" />
+          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse mt-4" />
+        </main>
+      </div>
+    )
   }
 
   // Se o utilizador não estiver logado, exibe a tela de login/registo

@@ -14,6 +14,7 @@ import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from
 import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM, ROTULO_ORIGINAL } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
+import { compartilharPerfil } from '../utils/perfilPublico'
 
 // Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
 // curtos são os gravados no documento privado; os rótulos são os exibidos
@@ -197,6 +198,17 @@ export default function PerfilScreen({ onNavigate }) {
       setTrocandoFoto(false)
       // Limpa o input para permitir trocar novamente pelo mesmo arquivo
       if (fotoInputRef.current) fotoInputRef.current.value = ''
+    }
+  }
+
+  // Compartilhar perfil: navigator.share com fallback de copiar o link
+  // (https://gym-wars-np98.vercel.app/perfil/<nickname>).
+  const handleCompartilharPerfil = async () => {
+    const res = await compartilharPerfil(usuarioDados?.nickname || '')
+    if (res.sucesso) {
+      toast.showToast(res.modo === 'copiado' ? 'Link do perfil copiado!' : 'Perfil compartilhado!', 'success')
+    } else if (!res.cancelado) {
+      toast.showToast(res.erro || 'Não foi possível compartilhar o perfil.', 'error')
     }
   }
 
@@ -558,6 +570,7 @@ export default function PerfilScreen({ onNavigate }) {
           {[
             { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
             { id: 'convite', label: 'Convidar amigos', icon: 'fa-user-plus' },
+            { id: 'compartilhar-perfil', label: 'Compartilhar perfil', icon: 'fa-share-nodes' },
             { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
             { id: 'assistente', label: 'Assistente IA', icon: 'fa-robot' },
             { id: 'metas', label: 'Metas', icon: 'fa-list-check' },
@@ -578,7 +591,7 @@ export default function PerfilScreen({ onNavigate }) {
           ].map((item) => (
             <button
               key={item.id}
-              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : onNavigate && onNavigate(item.id)}
+              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
               <i className={`fa-solid ${item.icon} text-brand`}></i> {item.label}

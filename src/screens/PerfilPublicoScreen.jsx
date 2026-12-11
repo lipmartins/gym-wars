@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
-import { db } from '../firebase'
+import { signOut } from 'firebase/auth'
+import { db, auth } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { notificarConviteAmizade } from '../utils/notificacoes'
+import { resolverUidPorNickname } from '../utils/convites'
+import { compartilharPerfil } from '../utils/perfilPublico'
 import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
@@ -17,12 +20,44 @@ import LigaBadge from '../components/LigaBadge'
 // esses campos nem são lidos aqui.
 // Recebe o uid via context.id e a tela de origem via context.origem
 // ('ranking' | 'home' | 'amigos'); o botão Voltar retorna para ela.
+// Também aceita context.nickname (rota pública /perfil/<nick>), que é
+// resolvido para uid com o mesmo padrão de busca por nickname.
 // Se o uid for o do próprio usuário logado, redireciona para o Perfil.
+// Modo `visitante` (context.visitante ou sessão anônima): sem botões de
+// pedido de amizade/mensagem — só "Entrar no app" (ou "Abrir no app",
+// se já estiver logado).
 export default function PerfilPublicoScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
-  const uid = context?.id
   const origem = context?.origem || 'ranking'
+  const visitante = context?.visitante === true || user?.isAnonymous === true
+
+  // Uid a exibir: direto por context.id, ou resolvido de context.nickname.
+  const [uid, setUid] = useState(context?.id || null)
+  const [resolvendoNick, setResolvendoNick] = useState(!!context?.nickname && !context?.id)
+
+  useEffect(() => {
+    if (context?.id) {
+      setUid(context.id)
+      setResolvendoNick(false)
+      return
+    }
+    if (!context?.nickname) {
+      setUid(null)
+      setResolvendoNick(false)
+      return
+    }
+    let cancelado = false
+    setResolvendoNick(true)
+    resolverUidPorNickname(context.nickname)
+      .then((uidResolvido) => {
+        if (!cancelado) setUid(uidResolvido)
+      })
+      .finally(() => {
+        if (!cancelado) setResolvendoNick(false)
+      })
+    return () => { cancelado = true }
+  }, [context?.id, context?.nickname])
 
   const [perfil, setPerfil] = useState(null)
   const [carregando, setCarregando] = useState(true)
@@ -43,6 +78,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   }, [uid, user?.uid, onNavigate])
 
   useEffect(() => {
+    if (resolvendoNick) return
     if (!uid) {
       setCarregando(false)
       setNaoEncontrado(true)
@@ -70,7 +106,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
     }
     carregar()
     return () => { cancelado = true }
-  }, [uid])
+  }, [uid, resolvendoNick])
 
   const voltar = () => {
     if (onNavigate) onNavigate(origem)
@@ -79,6 +115,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   // Verifica se já há uma solicitação de amizade pendente enviada para
   // este usuário (para mostrar "Solicitação enviada" em vez do botão).
   useEffect(() => {
+    if (visitante) return
     if (!user?.uid || !uid || uid === user.uid) return
     let cancelado = false
     getDoc(doc(db, 'solicitacoes_amizade', `${user.uid}_${uid}`))
@@ -87,7 +124,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
       })
       .catch((err) => console.error('Erro ao verificar solicitação de amizade:', err))
     return () => { cancelado = true }
-  }, [user?.uid, uid])
+  }, [user?.uid, uid, visitante])
 
   // Adicionar amigo: mesmo fluxo de AmigosScreen (id determinístico,
   // sem duplicar pedido pendente, com notificação para quem recebe).
@@ -135,6 +172,33 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
     })
   }
 
+  // Compartilhar perfil: navigator.share com fallback de copiar o link.
+  const handleCompartilharPerfil = async () => {
+    if (!perfil) return
+    const res = await compartilharPerfil(nomeExibicao(perfil))
+    if (res.sucesso) {
+      toast.showToast(res.modo === 'copiado' ? 'Link do perfil copiado!' : 'Perfil compartilhado!', 'success')
+    } else if (!res.cancelado) {
+      toast.showToast(res.erro || 'Não foi possível compartilhar o perfil.', 'error')
+    }
+  }
+
+  // Modo visitante: "Entrar no app" volta para a tela de login. A sessão
+  // anônima é encerrada antes, para o app não reabrir como anônimo.
+  const handleEntrarNoApp = async () => {
+    try {
+      await signOut(auth)
+    } catch (err) {
+      console.error('Erro ao encerrar sessão anônima:', err)
+    }
+    window.location.href = '/'
+  }
+
+  // Modo visitante com usuário logado: volta para o app (Início).
+  const handleAbrirNoApp = () => {
+    if (onNavigate) onNavigate('home')
+  }
+
   if (carregando) {
     return (
       <section className="space-y-5 fade-in">
@@ -148,16 +212,26 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   if (naoEncontrado || !perfil) {
     return (
       <section className="space-y-5 fade-in">
-        <button
-          onClick={voltar}
-          className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
-        >
-          <i className="fa-solid fa-arrow-left"></i> Voltar
-        </button>
+        {!visitante && (
+          <button
+            onClick={voltar}
+            className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
+          >
+            <i className="fa-solid fa-arrow-left"></i> Voltar
+          </button>
+        )}
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
           <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
           <p className="text-sm text-gray-400 font-bold">Perfil não encontrado.</p>
           <p className="text-xs text-gray-500">Esse usuário pode ter sido removido.</p>
+          {visitante && (
+            <button
+              onClick={handleEntrarNoApp}
+              className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
+            >
+              Entrar no app
+            </button>
+          )}
         </div>
       </section>
     )
@@ -189,12 +263,14 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
 
   return (
     <section className="space-y-5 fade-in">
-      <button
-        onClick={voltar}
-        className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
-      >
-        <i className="fa-solid fa-arrow-left"></i> Voltar
-      </button>
+      {!visitante && (
+        <button
+          onClick={voltar}
+          className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
+        >
+          <i className="fa-solid fa-arrow-left"></i> Voltar
+        </button>
+      )}
 
       {/* Cartão do usuário — somente leitura, com o banner equipado como
           fundo, por baixo do conteúdo, com véu escuro para o texto
@@ -251,8 +327,28 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         </div>
       </div>
 
-      {/* Ações: adicionar amigo e enviar mensagem (antes o perfil
-          público não tinha nenhuma ação). */}
+      {/* Ações: no modo visitante não há pedido de amizade nem mensagem
+          — só entrar/abrir o app. Fora dele, adicionar amigo e mensagem
+          (antes o perfil público não tinha nenhuma ação). */}
+      {visitante ? (
+        <div className="flex gap-2">
+          {user && !user.isAnonymous ? (
+            <button
+              onClick={handleAbrirNoApp}
+              className="flex-1 bg-brand text-black font-bold px-3 py-3 rounded-xl text-xs hover:opacity-90 flex items-center justify-center gap-1.5"
+            >
+              <i className="fa-solid fa-arrow-up-right-from-square"></i> Abrir no app
+            </button>
+          ) : (
+            <button
+              onClick={handleEntrarNoApp}
+              className="flex-1 bg-brand text-black font-bold px-3 py-3 rounded-xl text-xs hover:opacity-90 flex items-center justify-center gap-1.5"
+            >
+              <i className="fa-solid fa-right-to-bracket"></i> Entrar no app
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="flex gap-2">
         {ehAmigo ? (
           <span className="flex-1 bg-gray-900/50 border border-gray-800 rounded-xl px-3 py-3 text-center text-xs font-bold text-gray-400 flex items-center justify-center gap-1.5">
@@ -279,6 +375,14 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
           <i className="fa-solid fa-comment"></i> Enviar mensagem
         </button>
       </div>
+      )}
+
+      <button
+        onClick={handleCompartilharPerfil}
+        className="w-full bg-gray-900 border border-gray-700 text-white font-bold px-3 py-3 rounded-xl text-xs hover:border-brand flex items-center justify-center gap-1.5"
+      >
+        <i className="fa-solid fa-share-nodes text-brand"></i> Compartilhar perfil
+      </button>
 
       {/* Estatísticas — somente leitura */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
