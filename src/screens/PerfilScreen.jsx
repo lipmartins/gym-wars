@@ -557,6 +557,7 @@ export default function PerfilScreen({ onNavigate }) {
         <div className="grid grid-cols-2 gap-2">
           {[
             { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
+            { id: 'convite', label: 'Convidar amigos', icon: 'fa-user-plus' },
             { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
             { id: 'assistente', label: 'Assistente IA', icon: 'fa-robot' },
             { id: 'metas', label: 'Metas', icon: 'fa-list-check' },

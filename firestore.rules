@@ -229,6 +229,12 @@ service cloud.firestore {
         // define itensComprados (ver AuthContext.criarPerfilUsuarioSeNaoExiste).
         && (!('itensComprados' in request.resource.data)
             || request.resource.data.itensComprados == [])
+        // FUNC-4: quem entrou por link de convite nasce com o uid do
+        // indicador em `indicadoPor` (string, opcional — só na criação).
+        && (!('indicadoPor' in request.resource.data)
+            || (request.resource.data.indicadoPor is string
+                && request.resource.data.indicadoPor.size() >= 1
+                && request.resource.data.indicadoPor.size() <= 120))
         && request.resource.data.keys().hasOnly([
           'uid', 'nome', 'nickname', 'photoURL', 'photoCheckinURL',
           'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
@@ -239,7 +245,7 @@ service cloud.firestore {
           'emailVerificado', 'mesXp', 'xpMensal', 'mesTemporada',
           'passosHoje', 'missaoConcluidaEm', 'bonusDiaPerfeitoEm',
           'itensComprados', 'itemEquipado', 'itensEquipados', 'ultimaPosicaoRanking',
-          'notificacoesConquistasSincronizadas'
+          'notificacoesConquistasSincronizadas', 'indicadoPor'
         ]);
 
       // ATUALIZAÇÃO PELO DONO: só os campos da lista, com os limites abaixo.
@@ -281,6 +287,10 @@ service cloud.firestore {
             'caixasAbertas',
             'notificacoesConquistasSincronizadas',
             'notificacoesDispensadas',
+            // FUNC-4: resgates de convite (nunca `indicadoPor` — ele só
+            // nasce na criação e nunca muda).
+            'bonusConviteRecebido', 'convitesResgatados',
+            'ultimoConviteResgatado',
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
             'pesoSemanaRegistro', 'objetivo'
           ])
@@ -360,6 +370,21 @@ service cloud.firestore {
           // (a linguagem de regras não itera), o teto de tamanho é o
           // que cabe aqui; só o dono lê/escreve o próprio documento.
           && (!chaves.hasAny(['notificacoesDispensadas']) || (novo.get('notificacoesDispensadas', []) is list && novo.get('notificacoesDispensadas', []).size() <= 500))
+          // FUNC-4: resgates de convite — o bônus do indicado só pode
+          // virar true uma vez (false→true); a lista de indicados
+          // resgatados só cresce (teto 500); o último resgatado é uma
+          // string curta (uid, ≤ 60).
+          && (!chaves.hasAny(['bonusConviteRecebido'])
+              || (novo.get('bonusConviteRecebido', false) is bool
+                  && novo.get('bonusConviteRecebido', false) == true
+                  && resource.data.get('bonusConviteRecebido', false) == false))
+          && (!chaves.hasAny(['convitesResgatados'])
+              || (novo.get('convitesResgatados', []) is list
+                  && novo.get('convitesResgatados', []).size() <= 500))
+          && (!chaves.hasAny(['ultimoConviteResgatado'])
+              || (novo.get('ultimoConviteResgatado', '') is string
+                  && novo.get('ultimoConviteResgatado', '').size() >= 1
+                  && novo.get('ultimoConviteResgatado', '').size() <= 60))
           && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0);
       }
 
@@ -397,13 +422,28 @@ service cloud.firestore {
       // (deltaNum('xp') == 0). O nº de ids novos é a diferença de
       // conjuntos (novo menos antigo); conquistasValidas() já garante
       // que todos os ids novos são conhecidos.
+      // FUNC-4 (carve-outs de convite, ambos com deltaNum('xp') == 0):
+      // (a) bônus do indicado: +100 moedas com bonusConviteRecebido
+      // false→true e indicadoPor setado no documento; (b) recompensa do
+      // indicador: +100 moedas com ultimoConviteResgatado apontando
+      // para um doc resgates_convite/{uid}_{indicado} que existe e
+      // cujo indicado ainda NÃO estava em convitesResgatados.
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
         let nNovas = request.resource.data.get('conquistas', []).toSet()
           .difference(resource.data.get('conquistas', []).toSet()).size();
+        let ultimoResgate = request.resource.data.get('ultimoConviteResgatado', '');
         return (dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp'))
           || (nNovas >= 1 && nNovas <= 8
-              && deltaNum('xp') == 0 && dMoedas == 50 * nNovas);
+              && deltaNum('xp') == 0 && dMoedas == 50 * nNovas)
+          || (deltaNum('xp') == 0 && dMoedas == 100
+              && resource.data.get('indicadoPor', null) is string
+              && resource.data.get('bonusConviteRecebido', false) == false
+              && request.resource.data.get('bonusConviteRecebido', false) == true)
+          || (deltaNum('xp') == 0 && dMoedas == 100
+              && ultimoResgate is string && ultimoResgate.size() >= 1
+              && exists(/databases/$(database)/documents/resgates_convite/$(uid + '_' + ultimoResgate))
+              && resource.data.get('convitesResgatados', []).toSet().hasAny([ultimoResgate]) == false);
       }
 
       // FUNC-3: conquistas — lista de no máximo 8 ids, todos no conjunto
@@ -1359,6 +1399,40 @@ service cloud.firestore {
         let caminho = /databases/$(database)/documents/users/$(alvoUid);
         return exists(caminho)
           && get(caminho).data.get('amigos', []).toSet().hasAny([request.auth.uid]);
+      }
+    }
+
+    // =========================================================================
+    // resgates_convite/{id} — dedupe da recompensa do indicador (Função 4)
+    // =========================================================================
+    // O id é determinístico: {refUid}_{indicadoUid}. CRIAÇÃO: só o
+    // indicador (refUid == uid logado), para um indicado cujo documento
+    // tem indicadoPor == refUid e checkinsTotal >= 1 (o primeiro
+    // check-in já aconteceu). Sem update/delete/list: o doc existe para
+    // sempre como prova do resgate — é ele que o carve-out (b) de
+    // moedasValido() lê. Leitura só pelo dono (o get do próprio resgate,
+    // antes de criar, para a mensagem "já resgatado").
+    match /resgates_convite/{id} {
+      allow get: if isAuth()
+        && id == request.auth.uid + '_' + resource.data.indicadoUid;
+      allow create: if isAuth()
+        && id == request.auth.uid + '_' + request.resource.data.indicadoUid
+        && request.resource.data.refUid == request.auth.uid
+        && request.resource.data.indicadoUid is string
+        && request.resource.data.indicadoUid.size() >= 1
+        && request.resource.data.indicadoUid.size() <= 120
+        && request.resource.data.indicadoUid != request.auth.uid
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() <= 40
+        && request.resource.data.keys().hasOnly(['refUid', 'indicadoUid', 'criadoEm'])
+        && indicadoPorConfere(request.resource.data.indicadoUid);
+      allow update, delete, list: if false;
+
+      function indicadoPorConfere(indicadoUid) {
+        let caminho = /databases/$(database)/documents/users/$(indicadoUid);
+        return exists(caminho)
+          && get(caminho).data.get('indicadoPor', null) == request.auth.uid
+          && get(caminho).data.get('checkinsTotal', 0) >= 1;
       }
     }
 

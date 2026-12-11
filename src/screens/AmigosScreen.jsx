@@ -630,6 +630,13 @@ export default function AmigosScreen({ onNavigate }) {
 
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
+          <button
+            onClick={() => onNavigate && onNavigate('convite')}
+            className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all"
+          >
+            <i className="fa-solid fa-user-plus"></i> Convidar amigos — ganhe 100 moedas por indicação
+          </button>
+
           {/* Feed dos amigos: o check-in mais recente de cada amigo, com
               curtidas e comentários (só amigos interagem). */}
           <FeedAmigos

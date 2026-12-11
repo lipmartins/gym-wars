@@ -149,18 +149,21 @@ export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, ori
     // `lida` — e não reescreve nada.
     // AL-9 (caso cross-user): com as regras novas, só o dono lê a
     // própria subcoleção — o getDoc de quem ENVIA é negado por
-    // permissão e cai no catch. Nesse caso NÃO se pode incluir
-    // `lida: false` no setDoc com merge: ele zeraria o `lida` de uma
-    // notificação já lida. Por isso o campo `lida` é OMITIDO do
-    // payload quando a leitura prévia falhou — o merge preserva o
-    // valor existente e, se o doc não existir, ele nasce sem o campo
-    // (contado como não lido até a primeira marcação).
-    let leituraFalhou = false
+    // permissão e cai no catch. Nesse caso não se sabe se o doc já
+    // existe, mas o `lida: false` TEM que ir no payload: a regra de
+    // create exige `lida == false` e um campo ausente nega a criação
+    // (antes ele era omitido aqui e TODA notificação entre usuários
+    // — convite, presente, indicação — era negada em silêncio).
+    // Se o doc já existir e já tiver sido lido, este setDoc com merge
+    // é um update e é negado pelas regras para quem não é o dono — é
+    // o dedupe por chaveUnica funcionando; o `lida` nunca é zerado
+    // por aqui, porque a escrita nem acontece. Quando a leitura
+    // prévia funcionou (notificação para si mesmo) e o doc existe,
+    // o retorno antecipado acima já impediu qualquer reescrita.
     try {
       const existente = await getDoc(ref)
       if (existente.exists()) return chave
     } catch (errLeitura) {
-      leituraFalhou = true
       console.error('Erro ao verificar notificação existente, criando mesmo assim:', errLeitura)
     }
     const meta = metadadosTipo(tipo)
@@ -171,7 +174,7 @@ export async function criarNotificacao(uid, { tipo = 'geral', titulo, texto, ori
         tipo,
         titulo,
         texto: texto || '',
-        ...(leituraFalhou ? {} : { lida: false }),
+        lida: false,
         criadoEm: new Date().toISOString(),
         origemId: origemIdLimitado,
         chaveUnica: chave,

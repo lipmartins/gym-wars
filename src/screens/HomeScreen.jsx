@@ -9,6 +9,7 @@ import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner } f
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
+import { notificarIndicadorPrimeiroCheckin } from '../utils/convites'
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
@@ -358,6 +359,10 @@ export default function HomeScreen({ onNavigate }) {
       // Trava definitiva: transação no Firestore — lê o doc e aborta se já
       // houver check-in hoje (a guarda acima usa o estado local e pode
       // estar desatualizada, permitindo 2 check-ins no mesmo dia).
+      // Convite (Função 4): captura o total de check-ins ANTES — se era 0,
+      // este foi o PRIMEIRO check-in e o indicador é avisado.
+      const checkinsAntes = usuarioDados?.checkinsTotal || 0
+      const indicadoPor = usuarioDados?.indicadoPor || null
       const res = await executarCheckinDiario(user.uid, url, localizacaoCheckin)
       if (!res.sucesso) {
         toast.showToast(
@@ -372,6 +377,17 @@ export default function HomeScreen({ onNavigate }) {
       registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP }).catch((err) =>
         console.error('Erro ao registrar check-in no desafio semanal:', err)
       )
+
+      // Convite (Função 4): primeiro check-in de quem foi indicado —
+      // avisa o indicador (notificação com dedupe por chaveUnica).
+      // Fire-and-forget: uma falha aqui nunca desfaz o check-in.
+      if (checkinsAntes === 0 && indicadoPor) {
+        notificarIndicadorPrimeiroCheckin({
+          uid: user.uid,
+          nickname: nomeExibicao(usuarioDados),
+          indicadoPor,
+        }).catch((err) => console.error('Erro ao notificar indicador:', err))
+      }
 
       // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
       toast.showToast(

@@ -23,16 +23,18 @@ const DesafiosScreen = lazy(() => import('./screens/DesafiosScreen'));
 const RecordesScreen = lazy(() => import('./screens/RecordesScreen'));
 const DuelosScreen = lazy(() => import('./screens/DuelosScreen'));
 const LojaScreen = lazy(() => import('./screens/LojaScreen'));
+const ConviteScreen = lazy(() => import('./screens/ConviteScreen'));
 const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
+import { guardarRefConviteDaUrl } from './utils/convites';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
-const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'admin'];
+const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'convite', 'admin'];
 
 // Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
@@ -58,6 +60,7 @@ const ABA_PARA_BOTTOM_NAV = {
   desafios: 'perfil',
   recordes: 'perfil',
   duelos: 'perfil',
+  convite: 'perfil',
 };
 
 export default function App() {
@@ -67,6 +70,13 @@ export default function App() {
   const [abaAtiva, setAbaAtiva] = useState('home');
   // Contexto extra de navegação (ex.: onNavigate('chat', { chatId, tipo }))
   const [navContext, setNavContext] = useState(null);
+
+  // Convite com recompensa (Função 4): ao carregar, lê `?ref=` da URL e
+  // guarda em localStorage — precisa sobreviver ao cadastro e à
+  // verificação de e-mail (o perfil só é criado depois).
+  useEffect(() => {
+    guardarRefConviteDaUrl()
+  }, [])
 
   useEffect(() => {
     // Escuta mudanças de sessão em tempo real
@@ -166,6 +176,7 @@ export default function App() {
           {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
           {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
           {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'convite' && <ConviteScreen onNavigate={handleNavigate} context={navContext} />}
           {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
         </Suspense>
       </main>

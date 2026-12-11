@@ -19,6 +19,7 @@ import { concederXp, executarCheckinDiario } from '../utils/xp'
 import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
 import { migrarPerfilPrivado } from '../utils/perfilPrivado'
 import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
+import { lerRefConvite, limparRefConvite, resolverUidPorNickname } from '../utils/convites'
 
 const AuthContext = createContext({})
 
@@ -85,6 +86,9 @@ export function AuthProvider({ children }) {
   // só acontece na criação, nunca sobre um perfil com XP acumulado.
   const criarPerfilUsuarioSeNaoExiste = async (userAuth, dadosExtras = {}) => {
     if (!userAuth) return
+    // Sessão anônima (rota pública /perfil/<nick>): não cria perfil —
+    // o visitante só está vendo um perfil público, sem conta no app.
+    if (userAuth.isAnonymous) return
 
     const userRef = doc(db, 'users', userAuth.uid)
     const userSnap = await getDoc(userRef)
@@ -108,6 +112,23 @@ export function AuthProvider({ children }) {
       // continua existindo, mas nenhuma tela o renderiza como nome).
       const nomeBase = userAuth.displayName || dadosExtras.nome || 'guerreiro'
       const nicknameGerado = gerarNickname(nomeBase, userAuth.uid)
+      // Convite com recompensa (Função 4): SÓ na criação do perfil —
+      // nunca no login de conta existente. O `ref` guardado em
+      // localStorage é resolvido nickname→uid e gravado como
+      // `indicadoPor`. Nickname inexistente ou autoindicação são
+      // ignorados. O ref é limpo após o uso (ou a tentativa).
+      let indicadoPor = null
+      const refNick = lerRefConvite()
+      if (refNick) {
+        try {
+          const refUid = await resolverUidPorNickname(refNick)
+          if (refUid && refUid !== userAuth.uid) indicadoPor = refUid
+        } catch (err) {
+          console.error('Erro ao resolver convite:', err)
+        } finally {
+          limparRefConvite()
+        }
+      }
       // B-16 (scan 10/12/2026): `...extrasPublicos` vem ANTES dos campos
       // fixos — antes ele vinha por último e podia sobrescrever os zeros
       // iniciais (nivel 1, xp 0, xpTemporada 0, moedas 0) com valores
@@ -128,6 +149,7 @@ export function AuthProvider({ children }) {
         checkinsTotal: 0,
         streak: 0,
         criadoEm: new Date().toISOString(),
+        ...(indicadoPor ? { indicadoPor } : {}),
       }
       await setDoc(userRef, novoPerfil)
       // Dados pessoais no documento privado (só o dono lê — ver regras).
