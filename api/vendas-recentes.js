@@ -36,9 +36,12 @@ export default async function handler(req, res) {
       .where('status', '==', 'aprovado')
       .limit(200)
       .get()
+    // aprovadoEm é gravado pelo webhook; compra creditada manualmente
+    // pode não tê-lo — aí vale o criadoEm como data da venda.
+    const dataVenda = (doc) => String(doc.data().aprovadoEm || doc.data().criadoEm || '')
     const docs = snap.docs
-      .filter((doc) => String(doc.data().aprovadoEm || '') > desde)
-      .sort((a, b) => String(a.data().aprovadoEm).localeCompare(String(b.data().aprovadoEm)))
+      .filter((doc) => dataVenda(doc) > desde)
+      .sort((a, b) => dataVenda(a).localeCompare(dataVenda(b)))
       .slice(0, 50)
 
     const vendas = []
@@ -56,7 +59,7 @@ export default async function handler(req, res) {
         moedas: Number(compra.moedas) || pacote?.moedas || null,
         pacoteId: compra.pacoteId || null,
         preco: pacote?.preco ?? null,
-        aprovadoEm: compra.aprovadoEm || null,
+        aprovadoEm: compra.aprovadoEm || compra.criadoEm || null,
       })
     }
     return res.status(200).json({ ok: true, vendas })
