@@ -700,10 +700,52 @@ service cloud.firestore {
               || (adicionados.size() == 1 && cobranca == 300
                   && deltaNum('caixasAbertas') == 1
                   && adicionados.hasAny(idsCatalogo()))
+              // Exclusivos de Domingo — ver compraDomingoValida(). A
+              // guarda de preço vem antes: compra comum que casa num
+              // ramo acima nem chega aqui (curto-circuito do ||), e a
+              // oferta do dia (80% do catálogo) nunca cobra 300/600/
+              // 700/900, então também não paga o custo deste ramo.
+              || (adicionados.size() == 1
+                  && (cobranca == 300 || cobranca == 600
+                      || cobranca == 700 || cobranca == 900)
+                  && compraDomingoValida(adicionados, cobranca))
               // FUNC-6: oferta do dia — ver ofertaDoDiaValida().
               || (adicionados.size() == 1
                   && ofertaDoDiaValida(adicionados, cobranca))
             ));
+      }
+
+      // Exclusivos de Domingo (11 dez 2026): 2 itens novos por tipo,
+      // só no domingo, preço premium por tipo (titulo/cor-nick 600,
+      // moldura/tema 700, banner 900, emote 300 — sincronizado com
+      // PRECOS_DOMINGO em src/utils/itensDomingo.js). O id é
+      // dom_<AAAAMMDD>_<tipo>_<1|2> com a data do domingo em
+      // America/Sao_Paulo. Como a linguagem de regras não extrai o
+      // elemento de um conjunto, a conferência monta os ids válidos
+      // DESTE domingo e exige que o adicionado seja um deles, pelo
+      // preço do tipo — fora do domingo (ou com data de outro
+      // domingo), nenhum id casa. request.time é UTC; São Paulo é
+      // UTC-3 fixo (sem horário de verão desde 2019), então
+      // request.time - 3h dá a data/hora local. dayOfWeek(): 1 =
+      // domingo. Em função separada e atrás da guarda de preço em
+      // compraValida() para não custar orçamento nas outras compras
+      // (bug da caixa, 11 dez 2026).
+      function compraDomingoValida(adicionados, cobranca) {
+        let local = request.time - duration.value(3, 'h');
+        let prefixo = 'dom_' + string(local.year())
+          + (local.month() < 10 ? '0' : '') + string(local.month())
+          + (local.day() < 10 ? '0' : '') + string(local.day()) + '_';
+        return local.dayOfWeek() == 1
+          && ((cobranca == 600 && adicionados.difference([
+                prefixo + 'titulo_1', prefixo + 'titulo_2',
+                prefixo + 'cor-nick_1', prefixo + 'cor-nick_2'].toSet()).size() == 0)
+            || (cobranca == 700 && adicionados.difference([
+                prefixo + 'moldura_1', prefixo + 'moldura_2',
+                prefixo + 'tema_1', prefixo + 'tema_2'].toSet()).size() == 0)
+            || (cobranca == 900 && adicionados.difference([
+                prefixo + 'banner_1', prefixo + 'banner_2'].toSet()).size() == 0)
+            || (cobranca == 300 && adicionados.difference([
+                prefixo + 'emote_1', prefixo + 'emote_2'].toSet()).size() == 0));
       }
 
       // FUNC-6: oferta do dia — 1 item, cobrado a 80% do preço do
@@ -728,10 +770,11 @@ service cloud.firestore {
           && cobranca == (precoOntem / 5) * 4;
       }
 
-      // itensComprados: no máximo 100 itens (o catálogo tem 42), e
-      // qualquer adição tem que ser uma compra válida (ver
-      // compraValida — cada ramo já limita os ids adicionados ao
-      // catálogo). A conferência da lista INTEIRA contra o catálogo
+      // itensComprados: no máximo 300 itens (catálogo fixo tem 42; o
+      // teto subiu de 100 com os Exclusivos de Domingo — 12 itens
+      // novos por semana encheriam 100 em ~5 domingos de colecionador),
+      // e qualquer adição tem que ser uma compra válida (ver
+      // compraValida — cada ramo já limita os ids adicionados). A conferência da lista INTEIRA contra o catálogo
       // saiu daqui: custava orçamento de avaliação em toda compra e
       // negava a compra de contas com resíduo legado na lista (o
       // cliente limpa o resíduo na própria escrita — limpezaColecao
@@ -740,7 +783,7 @@ service cloud.firestore {
       function itensCompradosValidos() {
         let lista = request.resource.data.get('itensComprados', []);
         return lista is list
-          && lista.size() <= 100
+          && lista.size() <= 300
           && compraValida();
       }
 
@@ -859,7 +902,8 @@ service cloud.firestore {
       // (presentear). Nada pode ser removido e nenhum outro campo muda.
       // CR-2: os itens adicionados têm que ser ids válidos do catálogo,
       // no máximo 3 por escrita (o tamanho de um conjunto) e a lista
-      // final tem no máximo 100 itens — sem isso, um terceiro inflava
+      // final tem no máximo 300 itens (mesmo teto de
+      // itensCompradosValidos) — sem isso, um terceiro inflava
       // itensComprados da vítima com qualquer string até o limite de 1 MB.
       // A cobrança das moedas continua acontecendo no documento de quem
       // presenteia (update do dono) — as regras não conseguem amarrar as
@@ -870,7 +914,7 @@ service cloud.firestore {
         let adicionados = novos.difference(antigos);
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itensComprados'])
           && request.resource.data.get('itensComprados', []) is list
-          && request.resource.data.get('itensComprados', []).size() <= 100
+          && request.resource.data.get('itensComprados', []).size() <= 300
           && antigos.difference(novos).size() == 0
           && adicionados.size() >= 1
           && adicionados.size() <= 3
@@ -881,6 +925,8 @@ service cloud.firestore {
       // tipos equipáveis e valores sempre string (id do catálogo).
       // CR-2: cada id equipado tem que estar em itensComprados (o item
       // precisa ter sido comprado) — conferido contra a lista NOVA.
+      // Exclusivo de domingo equipado passa por aqui sem ramo próprio:
+      // a conferência é de POSSE, não de catálogo fixo.
       // ATENÇÃO: NÃO usar m.get('tipo') aqui — o compilador de regras
       // rejeita/quebra .get() sobre mapa em variável `let` (o deploy
       // avisou "Incorrect number of arguments supplied to function: get"
