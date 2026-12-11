@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { doc, updateDoc } from 'firebase/firestore'
+import { doc, updateDoc, increment } from 'firebase/firestore'
 import { db } from '../firebase'
 import { todayISO } from '../lib/constants'
 import { CONQUISTAS, gerarIdConquistas, filtrarConquistasValidas } from '../utils/rpg'
@@ -48,7 +48,14 @@ export default function ConquistasScreen({ onNavigate }) {
     if (novas.length === 0) return
 
     const atualizadas = [...salvas, ...novas]
-    updateDoc(doc(db, 'users', user.uid), { conquistas: atualizadas }).catch((err) => {
+    // FUNC-3: cada conquista nova paga 50 moedas (SEM XP, para não
+    // inflar ranking/ligas). Atômico: se a escrita falhar, as
+    // conquistas não são persistidas e a próxima tentativa tenta de
+    // novo sem duplicar — o pagamento só existe junto com a conquista.
+    updateDoc(doc(db, 'users', user.uid), {
+      conquistas: atualizadas,
+      moedas: increment(50 * novas.length),
+    }).catch((err) => {
       console.error('Erro ao salvar conquistas:', err)
     })
 
@@ -56,7 +63,7 @@ export default function ConquistasScreen({ onNavigate }) {
       if (anunciadasRef.current.has(id)) return
       anunciadasRef.current.add(id)
       const conquista = CONQUISTAS.find((c) => c.id === id)
-      if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}!`, 'success')
+      if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}! +50 moedas`, 'success')
       // Notificação instantânea da conquista (fire-and-forget)
       notificarConquista(user.uid, id).catch((err) =>
         console.error('Erro ao notificar conquista:', err)

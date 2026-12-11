@@ -315,7 +315,7 @@ service cloud.firestore {
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
           && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
           && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
-          && (!chaves.hasAny(['conquistas']) || novo.get('conquistas', []) is list)
+          && (!chaves.hasAny(['conquistas']) || conquistasValidas())
           && (!chaves.hasAny(['itensComprados']) || itensCompradosValidos())
           // AL-11/M-3/M-14: academia, localização do último check-in, liga
           // do mês anterior e fcmTokens só podem ser REMOVIDOS do documento
@@ -389,9 +389,32 @@ service cloud.firestore {
       // caem numa compra ou presente (no máximo 1.500, o preço do item
       // mais caro). O crédito do Mercado Pago é feito pelo servidor
       // (Admin SDK) e não passa por estas regras.
+      // FUNC-3 (carve-out): quando a lista de conquistas cresce, permite
+      // +50 moedas por conquista nova (1..8), SEM ganho de XP
+      // (deltaNum('xp') == 0). O nº de ids novos é a diferença de
+      // conjuntos (novo menos antigo); conquistasValidas() já garante
+      // que todos os ids novos são conhecidos.
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
-        return dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp');
+        let nNovas = request.resource.data.get('conquistas', []).toSet()
+          .difference(resource.data.get('conquistas', []).toSet()).size();
+        return (dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp'))
+          || (nNovas >= 1 && nNovas <= 8
+              && deltaNum('xp') == 0 && dMoedas == 50 * nNovas);
+      }
+
+      // FUNC-3: conquistas — lista de no máximo 8 ids, todos no conjunto
+      // conhecido (o mesmo de CONQUISTAS_IDS em src/utils/rpg.js).
+      function idsConquistas() {
+        return ['primeiro_checkin', 'streak_3', 'streak_7', 'streak_30',
+          'lvl_5', 'fotos_5', 'amigos_3', 'meta_perfeita'];
+      }
+
+      function conquistasValidas() {
+        let lista = request.resource.data.get('conquistas', []);
+        return lista is list
+          && lista.size() <= 8
+          && lista.toSet().difference(idsConquistas().toSet()).size() == 0;
       }
 
       // FUNC-2 — escudos de sequência: valor novo 0..3 e delta -1..+1
