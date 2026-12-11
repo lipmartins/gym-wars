@@ -1064,7 +1064,7 @@ export default function LojaScreen({ onNavigate }) {
                     <Avatar photoURL={amigo.photoURL} nome={nomeExibicao(amigo)} size="sm" frame={itemEquipadoPorTipo(amigo, 'moldura')} />
                     <span className="flex-1 min-w-0">
                       <span className="block text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</span>
-                      <span className="block text-[10px] text-gray-400">Nível {amigo.nivel || 1}</span>
+                      <span className="block text-[10px] text-gray-400">Nível {calcularProgressoRPG(amigo.xp || 0).nivel}</span>
                     </span>
                     {presenteandoUid === amigo.id ? (
                       <span className="text-xs text-pink-300 font-bold">Enviando...</span>

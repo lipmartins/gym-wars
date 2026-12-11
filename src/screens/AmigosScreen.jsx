@@ -7,6 +7,7 @@ import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../ut
 import { notificarConviteAmizade, assinarNotificacoes, marcarTodasComoLidas } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
+import { calcularProgressoRPG } from '../lib/constants'
 import FeedAmigos from '../components/FeedAmigos'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
@@ -749,7 +750,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                           </div>
                           <div>
                             <p className="text-xs font-bold" style={corNickname(u) ? { color: corNickname(u) } : { color: '#fff' }}>@{nomeExibicao(u)}</p>
-                            <p className="text-[10px] text-gray-400">Lvl {u.nivel || 1}</p>
+                            <p className="text-[10px] text-gray-400">Lvl {calcularProgressoRPG(u.xp || 0).nivel}</p>
                           </div>
                         </div>
 
@@ -949,7 +950,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
-                        <p className="text-[10px] text-gray-400">Lvl {amigo.nivel || 1}</p>
+                        <p className="text-[10px] text-gray-400">Lvl {calcularProgressoRPG(amigo.xp || 0).nivel}</p>
                       </div>
                     </div>
 
