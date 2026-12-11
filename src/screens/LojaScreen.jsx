@@ -55,9 +55,10 @@ export default function LojaScreen({ onNavigate }) {
   const [previaItem, setPreviaItem] = useState(null)
   // Compra com confirmação: item/conjunto aguardando o "Confirmar".
   const [confirmacaoCompra, setConfirmacaoCompra] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto }
-  // Compra concluída: modal persistente com "Equipar agora" (nunca
-  // equipa sozinho — só quando o usuário pede).
-  const [compraConcluida, setCompraConcluida] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto }
+  // Compra concluída: modal persistente. Item único já vem auto-equipado
+  // (ver confirmarCompra); "Equipar agora" só aparece se o auto-equipar
+  // falhou, ou para conjuntos. Inclui jaEquipado quando aplicável.
+  const [compraConcluida, setCompraConcluida] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto, jaEquipado? }
 
   const moedas = usuarioDados?.moedas || 0
   const comprados = useMemo(
@@ -202,7 +203,17 @@ export default function LojaScreen({ onNavigate }) {
       if (resultado.sucesso) {
         setConfirmacaoCompra(null)
         setPreviaItem(null)
-        setCompraConcluida(alvo)
+        // Auto-equipa item único (menos figurinha, que não é equipável):
+        // comprar um banner/título/moldura já troca o perfil na hora —
+        // antes, era preciso tocar em "Equipar agora" e o perfil não
+        // mudava sozinho. Conjuntos não são auto-equipados (trocariam
+        // vários itens de uma vez) e continuam com "Equipar agora".
+        let jaEquipado = false
+        if (alvo.tipo === 'item' && alvo.item.tipo !== 'emote') {
+          const eq = await equiparItem(user.uid, alvo.item)
+          jaEquipado = eq.sucesso
+        }
+        setCompraConcluida({ ...alvo, jaEquipado })
       } else if (resultado.jaComprado) {
         showToast(
           alvo.tipo === 'conjunto'
@@ -848,8 +859,9 @@ export default function LojaScreen({ onNavigate }) {
       )}
 
       {/* Modal pós-compra: fica na tela até o usuário escolher — não é
-          só um toast de 3s. Equipar só acontece se ele tocar em
-          "Equipar agora"; nunca é automático. */}
+          só um toast de 3s. Item único já vem auto-equipado (ver
+          confirmarCompra); o botão "Equipar agora" só aparece se o
+          auto-equipar falhou, ou para conjuntos. */}
       {compraConcluida && (
         <div
           className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
@@ -868,25 +880,39 @@ export default function LojaScreen({ onNavigate }) {
             <p className="text-xs text-gray-400">
               {compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote'
                 ? 'A figurinha já está na sua coleção — é só usar no chat.'
-                : 'Quer equipar agora ou deixar para depois?'}
+                : compraConcluida.jaEquipado
+                  ? 'Já está equipado no seu perfil!'
+                  : 'Quer equipar agora ou deixar para depois?'}
             </p>
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCompraConcluida(null)}
-                className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
-              >
-                Depois
-              </button>
-              {!(compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote') && (
+              {compraConcluida.jaEquipado ? (
                 <button
                   type="button"
-                  onClick={handleEquiparCompraConcluida}
-                  disabled={equipandoId !== null}
-                  className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                  onClick={() => { setCompraConcluida(null); onNavigate && onNavigate('perfil') }}
+                  className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
                 >
-                  {equipandoId !== null ? 'Equipando...' : 'Equipar agora'}
+                  Ver no perfil
                 </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCompraConcluida(null)}
+                    className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
+                  >
+                    Depois
+                  </button>
+                  {!(compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote') && (
+                    <button
+                      type="button"
+                      onClick={handleEquiparCompraConcluida}
+                      disabled={equipandoId !== null}
+                      className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                    >
+                      {equipandoId !== null ? 'Equipando...' : 'Equipar agora'}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
