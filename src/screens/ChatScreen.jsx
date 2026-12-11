@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, arrayUnion, limit, writeBatch } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, arrayUnion, limit, startAfter, writeBatch } from 'firebase/firestore'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { criarNotificacao } from '../utils/notificacoes'
 import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
@@ -28,6 +28,11 @@ export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
   const [mensagens, setMensagens] = useState([])
+  // Páginas mais antigas carregadas sob demanda ("Carregar mensagens
+  // mais antigas"): o listener ao vivo traz só as 50 mais recentes.
+  const [mensagensAntigas, setMensagensAntigas] = useState([])
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false)
+  const [temMaisAntigas, setTemMaisAntigas] = useState(true)
   const [texto, setTexto] = useState('')
   const boxRef = useRef(null)
   // Estado de carregamento do histórico: true até o primeiro snapshot
@@ -82,6 +87,8 @@ export default function ChatScreen({ context, onNavigate }) {
 
     setCarregando(true)
     setErroCarregar(false)
+    setMensagensAntigas([])
+    setTemMaisAntigas(true)
     const q = query(collectionRef, orderBy('createdAt', 'desc'), limit(50))
 
     const unsub = onSnapshot(
@@ -154,6 +161,37 @@ export default function ChatScreen({ context, onNavigate }) {
 
   const souAdminGrupo = tipo === 'grupo' && dadosGrupo?.criadorUid === user?.uid
 
+  // Carregar uma página mais antiga do histórico (50 por vez, a partir
+  // da mensagem mais antiga já carregada). Sem isso, as mensagens além
+  // das 50 mais recentes ficariam inalcançáveis.
+  const carregarMaisAntigas = async () => {
+    if (carregandoAntigas || !temMaisAntigas || !chatIdFinal || !tipo) return
+    const todas = [...mensagensAntigas, ...mensagens]
+    const maisAntiga = todas[0]
+    if (!maisAntiga?.createdAt) return
+    let collectionRef
+    if (tipo === 'grupo') {
+      collectionRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
+    } else {
+      collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
+    }
+    setCarregandoAntigas(true)
+    try {
+      const q = query(collectionRef, orderBy('createdAt', 'desc'), startAfter(maisAntiga.createdAt), limit(50))
+      const snap = await getDocs(q)
+      const pagina = []
+      snap.forEach((docSnap) => pagina.push({ id: docSnap.id, ...docSnap.data() }))
+      pagina.reverse()
+      setMensagensAntigas((atual) => [...pagina, ...atual])
+      if (pagina.length < 50) setTemMaisAntigas(false)
+    } catch (err) {
+      console.error('Erro ao carregar mensagens mais antigas:', err)
+      toast.showToast('Não foi possível carregar as mensagens mais antigas.', 'error')
+    } finally {
+      setCarregandoAntigas(false)
+    }
+  }
+
   // Rolar para o final quando novas mensagens chegarem
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
@@ -162,7 +200,7 @@ export default function ChatScreen({ context, onNavigate }) {
   // Carrega a cor de nickname dos remetentes do histórico (para colorir
   // o nome de quem enviou). Só busca os uids ainda não carregados.
   useEffect(() => {
-    const ids = [...new Set(mensagens.map((m) => m.senderId).filter(Boolean))]
+    const ids = [...new Set([...mensagensAntigas, ...mensagens].map((m) => m.senderId).filter(Boolean))]
     const faltando = ids.filter((uid) => uid !== user?.uid && !coresCarregadasRef.current.has(uid))
     if (faltando.length === 0) return
     faltando.forEach((uid) => coresCarregadasRef.current.add(uid))
@@ -178,7 +216,7 @@ export default function ChatScreen({ context, onNavigate }) {
       })
       .catch((err) => console.error('Erro ao carregar cor de nickname:', err))
     return () => { cancelado = true }
-  }, [mensagens, user?.uid])
+  }, [mensagens, mensagensAntigas, user?.uid])
 
   // 2. Enviar Mensagem garantindo a criação do documento do chat privado
   const enviarMensagem = async (t, emote = null, fotoURL = null) => {
@@ -440,13 +478,14 @@ export default function ChatScreen({ context, onNavigate }) {
   // mensagens enviadas DEPOIS de apagar. Mensagem com createdAt nulo
   // (pendente, acabou de ser enviada) sempre aparece. Sem apagadoEm, tudo.
   const apagadoEmUid = tipo === 'privado' && user?.uid && apagadoEm ? apagadoEm[user.uid] : null
-  const mensagensVisiveis = apagadoEmUid
-    ? mensagens.filter((m) => {
+  const filtrarPorApagado = (lista) => apagadoEmUid
+    ? lista.filter((m) => {
         if (!m.createdAt) return true
         const ts = typeof m.createdAt.toMillis === 'function' ? m.createdAt.toMillis() : null
         return ts === null ? true : ts > apagadoEmUid.toMillis()
       })
-    : mensagens
+    : lista
+  const mensagensVisiveis = [...filtrarPorApagado(mensagensAntigas), ...filtrarPorApagado(mensagens)]
 
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
@@ -497,7 +536,19 @@ export default function ChatScreen({ context, onNavigate }) {
         ) : mensagensVisiveis.length === 0 ? (
           <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
         ) : (
-          mensagensVisiveis.map((m) => {
+          <>
+          {(mensagens.length >= 50 || mensagensAntigas.length > 0) && temMaisAntigas && (
+            <div className="text-center">
+              <button
+                onClick={carregarMaisAntigas}
+                disabled={carregandoAntigas}
+                className="text-xs text-brand font-bold underline disabled:opacity-50 py-2 px-2"
+              >
+                {carregandoAntigas ? 'A carregar...' : 'Carregar mensagens mais antigas'}
+              </button>
+            </div>
+          )}
+          {mensagensVisiveis.map((m) => {
             const souEu = m.senderId === user?.uid
             // Cor do nickname de quem enviou (a própria vem do perfil
             // logado; a dos outros, do mapa carregado do histórico).
@@ -551,7 +602,8 @@ export default function ChatScreen({ context, onNavigate }) {
                 )}
               </div>
             )
-          })
+          })}
+          </>
         )}
       </div>
 
