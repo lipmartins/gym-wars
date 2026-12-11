@@ -6,7 +6,23 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, s
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { criarNotificacao } from '../utils/notificacoes'
 import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
-import { ehFotoSegura } from '../utils/photoStorage'
+import { ehFotoSegura, prepararFotoParaChat } from '../utils/photoStorage'
+
+// Hora da mensagem: HH:mm se for hoje, dd/MM HH:mm se for outro dia.
+function formatarHoraMensagem(createdAt) {
+  if (!createdAt) return ''
+  let data = null
+  if (typeof createdAt.toDate === 'function') data = createdAt.toDate()
+  else if (typeof createdAt.seconds === 'number') data = new Date(createdAt.seconds * 1000)
+  else if (typeof createdAt === 'string' || typeof createdAt === 'number') data = new Date(createdAt)
+  if (!data || Number.isNaN(data.getTime())) return ''
+  const hoje = new Date()
+  const mesmoDia = data.getDate() === hoje.getDate()
+    && data.getMonth() === hoje.getMonth()
+    && data.getFullYear() === hoje.getFullYear()
+  const hora = data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return mesmoDia ? hora : `${data.toLocaleDateString('pt-BR')} ${hora}`
+}
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -14,6 +30,16 @@ export default function ChatScreen({ context, onNavigate }) {
   const [mensagens, setMensagens] = useState([])
   const [texto, setTexto] = useState('')
   const boxRef = useRef(null)
+  // Estado de carregamento do histórico: true até o primeiro snapshot
+  // (ou erro) — sem ele, a tela mostra "Nenhuma mensagem ainda" enquanto
+  // o histórico ainda está chegando (falso estado vazio).
+  const [carregando, setCarregando] = useState(true)
+  const [erroCarregar, setErroCarregar] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
+  // "Enviando": trava o botão de enviar contra duplo envio.
+  const [enviando, setEnviando] = useState(false)
+  const textareaRef = useRef(null)
+  const fotoInputRef = useRef(null)
   // Mapa uid -> timestamp de quando cada um apagou a conversa (só privado).
   // Mensagens anteriores a esse timestamp não são exibidas para quem apagou.
   const [apagadoEm, setApagadoEm] = useState(null)
@@ -41,6 +67,9 @@ export default function ChatScreen({ context, onNavigate }) {
   const chatIdFinal = tipo === 'grupo' ? id : obterChatIdPrivado(user?.uid, id)
 
   // 1. Carregar histórico de mensagens em tempo real
+  // Limite de 50 mensagens (as mais recentes): carregar o histórico
+  // inteiro sem limite pesava a abertura do chat. A query vem em ordem
+  // decrescente e é invertida na exibição (mais antiga no topo).
   useEffect(() => {
     if (!chatIdFinal || !tipo) return
 
@@ -51,23 +80,29 @@ export default function ChatScreen({ context, onNavigate }) {
       collectionRef = collection(db, 'chats_privados', chatIdFinal, 'mensagens')
     }
 
-    const q = query(collectionRef, orderBy('createdAt', 'asc'))
+    setCarregando(true)
+    setErroCarregar(false)
+    const q = query(collectionRef, orderBy('createdAt', 'desc'), limit(50))
 
     const unsub = onSnapshot(
       q,
       (snap) => {
         const arr = []
         snap.forEach((docSnap) => arr.push({ id: docSnap.id, ...docSnap.data() }))
-        setMensagens(arr)
+        // Inverte: a query traz da mais recente para a mais antiga.
+        setMensagens(arr.reverse())
+        setCarregando(false)
       },
       (err) => {
         console.error('Erro ao carregar mensagens do chat:', err)
+        setCarregando(false)
+        setErroCarregar(true)
         toast.showToast('Não foi possível carregar as mensagens.', 'error')
       }
     )
 
     return () => unsub()
-  }, [chatIdFinal, tipo])
+  }, [chatIdFinal, tipo, tentativa])
 
   // 1b. Escutar o documento pai do chat privado (só privado) para obter o
   // apagadoEm de forma reativa. O "apagar só para mim" (apagadoEm) é
@@ -146,7 +181,7 @@ export default function ChatScreen({ context, onNavigate }) {
   }, [mensagens, user?.uid])
 
   // 2. Enviar Mensagem garantindo a criação do documento do chat privado
-  const enviarMensagem = async (t, emote = null) => {
+  const enviarMensagem = async (t, emote = null, fotoURL = null) => {
     if (!t || !chatIdFinal || !user?.uid) return
 
     if (tipo === 'privado') {
@@ -178,6 +213,7 @@ export default function ChatScreen({ context, onNavigate }) {
       user: nomeExibicao(usuarioDados),
       texto: t,
       ...(emote ? { emote } : {}),
+      ...(fotoURL ? { fotoURL } : {}),
       createdAt: serverTimestamp(),
     })
 
@@ -195,8 +231,11 @@ export default function ChatScreen({ context, onNavigate }) {
 
   const enviar = async () => {
     const t = texto.trim()
-    if (!t || !chatIdFinal || !user?.uid) return
+    if (!t || !chatIdFinal || !user?.uid || enviando) return
     setTexto('')
+    // Volta a altura do textarea ao tamanho inicial
+    if (textareaRef.current) textareaRef.current.style.height = 'auto'
+    setEnviando(true)
 
     try {
       await enviarMensagem(t)
@@ -204,6 +243,59 @@ export default function ChatScreen({ context, onNavigate }) {
       console.error("Erro ao enviar mensagem:", e)
       toast.showToast('Erro ao enviar mensagem.', 'error')
       setTexto(t)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  // Enviar foto da câmera/galeria: lê o arquivo, prepara com os mesmos
+  // limites/validações do check-in (prepararFotoParaChat) e envia como
+  // mensagem com fotoURL. Se a foto não couber nem reduzida, avisa e
+  // não envia nada.
+  const enviarFoto = async (e) => {
+    const arquivo = e.target.files?.[0]
+    // Limpa o input para permitir enviar a mesma foto de novo
+    e.target.value = ''
+    if (!arquivo || !chatIdFinal || !user?.uid || enviando) return
+    if (!arquivo.type.startsWith('image/')) {
+      toast.showToast('Escolha um arquivo de imagem.', 'error')
+      return
+    }
+    setEnviando(true)
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(new Error('Não foi possível ler a foto.'))
+        reader.readAsDataURL(arquivo)
+      })
+      const fotoURL = await prepararFotoParaChat(dataUrl)
+      if (!fotoURL) {
+        toast.showToast('A foto era grande demais para o chat e não foi enviada.', 'error')
+        return
+      }
+      await enviarMensagem('📷 Foto', null, fotoURL)
+    } catch (err) {
+      console.error('Erro ao enviar foto no chat:', err)
+      toast.showToast('Não foi possível enviar a foto.', 'error')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  // Textarea auto-expansível: cresce até 120px e depois rola por dentro.
+  const ajustarAlturaTextarea = () => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }
+
+  const handleKeyTextarea = (e) => {
+    // Enter envia; Shift+Enter quebra a linha.
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      enviar()
     }
   }
 
@@ -265,10 +357,6 @@ export default function ChatScreen({ context, onNavigate }) {
         )
       )
     }
-  }
-
-  const handleKey = (e) => {
-    if (e.key === 'Enter') enviar()
   }
 
   // 3. Apagar uma mensagem própria (grupo ou privado)
@@ -362,18 +450,19 @@ export default function ChatScreen({ context, onNavigate }) {
 
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
-      <div className="flex justify-between items-center border-b border-gray-800 pb-2">
-        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="text-xs text-brand flex items-center gap-1 font-bold">
+      <div className="flex justify-between items-center gap-2 border-b border-gray-800 pb-2">
+        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
-        <h2 className="text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
+        <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
         {tipo === 'privado' ? (
+          // "Apagar só para mim": esconde a conversa da minha lista; a
+          // outra pessoa continua vendo tudo.
           <button
             onClick={apagarConversa}
-            title="Apagar conversa só para mim"
-            className="w-12 flex justify-end text-red-400/70 hover:text-red-400 text-sm"
+            className="shrink-0 text-red-400/80 hover:text-red-400 text-[11px] font-bold px-2 py-2 rounded-lg flex items-center gap-1"
           >
-            <i className="fa-solid fa-trash"></i>
+            <i className="fa-solid fa-trash"></i> Apagar só para mim
           </button>
         ) : souAdminGrupo ? (
           // Chat de grupo, sou o admin do clã: "Apagar conversa" apaga
@@ -382,18 +471,30 @@ export default function ChatScreen({ context, onNavigate }) {
           // mensagens, uma a uma, no balão de cada uma.
           <button
             onClick={apagarConversaGrupo}
-            title="Apagar conversa (todas as mensagens do clã)"
-            className="w-12 flex justify-end text-red-400/70 hover:text-red-400 text-sm"
+            title="Apagar TODAS as mensagens deste clã, para todos os membros"
+            className="shrink-0 text-red-400/80 hover:text-red-400 text-[11px] font-bold px-2 py-2 rounded-lg flex items-center gap-1"
           >
-            <i className="fa-solid fa-trash"></i>
+            <i className="fa-solid fa-trash"></i> Apagar conversa
           </button>
         ) : (
-          <span className="w-12"></span>
+          <span className="shrink-0 w-2"></span>
         )}
       </div>
 
       <div ref={boxRef} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex-1 overflow-y-auto space-y-3">
-        {mensagensVisiveis.length === 0 ? (
+        {carregando ? (
+          <p className="text-xs text-gray-500 text-center mt-4 animate-pulse">A carregar mensagens...</p>
+        ) : erroCarregar ? (
+          <div className="text-center mt-4 space-y-2">
+            <p className="text-red-400 text-sm font-bold">Não foi possível carregar as mensagens.</p>
+            <button
+              onClick={() => setTentativa((t) => t + 1)}
+              className="text-xs text-brand font-bold underline"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : mensagensVisiveis.length === 0 ? (
           <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
         ) : (
           mensagensVisiveis.map((m) => {
@@ -433,13 +534,19 @@ export default function ChatScreen({ context, onNavigate }) {
                     {m.texto}
                   </div>
                 )}
+                {/* Hora da mensagem (HH:mm hoje, data + hora nos outros dias) */}
+                {formatarHoraMensagem(m.createdAt) && (
+                  <span className="text-[9px] text-gray-500 mt-0.5">
+                    {formatarHoraMensagem(m.createdAt)}
+                  </span>
+                )}
                 {souEu && (
                   <button
                     onClick={() => apagarMensagem(m.id)}
                     title="Apagar mensagem"
-                    className="text-[10px] text-gray-500 hover:text-red-400 mt-0.5"
+                    className="text-[11px] font-bold text-gray-500 hover:text-red-400 mt-0.5 px-2 py-1.5 min-h-[32px] rounded-lg flex items-center gap-1"
                   >
-                    <i className="fa-solid fa-trash"></i>
+                    <i className="fa-solid fa-trash"></i> Apagar
                   </button>
                 )}
               </div>
@@ -488,25 +595,53 @@ export default function ChatScreen({ context, onNavigate }) {
         </div>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 items-end">
         <button
           onClick={() => setMostrarEmotes((v) => !v)}
           title="Enviar figurinha"
           aria-label="Enviar figurinha"
-          className={`shrink-0 px-3 rounded-lg border text-lg transition-colors ${mostrarEmotes ? 'bg-brand text-black border-brand' : 'bg-gray-900 border-gray-700 text-gray-200 hover:border-brand'}`}
+          className={`shrink-0 px-3 py-3 rounded-lg border text-lg transition-colors ${mostrarEmotes ? 'bg-brand text-black border-brand' : 'bg-gray-900 border-gray-700 text-gray-200 hover:border-brand'}`}
         >
           <i className="fa-regular fa-face-smile"></i>
         </button>
+        {/* Anexo de foto (câmera/galeria): mesmos limites e validações
+            do check-in (prepararFotoParaChat). */}
+        <button
+          onClick={() => !enviando && fotoInputRef.current?.click()}
+          disabled={enviando}
+          title="Enviar foto"
+          aria-label="Enviar foto"
+          className="shrink-0 px-3 py-3 rounded-lg border bg-gray-900 border-gray-700 text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
+        >
+          <i className="fa-solid fa-camera"></i>
+        </button>
         <input
-          type="text"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={handleKey}
-          placeholder="Digite sua mensagem..."
-          className="flex-1 bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+          ref={fotoInputRef}
+          type="file"
+          accept="image/*"
+          onChange={enviarFoto}
+          className="hidden"
         />
-        <button onClick={enviar} className="bg-brand text-black font-bold px-4 rounded-lg hover:opacity-90">
-          <i className="fa-solid fa-paper-plane"></i>
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={texto}
+          onChange={(e) => { setTexto(e.target.value); ajustarAlturaTextarea() }}
+          onKeyDown={handleKeyTextarea}
+          placeholder="Digite sua mensagem... (Enter envia, Shift+Enter quebra a linha)"
+          className="flex-1 bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand resize-none overflow-y-auto max-h-[120px]"
+        />
+        <button
+          onClick={enviar}
+          disabled={enviando || !texto.trim()}
+          aria-label="Enviar mensagem"
+          className="bg-brand text-black font-bold px-4 py-3 rounded-lg hover:opacity-90 disabled:opacity-50"
+        >
+          {enviando ? (
+            <i className="fa-solid fa-spinner fa-spin"></i>
+          ) : (
+            <i className="fa-solid fa-paper-plane"></i>
+          )}
         </button>
       </div>
     </section>
