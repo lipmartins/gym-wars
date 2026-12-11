@@ -22,7 +22,8 @@
 //    evolucao/{uid}/{registroId}/{angulo}/{ts}.jpg — Minha Evolução (frente/costas/lado)
 //
 //  LIMITES IMPORTANTES
-//  - Só imagens (image/*) e no máximo 5 MB por arquivo. O código hoje NÃO
+//  - Só imagens JPEG/PNG/WebP e no máximo 5 MB por arquivo (B-1: nada de
+//    SVG com JavaScript). O código hoje NÃO
 //    valida tipo nem tamanho antes de enviar (ver relatorio.md, P2-10) —
 //    valide também no app para dar erro amigável antes do upload.
 //  - As regras valem para acesso pelo SDK do Firebase. A URL de download
@@ -45,9 +46,12 @@ service firebase.storage {
       return isAuth() && request.auth.uid == uid;
     }
 
-    // Só imagens, até 5 MB.
+    // Só imagens JPEG/PNG/WebP, até 5 MB. B-1: o `image/.*` anterior
+    // aceitava image/svg+xml — um SVG com JavaScript enviado direto
+    // pelo SDK seria servido como imagem. O app já só envia esses três
+    // tipos no cliente.
     function imagemValida() {
-      return request.resource.contentType.matches('image/.*')
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
         && request.resource.size < 5 * 1024 * 1024;
     }
 

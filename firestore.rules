@@ -23,6 +23,16 @@
 //    do catálogo (CR-2). Isso NÃO elimina a fraude: quem souber usar o
 //    console do navegador pode repetir escritas de +100. A proteção real
 //    exige Cloud Functions (ver relatorio.md, achado P0-2).
+//  - Rodada de dez/2026 (scan 10/12, achados AL/M/B): equipar só o
+//    comprado (AL-3), semana/mês validados (AL-6/AL-7), check-in
+//    monotônico (AL-8), notificações verificadas por tipo (AL-9), GPS e
+//    academia só no privado (AL-11), perfil nasce zerado (M-1), amizade
+//    só com solicitação (M-2), sem fcmTokens no público (M-3), DM e
+//    duelo só para usuário existente (M-4/B-7), grupo só o criador
+//    adiciona (M-5), solicitação com id determinístico (M-6), sem
+//    `is int` (M-13), ligaMesAnterior não-gravável (M-14) e
+//    endurecimentos B-2/B-4/B-5/B-6. AL-12 (enumeração via list
+//    paginada) NÃO tem correção só com regras — precisa de backend.
 //  - Fotos de evolução são privadas no Firestore, e as fotos antigas
 //    (`historicoFotos`) agora vivem no documento privado
 //    `users/{uid}/privado/dados` (só o dono lê) — ver achado P1-5.
@@ -98,11 +108,67 @@ service cloud.firestore {
     }
 
     function mesValido(m) {
-      return m is string && m.matches('^\\d{4}-\\d{2}$');
+      return m is string && m.matches('^\\d{4}-(0[1-9]|1[0-2])$');
     }
 
     function urlValida(u) {
       return u is string && u.size() <= 500000;
+    }
+
+    // Data ISO 'AAAA-MM-DD' com mês 01-12 e dia 01-31.
+    function dataISOValida(s) {
+      return s is string
+        && s.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    // Converte 'AAAA-MM-DD' em timestamp (meia-noite UTC). Só chamar
+    // depois de dataISOValida() — int("2026") == 2 na linguagem de regras.
+    function timestampDataISO(s) {
+      let p = s.split('-');
+      return timestamp.date(int(p[0]), int(p[1]), int(p[2]));
+    }
+
+    // Semana recente (AL-6): a segunda-feira da semana corrente ou da
+    // anterior (janela de 14 dias para trás, sem nunca ser futura). A
+    // janela tem folga de propósito: o app calcula a segunda em horário
+    // local e a regra avalia em UTC. Não confere se o dia é segunda-feira
+    // (dayOfWeek() não documenta qual número é segunda), só formato e
+    // recência — o placar continua inflável por repetição; a proteção
+    // real exige Cloud Function.
+    function semanaRecente(semanaId) {
+      return dataISOValida(semanaId)
+        && timestampDataISO(semanaId).toMillis() <= request.time.toMillis()
+        && timestampDataISO(semanaId).toMillis() >= request.time.toMillis() - 14 * 86400000;
+    }
+
+    // Mês passado (AL-7): ano*12+mes estritamente menor que o mês
+    // corrente. Só chamar depois de mesValido().
+    function mesPassado(m) {
+      let p = m.split('-');
+      return mesValido(m)
+        && int(p[0]) * 12 + int(p[1]) < request.time.year() * 12 + request.time.month();
+    }
+
+    // Foto de evolução (B-4): string vazia (ângulo sem foto) ou URL
+    // https:// ou data:image/ — nunca string arbitrária.
+    function fotoEvolucaoValida(u) {
+      return u is string && u.size() <= 500000
+        && (u.matches('^https://.*') || u.matches('^data:image/.*'));
+    }
+
+    // Foto em mensagem de chat/grupo (B-5): data: (Base64) tem teto bem
+    // menor que URL https://, para não inflar o banco com foto gigante
+    // por mensagem.
+    function fotoChatValida(u) {
+      return u is string
+        && ((u.matches('^data:.*') && u.size() <= 50000)
+            || (!u.matches('^data:.*') && u.size() <= 500000));
+    }
+
+    // Outro participante de um chat privado (M-4): participantes tem
+    // sempre 2 uids, um deles é quem está logado.
+    function outroParticipanteChat(participantes) {
+      return participantes[0] == request.auth.uid ? participantes[1] : participantes[0];
     }
 
     // =========================================================================
@@ -145,20 +211,29 @@ service cloud.firestore {
         && request.resource.data.xp == 0
         && request.resource.data.xpTemporada == 0
         && request.resource.data.moedas == 0
+        // M-1: o perfil nasce zerado, como o código cria — progresso em 0
+        // (ou ausente) e listas de progresso vazias. Sem isso, a conta já
+        // nascia com atributos, streak, conquistas, amigos e itens.
+        && (!('forca' in request.resource.data) || request.resource.data.forca == 0)
+        && (!('resistencia' in request.resource.data) || request.resource.data.resistencia == 0)
+        && (!('disciplina' in request.resource.data) || request.resource.data.disciplina == 0)
+        && (!('checkinsTotal' in request.resource.data) || request.resource.data.checkinsTotal == 0)
+        && (!('streak' in request.resource.data) || request.resource.data.streak == 0)
+        && (!('conquistas' in request.resource.data) || request.resource.data.conquistas == [])
+        && (!('amigos' in request.resource.data) || request.resource.data.amigos == [])
         // CR-2: o perfil nasce sem itens da loja — a criação do app nunca
         // define itensComprados (ver AuthContext.criarPerfilUsuarioSeNaoExiste).
         && (!('itensComprados' in request.resource.data)
             || request.resource.data.itensComprados == [])
         && request.resource.data.keys().hasOnly([
           'uid', 'nome', 'nickname', 'photoURL', 'photoCheckinURL',
-          'fcmTokens', 'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
+          'criadoEm', 'xp', 'xpTemporada', 'moedas', 'nivel',
           'forca', 'resistencia', 'disciplina', 'checkinsTotal', 'streak',
           'dataUltimoCheckin', 'dataUltimaAtividade', 'metasConcluidasHoje',
           'historicoDias', 'treinoAtual', 'treinoMensal', 'planoAlimentar',
           'conquistas', 'amigos', 'tutorialVisto', 'exigeVerificacaoEmail',
           'emailVerificado', 'mesXp', 'xpMensal', 'mesTemporada',
           'passosHoje', 'missaoConcluidaEm', 'bonusDiaPerfeitoEm',
-          'ligaMesAnterior', 'academia', 'ultimoCheckinLocalizacao',
           'itensComprados', 'itemEquipado', 'itensEquipados', 'ultimaPosicaoRanking',
           'notificacoesConquistasSincronizadas'
         ]);
@@ -228,18 +303,31 @@ service cloud.firestore {
           && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 10))
           && (!chaves.hasAny(['checkinsTotal']) || deltaNum('checkinsTotal') == 1 || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
           && (!chaves.hasAny(['streak']) || streakValido())
-          && (!chaves.hasAny(['dataUltimoCheckin']) || novo.get('dataUltimoCheckin', '') is string)
+          && (!chaves.hasAny(['dataUltimoCheckin']) || dataUltimoCheckinValida())
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
-          && (!chaves.hasAny(['amigos']) || novo.get('amigos', []) is list)
+          && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
           && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
           && (!chaves.hasAny(['conquistas']) || novo.get('conquistas', []) is list)
           && (!chaves.hasAny(['itensComprados']) || itensCompradosValidos())
-          && (!chaves.hasAny(['academia']) || novo.get('academia', null) == null || novo.get('academia', null) is map)
-          && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || novo.get('ultimoCheckinLocalizacao', null) == null || novo.get('ultimoCheckinLocalizacao', null) is map)
+          // AL-11/M-3/M-14: academia, localização do último check-in, liga
+          // do mês anterior e fcmTokens só podem ser REMOVIDOS do documento
+          // público (docs legados) — nunca adicionados ou alterados. A
+          // academia e a localização agora vivem no documento privado
+          // (users/{uid}/privado/dados); a liga passa a derivar do ranking
+          // arquivado; os tokens já migraram para a subcoleção fcmTokens.
+          && (!chaves.hasAny(['academia']) || !('academia' in novo))
+          && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || !('ultimoCheckinLocalizacao' in novo))
+          && (!chaves.hasAny(['ligaMesAnterior']) || !('ligaMesAnterior' in novo))
+          && (!chaves.hasAny(['fcmTokens']) || !('fcmTokens' in novo))
           && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
-          && (!chaves.hasAny(['ligaMesAnterior']) || novo.get('ligaMesAnterior', null) == null || novo.get('ligaMesAnterior', null) is map)
+          // AL-3: itensEquipados é validado também quando itensComprados
+          // muda — sem isso, remover da lista um item ainda equipado
+          // deixava o item equipado sem ter sido comprado. A validação
+          // confere contra a lista NOVA. O legado itemEquipado segue
+          // validado só quando ele mesmo muda, para não travar compras
+          // de contas com o campo legado inconsistente (só leitura hoje).
           && (!chaves.hasAny(['itemEquipado']) || itemEquipadoValido())
-          && (!chaves.hasAny(['itensEquipados']) || itensEquipadosValidos())
+          && (!chaves.hasAny(['itensEquipados', 'itensComprados']) || itensEquipadosValidos())
           && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
           && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
           && (!chaves.hasAny(['treinoAtual']) || novo.get('treinoAtual', null) == null || novo.get('treinoAtual', null) is map)
@@ -254,8 +342,7 @@ service cloud.firestore {
           && (!chaves.hasAny(['emailVerificado']) || novo.get('emailVerificado', false) is bool)
           && (!chaves.hasAny(['exigeVerificacaoEmail']) || novo.get('exigeVerificacaoEmail', false) is bool)
           && (!chaves.hasAny(['notificacoesConquistasSincronizadas']) || novo.get('notificacoesConquistasSincronizadas', false) is bool)
-          && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0)
-          && (!chaves.hasAny(['fcmTokens']) || novo.get('fcmTokens', []) is list);
+          && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0);
       }
 
       // -----------------------------------------------------------------
@@ -299,6 +386,32 @@ service cloud.firestore {
         let novo = request.resource.data.get('streak', 0);
         return novo == 1 || novo == resource.data.get('streak', 0) + 1
           || (novo == 0 && !('streak' in resource.data));
+      }
+
+      // Check-in (AL-8): a data do último check-in só avança (comparação
+      // lexicográfica de datas ISO 'AAAA-MM-DD'). Data antiga fora do
+      // formato (lixo legado, que o CR-1 permitia) pode ser corrigida
+      // para qualquer data válida; voltar para '' é negado. Junto com o
+      // checkinsTotal só +1 por escrita, isso trava o vai-e-volta de datas.
+      function dataUltimoCheckinValida() {
+        let novo = request.resource.data.get('dataUltimoCheckin', '');
+        let antigo = resource.data.get('dataUltimoCheckin', '');
+        return novo is string && dataISOValida(novo)
+          && (antigo == '' || !(antigo is string) || !dataISOValida(antigo) || novo >= antigo);
+      }
+
+      // Amigos (M-2, lado do dono): a adição é limitada a 1 uid por
+      // escrita. A checagem completa por solicitação não cabe aqui: a
+      // linguagem de regras não itera listas, então não dá para extrair
+      // o uid adicionado de um conjunto para montar o get() da
+      // solicitação. O lado que realmente importa — um terceiro se
+      // adicionar na lista de OUTRO usuário — é verificado com get() em
+      // atualizacaoAmigosPorTerceiro(). Remover amigos continua livre.
+      function amigosUpdateValido() {
+        return request.resource.data.get('amigos', []) is list
+          && resource.data.get('amigos', []) is list
+          && request.resource.data.get('amigos', []).toSet()
+               .difference(resource.data.get('amigos', []).toSet()).size() <= 1;
       }
 
       // -----------------------------------------------------------------
@@ -457,14 +570,25 @@ service cloud.firestore {
       }
 
       // Escrita de terceiro na lista de amigos: só pode adicionar ou remover
-      // o próprio uid, nada mais.
+      // o próprio uid, nada mais. M-2: ADICIONAR o próprio uid só vale se
+      // existir solicitação de amizade entre os dois (id determinístico
+      // deUid_paraUid, ver match /solicitacoes_amizade) — sem ela, ninguém
+      // se declara amigo de ninguém. REMOVER o próprio uid (desfazer
+      // amizade) continua livre, pois a solicitação já foi apagada no
+      // aceite. No máximo 2 leituras (exists), com curto-circuito.
+      function solicitacaoAmizadeExiste(a, b) {
+        return exists(/databases/$(database)/documents/solicitacoes_amizade/$(a + '_' + b))
+          || exists(/databases/$(database)/documents/solicitacoes_amizade/$(b + '_' + a));
+      }
+
       function atualizacaoAmigosPorTerceiro(uid) {
         let adicionados = request.resource.data.amigos.toSet()
           .difference(resource.data.get('amigos', []).toSet());
         let removidos = resource.data.get('amigos', []).toSet()
           .difference(request.resource.data.amigos.toSet());
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amigos'])
-          && ((adicionados == [request.auth.uid].toSet() && removidos.size() == 0)
+          && ((adicionados == [request.auth.uid].toSet() && removidos.size() == 0
+               && solicitacaoAmizadeExiste(request.auth.uid, uid))
               || (removidos == [request.auth.uid].toSet() && adicionados.size() == 0));
       }
 
@@ -545,18 +669,98 @@ service cloud.firestore {
           && request.resource.data.criadoEm is string
           && request.resource.data.criadoEm.size() <= 40
           && (request.resource.data.origemId == null
-              || request.resource.data.origemId is string)
+              || (request.resource.data.origemId is string
+                  && request.resource.data.origemId.size() <= 120))
           && request.resource.data.chaveUnica is string
           && request.resource.data.chaveUnica.size() >= 1
           && request.resource.data.chaveUnica.size() <= 120
           && (request.resource.data.rota == null
               || (request.resource.data.rota is string
                   && request.resource.data.rota.size() <= 40))
-          && (!('dados' in request.resource.data) || request.resource.data.dados is map)
+          // AL-9: `dados` é um mapa sem teto de tamanho — limita a 10
+          // chaves para não virar um documento de 1 MB por notificação.
+          // (A linguagem de regras não itera mapas, então não dá para
+          // limitar o tamanho de cada valor; o teto de chaves + o teto
+          // do documento é o que cabe aqui.)
+          && (!('dados' in request.resource.data)
+              || (request.resource.data.dados is map
+                  && request.resource.data.dados.keys().size() <= 10))
+          // AL-9: notificações de eventos só valem se o evento existir
+          // de verdade (no máximo 2 leituras por ramo — exists + get — e
+          // só no ramo do tipo: os outros ramos nem avaliam o get, por
+          // curto-circuito). Tipos derivados de si mesmo (conquista,
+          // ranking, desafio) só podem ser criados para si. 'geral'
+          // (ex.: presente da loja) segue sem verificação de evento —
+          // não há doc de origem para ler.
+          && (request.resource.data.tipo != 'convite_amizade' || conviteAmizadeValido(uid))
+          && (request.resource.data.tipo != 'convite_grupo' || conviteGrupoValido(uid))
+          && (request.resource.data.tipo != 'duelo' || dueloNotificacaoValida(uid))
+          && (request.resource.data.tipo != 'mensagem' || mensagemNotificacaoValida(uid))
+          && ((request.resource.data.tipo != 'conquista'
+               && request.resource.data.tipo != 'ranking_ultrapassado'
+               && request.resource.data.tipo != 'desafio_terminando')
+              || uid == request.auth.uid)
           && request.resource.data.keys().hasOnly([
             'deUid', 'tipo', 'titulo', 'texto', 'lida', 'criadoEm',
             'origemId', 'chaveUnica', 'rota', 'dados'
           ]);
+      }
+
+      // AL-9 — verificação do evento de origem, por tipo. Cada função
+      // faz no máximo 2 leituras (exists + get, para não errar em doc
+      // inexistente) e só é chamada quando o tipo bate.
+      // convite_amizade: origemId é o id da solicitação; o destinatário
+      // da notificação tem que ser o paraUid. O remetente é quem enviou
+      // (criação direta) ou o próprio destinatário (a derivação roda na
+      // sessão dele e recria o convite pendente).
+      function conviteAmizadeValido(uid) {
+        let caminho = /databases/$(database)/documents/solicitacoes_amizade/$(request.resource.data.origemId);
+        return exists(caminho)
+          && solicitacaoConviteOk(get(caminho).data, uid);
+      }
+      function solicitacaoConviteOk(s, uid) {
+        return s.paraUid == uid
+          && (s.deUid == request.auth.uid || uid == request.auth.uid);
+      }
+      // convite_grupo: origemId é o id do grupo; quem convida tem que
+      // ser membro dele. (O convidado, por definição, ainda não é.)
+      function conviteGrupoValido(uid) {
+        let caminho = /databases/$(database)/documents/grupos/$(request.resource.data.origemId);
+        return exists(caminho)
+          && request.auth.uid in get(caminho).data.membros;
+      }
+      // duelo: origemId é o id do duelo; remetente e destinatário têm
+      // que ser os dois participantes (vale convite, resposta e resultado).
+      function dueloNotificacaoValida(uid) {
+        let caminho = /databases/$(database)/documents/duelos/$(request.resource.data.origemId);
+        return exists(caminho)
+          && dueloParticipantesOk(get(caminho).data, uid);
+      }
+      function dueloParticipantesOk(d, uid) {
+        return (d.desafiadorUid == request.auth.uid && d.desafiadoUid == uid)
+          || (d.desafiadoUid == request.auth.uid && d.desafiadorUid == uid)
+          // Autonotificação: quem encerra o duelo também recebe o
+          // resultado (vitória própria ou empate) — vale se for participante.
+          || (uid == request.auth.uid
+              && (d.desafiadorUid == uid || d.desafiadoUid == uid));
+      }
+      // mensagem: origemId é o chatId (privado: uid1_uid2) ou o grupoId.
+      // No privado, remetente e destinatário são os dois uids do chatId
+      // (sem get). No grupo, os dois têm que ser membros (1 get).
+      function mensagemNotificacaoValida(uid) {
+        let dados = request.resource.data.get('dados', null);
+        let origem = request.resource.data.origemId;
+        return origem is string && dados is map
+          && ((dados.get('tipo', '') == 'privado'
+               && dados.get('id', '') == uid
+               && origem.split('_').toSet().hasAll([request.auth.uid, uid])
+               && request.auth.uid != uid)
+              || (dados.get('tipo', '') == 'grupo' && mensagemGrupoValida(origem, uid)));
+      }
+      function mensagemGrupoValida(grupoId, uid) {
+        let caminho = /databases/$(database)/documents/grupos/$(grupoId);
+        return exists(caminho)
+          && get(caminho).data.membros.toSet().hasAll([request.auth.uid, uid]);
       }
 
       // -----------------------------------------------------------------------
@@ -573,17 +777,16 @@ service cloud.firestore {
         allow create: if isOwner(uid)
           && request.resource.data.id == registroId
           && request.resource.data.ownerUid == uid
-          && request.resource.data.data is string
-          && request.resource.data.data.size() <= 10
+          && dataISOValida(request.resource.data.data)
           && (request.resource.data.peso == null
               || (request.resource.data.peso is number
                   && request.resource.data.peso >= 0 && request.resource.data.peso <= 500))
-          && request.resource.data.frente is string
-          && request.resource.data.frente.size() <= 500000
-          && request.resource.data.lado is string
-          && request.resource.data.lado.size() <= 500000
-          && request.resource.data.costas is string
-          && request.resource.data.costas.size() <= 500000
+          // B-4: frente/lado/costas têm que ser URL https:// ou
+          // data:image/ (ou vazio, quando o ângulo não tem foto) — nunca
+          // string arbitrária.
+          && (request.resource.data.frente == '' || fotoEvolucaoValida(request.resource.data.frente))
+          && (request.resource.data.lado == '' || fotoEvolucaoValida(request.resource.data.lado))
+          && (request.resource.data.costas == '' || fotoEvolucaoValida(request.resource.data.costas))
           && request.resource.data.criadoEm == request.time
           && request.resource.data.keys().hasOnly([
             'id', 'data', 'peso', 'frente', 'lado', 'costas',
@@ -597,9 +800,9 @@ service cloud.firestore {
           && (!mudou('peso') || request.resource.data.peso == null
               || (request.resource.data.peso is number
                   && request.resource.data.peso >= 0 && request.resource.data.peso <= 500))
-          && (!mudou('frente') || urlValida(request.resource.data.frente))
-          && (!mudou('lado') || urlValida(request.resource.data.lado))
-          && (!mudou('costas') || urlValida(request.resource.data.costas));
+          && (!mudou('frente') || request.resource.data.frente == '' || fotoEvolucaoValida(request.resource.data.frente))
+          && (!mudou('lado') || request.resource.data.lado == '' || fotoEvolucaoValida(request.resource.data.lado))
+          && (!mudou('costas') || request.resource.data.costas == '' || fotoEvolucaoValida(request.resource.data.costas));
       }
 
       // -----------------------------------------------------------------------
@@ -624,9 +827,12 @@ service cloud.firestore {
             && request.resource.data.categoria.size() <= 40
             && request.resource.data.carga is number
             && request.resource.data.carga > 0 && request.resource.data.carga <= 1000
-            && request.resource.data.series is int
+            // M-13: sem `is int` (padrão removido de users por suspeita de
+            // bug — `is int` negaria inteiros válidos); valida por faixa
+            // com `is number`, como no resto do arquivo.
+            && request.resource.data.series is number
             && request.resource.data.series >= 1 && request.resource.data.series <= 50
-            && request.resource.data.repeticoes is int
+            && request.resource.data.repeticoes is number
             && request.resource.data.repeticoes >= 1 && request.resource.data.repeticoes <= 500
             && request.resource.data.data is string
             && request.resource.data.data.size() <= 10
@@ -652,7 +858,8 @@ service cloud.firestore {
       // -----------------------------------------------------------------------
       // Só o dono lê, cria, atualiza e apaga. O código usa um único
       // documento aqui, `privado/dados`, com: e-mail, histórico de peso,
-      // semana do último peso, fotos antigas e objetivo
+      // semana do último peso, fotos antigas, objetivo, academia e
+      // localização do último check-in (AL-11: GPS fora do público)
       // (src/utils/perfilPrivado.js). O e-mail, quando presente, tem que
       // ser o e-mail da conta — é isso que impede alguém de guardar o
       // e-mail de outra pessoa no próprio documento privado.
@@ -663,12 +870,20 @@ service cloud.firestore {
         allow delete: if isOwner(uid);
       }
 
-      // Validação do documento privado: só os 6 campos pessoais, com os
+      // Validação do documento privado: só os campos pessoais, com os
       // mesmos limites que valiam quando eles estavam no documento público.
+      // AL-11: academia e ultimoCheckinLocalizacao moram aqui agora (só o
+      // dono lê) — o GPS do último treino não pode mais ficar no perfil
+      // público. B-6: as listas seguem com teto de tamanho; a FORMA de
+      // cada item (peso 0–500, foto string ≤ 500.000) NÃO é validável
+      // aqui — a linguagem de regras não itera listas, então não há como
+      // conferir item por item. O estrago fica contido porque só o dono
+      // lê/escreve este documento (auto-lixo, sem vazar para ninguém).
       function privadoValido() {
         return request.resource.data.keys().hasOnly([
             'email', 'historicoPeso', 'pesoSemanaRegistro',
-            'evolucaoCorporal', 'historicoFotos', 'objetivo'
+            'evolucaoCorporal', 'historicoFotos', 'objetivo',
+            'academia', 'ultimoCheckinLocalizacao'
           ])
           && (!('email' in request.resource.data)
               || request.resource.data.email == request.auth.token.email)
@@ -686,7 +901,37 @@ service cloud.firestore {
                   && request.resource.data.objetivo.size() <= 50))
           && (!('pesoSemanaRegistro' in request.resource.data)
               || (request.resource.data.pesoSemanaRegistro is string
-                  && request.resource.data.pesoSemanaRegistro.size() <= 10));
+                  && request.resource.data.pesoSemanaRegistro.size() <= 10))
+          && (!('academia' in request.resource.data)
+              || academiaPrivadaValida(request.resource.data.academia))
+          && (!('ultimoCheckinLocalizacao' in request.resource.data)
+              || localizacaoCheckinValida(request.resource.data.ultimoCheckinLocalizacao));
+      }
+
+      // AL-11: academia no privado — { nome, lat, lng, raioM }. Raio
+      // limitado a 5 km (o código usa 500 m); lat/lng podem ser null
+      // (sem GPS na hora de cadastrar).
+      function academiaPrivadaValida(a) {
+        return a is map
+          && a.keys().hasOnly(['nome', 'lat', 'lng', 'raioM'])
+          && (!('nome' in a) || (a.nome is string && a.nome.size() <= 60))
+          && (!('lat' in a) || a.lat == null || (a.lat is number && a.lat >= -90 && a.lat <= 90))
+          && (!('lng' in a) || a.lng == null || (a.lng is number && a.lng >= -180 && a.lng <= 180))
+          && (!('raioM' in a) || (a.raioM is number && a.raioM >= 1 && a.raioM <= 5000));
+      }
+
+      // AL-11: localização do último check-in no privado —
+      // { lat, lng, verificada, distanciaM, data }. lat/lng podem ser
+      // null (check-in sem GPS); `verificada` é só um booleano do cliente
+      // e não vale como prova — a validação real exigiria servidor.
+      function localizacaoCheckinValida(l) {
+        return l is map
+          && l.keys().hasOnly(['lat', 'lng', 'verificada', 'distanciaM', 'data'])
+          && (!('lat' in l) || l.lat == null || (l.lat is number && l.lat >= -90 && l.lat <= 90))
+          && (!('lng' in l) || l.lng == null || (l.lng is number && l.lng >= -180 && l.lng <= 180))
+          && (!('verificada' in l) || l.verificada is bool)
+          && (!('distanciaM' in l) || l.distanciaM == null || (l.distanciaM is number && l.distanciaM >= 0))
+          && (!('data' in l) || (l.data is string && l.data.size() <= 10));
       }
     }
 
@@ -709,9 +954,11 @@ service cloud.firestore {
     // LEITURA: só membros (o app consulta com array-contains no próprio uid,
     // o que combina com esta regra).
     // CRIAÇÃO: o criador, já como único membro.
-    // ATUALIZAÇÃO: só a lista de membros — qualquer membro pode ADICIONAR
-    // alguém (comportamento atual do app); só o CRIADOR pode REMOVER alguém.
-    // A lista nunca pode ficar vazia.
+    // ATUALIZAÇÃO: só a lista de membros — e SÓ O CRIADOR mexe nela
+    // (M-5): qualquer membro podia adicionar uids arbitrários, o que
+    // colocava gente no grupo (e no chat dele) sem convite nem aceite.
+    // A remoção continua como estava (só o criador remove); a lista
+    // nunca pode ficar vazia.
     // EXCLUSÃO: só o criador.
     match /grupos/{grupoId} {
       allow read: if isAuth() && request.auth.uid in resource.data.membros;
@@ -724,14 +971,11 @@ service cloud.firestore {
         && request.resource.data.criadoEm is string
         && request.resource.data.keys().hasOnly(['nome', 'criadorUid', 'membros', 'criadoEm']);
       allow update: if isAuth()
-        && request.auth.uid in resource.data.membros
+        && resource.data.criadorUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
         && request.resource.data.membros is list
         && request.resource.data.membros.size() >= 1
-        && request.resource.data.membros.size() <= 200
-        && (resource.data.membros.toSet()
-              .difference(request.resource.data.membros.toSet()).size() == 0
-            || resource.data.criadorUid == request.auth.uid);
+        && request.resource.data.membros.size() <= 200;
       allow delete: if isAuth() && resource.data.criadorUid == request.auth.uid;
 
       // -----------------------------------------------------------------------
@@ -740,7 +984,7 @@ service cloud.firestore {
       // Só membros do grupo leem e escrevem. Quem envia tem que ser o próprio
       // usuário (senderId == uid). Só o autor apaga a própria mensagem.
       // Texto limitado a 2000 caracteres; fotoURL aceita Base64 (o fallback
-      // atual) até 500 KB.
+      // atual) até 50 KB, ou URL https:// até 500 KB (B-5).
       match /mensagens/{mensagemId} {
         allow read: if isAuth()
           && request.auth.uid in get(/databases/$(database)/documents/grupos/$(grupoId)).data.membros;
@@ -754,7 +998,9 @@ service cloud.firestore {
           && request.resource.data.texto.size() >= 1
           && request.resource.data.texto.size() <= 2000
           && request.resource.data.createdAt == request.time
-          && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
+          // B-5: fotoURL Base64 (data:) tem teto de 50 KB por mensagem;
+          // URL https:// segue com o teto de 500 KB.
+          && (!('fotoURL' in request.resource.data) || fotoChatValida(request.resource.data.fotoURL))
           && (!('tipo' in request.resource.data)
               || request.resource.data.tipo in ['texto', 'checkin'])
           && (!('emote' in request.resource.data)
@@ -793,6 +1039,12 @@ service cloud.firestore {
         && request.resource.data.participantes[0] != request.resource.data.participantes[1]
         && (chatId == request.resource.data.participantes[0] + '_' + request.resource.data.participantes[1]
             || chatId == request.resource.data.participantes[1] + '_' + request.resource.data.participantes[0])
+        // M-4: o destinatário tem que existir (1 get). Amizade mútua NÃO
+        // é exigida aqui de propósito: o app hoje só abre DM a partir da
+        // lista de amigos, mas travar por amizade quebraria qualquer
+        // abertura futura fora dela; a existência já impede DM para uid
+        // inventado (e o spam em massa continua dependendo do app).
+        && exists(/databases/$(database)/documents/users/$(outroParticipanteChat(request.resource.data.participantes)))
         && request.resource.data.keys().hasOnly(['participantes']);
       allow delete: if false;
       // Apagar conversa só para si: um participante pode alterar SOMENTE os
@@ -838,7 +1090,9 @@ service cloud.firestore {
           && request.resource.data.texto.size() >= 1
           && request.resource.data.texto.size() <= 2000
           && request.resource.data.createdAt == request.time
-          && (!('fotoURL' in request.resource.data) || urlValida(request.resource.data.fotoURL))
+          // B-5: fotoURL Base64 (data:) tem teto de 50 KB por mensagem;
+          // URL https:// segue com o teto de 500 KB.
+          && (!('fotoURL' in request.resource.data) || fotoChatValida(request.resource.data.fotoURL))
           && (!('emote' in request.resource.data)
               || (request.resource.data.emote is string
                   && request.resource.data.emote.size() >= 1
@@ -858,15 +1112,22 @@ service cloud.firestore {
     // próprio usuário, para outra pessoa, sempre como 'pendente'. O app nunca
     // atualiza o status — aceitar apaga o documento e atualiza os dois
     // perfis (ver regra de amigos em users/{uid}).
+    // M-6: o id do documento É deUid_paraUid (determinístico) — sem isso,
+    // o mesmo pedido podia ser criado N vezes (flood de convites e de
+    // notificações). O alvo tem que existir (1 get). ATENÇÃO: o código
+    // precisa trocar addDoc por setDoc com esse id — sem a troca, o
+    // envio de convites passa a ser negado.
     match /solicitacoes_amizade/{solicitacaoId} {
       allow read, delete: if isAuth()
         && (resource.data.deUid == request.auth.uid
             || resource.data.paraUid == request.auth.uid);
       allow create: if isAuth()
+        && solicitacaoId == request.resource.data.deUid + '_' + request.resource.data.paraUid
         && request.resource.data.deUid == request.auth.uid
         && request.resource.data.paraUid != request.auth.uid
         && request.resource.data.status == 'pendente'
         && request.resource.data.criadoEm is string
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.paraUid))
         && request.resource.data.keys().hasOnly(['deUid', 'paraUid', 'status', 'criadoEm']);
       allow update: if false;
     }
@@ -876,32 +1137,37 @@ service cloud.firestore {
     // =========================================================================
     // LEITURA: qualquer usuário autenticado (o placar é público no app).
     // CRIAÇÃO/ATUALIZAÇÃO: cada um só mexe na PRÓPRIA linha (participantes
-    // [uid]): no máximo +1 check-in e +100 XP por escrita. LIMITAÇÃO: as
-    // regras não contam quantas escritas a pessoa fez — repetir a chamada
-    // muitas vezes ainda infla o placar. Proteção real só com Cloud Function.
+    // [uid]): no máximo +1 check-in e +100 XP por escrita. AL-6: o id da
+    // semana tem que ser uma data ISO válida e recente (semana corrente
+    // ou anterior, nunca futura) — antes dava para criar o placar de
+    // qualquer semana, passada ou futura. LIMITAÇÃO: as regras não contam
+    // quantas escritas a pessoa fez — repetir a chamada muitas vezes
+    // ainda infla o placar. Proteção real só com Cloud Function.
     match /desafios_semanais/{semanaId} {
       allow read: if isAuth();
       allow create: if isAuth()
         && request.resource.data.semanaInicio == semanaId
+        && semanaRecente(semanaId)
         && request.resource.data.participantes.keys().hasOnly([request.auth.uid])
-        && request.resource.data.participantes[request.auth.uid].checkins is int
+        && request.resource.data.participantes[request.auth.uid].checkins is number
         && request.resource.data.participantes[request.auth.uid].checkins >= 0
         && request.resource.data.participantes[request.auth.uid].checkins <= 1
-        && request.resource.data.participantes[request.auth.uid].xp is int
+        && request.resource.data.participantes[request.auth.uid].xp is number
         && request.resource.data.participantes[request.auth.uid].xp >= 0
         && request.resource.data.participantes[request.auth.uid].xp <= 100
         && request.resource.data.keys().hasOnly(['semanaInicio', 'participantes']);
       allow update: if isAuth()
+        && semanaRecente(semanaId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantes'])
         && request.resource.data.semanaInicio == resource.data.semanaInicio
         && request.resource.data.participantes.diff(resource.data.participantes)
              .affectedKeys().hasOnly([request.auth.uid])
-        && request.resource.data.participantes[request.auth.uid].checkins is int
+        && request.resource.data.participantes[request.auth.uid].checkins is number
         && request.resource.data.participantes[request.auth.uid].checkins
              - resource.data.participantes.get(request.auth.uid, {}).get('checkins', 0) >= 0
         && request.resource.data.participantes[request.auth.uid].checkins
              - resource.data.participantes.get(request.auth.uid, {}).get('checkins', 0) <= 1
-        && request.resource.data.participantes[request.auth.uid].xp is int
+        && request.resource.data.participantes[request.auth.uid].xp is number
         && request.resource.data.participantes[request.auth.uid].xp
              - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) >= 0
         && request.resource.data.participantes[request.auth.uid].xp
@@ -914,26 +1180,102 @@ service cloud.firestore {
     // =========================================================================
     // LEITURA: qualquer usuário autenticado. CRIAÇÃO: qualquer usuário
     // autenticado, mas o documento é IMUTÁVEL depois de criado (sem update e
-    // sem delete) e precisa ter o formato certo. LIMITAÇÃO: as regras não
-    // conseguem conferir se o top 50 é verdadeiro — quem arquivar primeiro
-    // define o ranking. Um usuário malicioso pode arquivar um ranking falso.
-    // Proteção real só com Cloud Function agendada.
+    // sem delete) e precisa ter o formato certo. AL-7: o mês tem que ter
+    // formato AAAA-MM válido e ser um mês PASSADO (nunca o corrente nem
+    // futuro) — antes dava até para arquivar '9999-99', que aparecia como
+    // "mês anterior". Cada entrada do top é validada (uid, nickname ≤ 20,
+    // xp ≥ 0). LIMITAÇÃO: as regras não conseguem conferir se o top 50 é
+    // verdadeiro — quem arquivar primeiro define o ranking. Um usuário
+    // malicioso pode arquivar um ranking falso. Proteção real só com
+    // Cloud Function agendada. O create do cliente NÃO foi bloqueado: o
+    // arquivamento preguiçoso (lazy) depende dele, pois não há servidor.
     match /rankings_mensais/{mes} {
       allow read: if isAuth();
       allow create: if isAuth()
         && request.resource.data.mes == mes
+        && mesValido(mes)
+        && mesPassado(mes)
         && request.resource.data.mesLabel is string
         && request.resource.data.mesLabel.size() >= 1
         && request.resource.data.mesLabel.size() <= 40
         && request.resource.data.arquivadoEm == request.time
-        && request.resource.data.total is int
+        // M-13: sem `is int`; valida por faixa com `is number`.
+        && request.resource.data.total is number
         && request.resource.data.total >= 0
         && request.resource.data.total <= 50
         && request.resource.data.total == request.resource.data.top.size()
         && request.resource.data.top is list
         && request.resource.data.top.size() <= 50
+        // AL-7: a linguagem de regras não itera listas, então cada
+        // entrada do top é validada por índice desenrolado (0-49).
+        // O curto-circuito do || impede acesso fora do tamanho.
+        && (request.resource.data.top.size() <= 0 || entradaTopValida(request.resource.data.top[0]))
+        && (request.resource.data.top.size() <= 1 || entradaTopValida(request.resource.data.top[1]))
+        && (request.resource.data.top.size() <= 2 || entradaTopValida(request.resource.data.top[2]))
+        && (request.resource.data.top.size() <= 3 || entradaTopValida(request.resource.data.top[3]))
+        && (request.resource.data.top.size() <= 4 || entradaTopValida(request.resource.data.top[4]))
+        && (request.resource.data.top.size() <= 5 || entradaTopValida(request.resource.data.top[5]))
+        && (request.resource.data.top.size() <= 6 || entradaTopValida(request.resource.data.top[6]))
+        && (request.resource.data.top.size() <= 7 || entradaTopValida(request.resource.data.top[7]))
+        && (request.resource.data.top.size() <= 8 || entradaTopValida(request.resource.data.top[8]))
+        && (request.resource.data.top.size() <= 9 || entradaTopValida(request.resource.data.top[9]))
+        && (request.resource.data.top.size() <= 10 || entradaTopValida(request.resource.data.top[10]))
+        && (request.resource.data.top.size() <= 11 || entradaTopValida(request.resource.data.top[11]))
+        && (request.resource.data.top.size() <= 12 || entradaTopValida(request.resource.data.top[12]))
+        && (request.resource.data.top.size() <= 13 || entradaTopValida(request.resource.data.top[13]))
+        && (request.resource.data.top.size() <= 14 || entradaTopValida(request.resource.data.top[14]))
+        && (request.resource.data.top.size() <= 15 || entradaTopValida(request.resource.data.top[15]))
+        && (request.resource.data.top.size() <= 16 || entradaTopValida(request.resource.data.top[16]))
+        && (request.resource.data.top.size() <= 17 || entradaTopValida(request.resource.data.top[17]))
+        && (request.resource.data.top.size() <= 18 || entradaTopValida(request.resource.data.top[18]))
+        && (request.resource.data.top.size() <= 19 || entradaTopValida(request.resource.data.top[19]))
+        && (request.resource.data.top.size() <= 20 || entradaTopValida(request.resource.data.top[20]))
+        && (request.resource.data.top.size() <= 21 || entradaTopValida(request.resource.data.top[21]))
+        && (request.resource.data.top.size() <= 22 || entradaTopValida(request.resource.data.top[22]))
+        && (request.resource.data.top.size() <= 23 || entradaTopValida(request.resource.data.top[23]))
+        && (request.resource.data.top.size() <= 24 || entradaTopValida(request.resource.data.top[24]))
+        && (request.resource.data.top.size() <= 25 || entradaTopValida(request.resource.data.top[25]))
+        && (request.resource.data.top.size() <= 26 || entradaTopValida(request.resource.data.top[26]))
+        && (request.resource.data.top.size() <= 27 || entradaTopValida(request.resource.data.top[27]))
+        && (request.resource.data.top.size() <= 28 || entradaTopValida(request.resource.data.top[28]))
+        && (request.resource.data.top.size() <= 29 || entradaTopValida(request.resource.data.top[29]))
+        && (request.resource.data.top.size() <= 30 || entradaTopValida(request.resource.data.top[30]))
+        && (request.resource.data.top.size() <= 31 || entradaTopValida(request.resource.data.top[31]))
+        && (request.resource.data.top.size() <= 32 || entradaTopValida(request.resource.data.top[32]))
+        && (request.resource.data.top.size() <= 33 || entradaTopValida(request.resource.data.top[33]))
+        && (request.resource.data.top.size() <= 34 || entradaTopValida(request.resource.data.top[34]))
+        && (request.resource.data.top.size() <= 35 || entradaTopValida(request.resource.data.top[35]))
+        && (request.resource.data.top.size() <= 36 || entradaTopValida(request.resource.data.top[36]))
+        && (request.resource.data.top.size() <= 37 || entradaTopValida(request.resource.data.top[37]))
+        && (request.resource.data.top.size() <= 38 || entradaTopValida(request.resource.data.top[38]))
+        && (request.resource.data.top.size() <= 39 || entradaTopValida(request.resource.data.top[39]))
+        && (request.resource.data.top.size() <= 40 || entradaTopValida(request.resource.data.top[40]))
+        && (request.resource.data.top.size() <= 41 || entradaTopValida(request.resource.data.top[41]))
+        && (request.resource.data.top.size() <= 42 || entradaTopValida(request.resource.data.top[42]))
+        && (request.resource.data.top.size() <= 43 || entradaTopValida(request.resource.data.top[43]))
+        && (request.resource.data.top.size() <= 44 || entradaTopValida(request.resource.data.top[44]))
+        && (request.resource.data.top.size() <= 45 || entradaTopValida(request.resource.data.top[45]))
+        && (request.resource.data.top.size() <= 46 || entradaTopValida(request.resource.data.top[46]))
+        && (request.resource.data.top.size() <= 47 || entradaTopValida(request.resource.data.top[47]))
+        && (request.resource.data.top.size() <= 48 || entradaTopValida(request.resource.data.top[48]))
+        && (request.resource.data.top.size() <= 49 || entradaTopValida(request.resource.data.top[49]))
         && request.resource.data.keys().hasOnly(['mes', 'mesLabel', 'arquivadoEm', 'total', 'top']);
       allow update, delete: if false;
+
+      // AL-7: forma de uma entrada do top. photoURL, quando presente, só
+      // pode ser null, vazio, https:// ou data:image/ (nada de URL
+      // arbitrária virando tracking pixel no ranking de todo mundo).
+      function entradaTopValida(e) {
+        return e is map
+          && e.keys().hasOnly(['uid', 'nickname', 'nome', 'photoURL', 'xp'])
+          && e.uid is string && e.uid.size() >= 1 && e.uid.size() <= 120
+          && e.nickname is string && e.nickname.size() >= 1 && e.nickname.size() <= 20
+          && e.xp is number && e.xp >= 0
+          && (!('nome' in e) || e.nome == null || (e.nome is string && e.nome.size() <= 80))
+          && (!('photoURL' in e) || e.photoURL == null
+              || (e.photoURL is string && e.photoURL.size() <= 500000
+                  && (e.photoURL == '' || e.photoURL.matches('^https://.*') || e.photoURL.matches('^data:image/.*'))));
+      }
     }
 
     // =========================================================================
@@ -955,6 +1297,9 @@ service cloud.firestore {
       allow create: if isAuth()
         && request.resource.data.desafiadorUid == request.auth.uid
         && request.resource.data.desafiadoUid != request.auth.uid
+        // B-7: o desafiado tem que existir (1 get) — antes dava para
+        // desafiar um uid inventado e gerar notificação para o vazio.
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.desafiadoUid))
         && request.resource.data.semanaId is string
         && request.resource.data.semanaId.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.status == 'pendente'
@@ -983,11 +1328,14 @@ service cloud.firestore {
 
     // -------------------------------------------------------------------------
     // config/{docId} — configurações do app (ex.: config/loja, com a
-    // promoção mensal de moedas). Qualquer usuário autenticado pode LER
-    // (a loja precisa da promoção); só o admin (Filipe) pode escrever.
+    // promoção mensal de moedas). B-2: só o documento config/loja pode ser
+    // LIDO (get, sem list) por qualquer autenticado — a loja precisa da
+    // promoção. Qualquer documento futuro em config NÃO vaza por padrão:
+    // antes, `allow read` incluía list e qualquer doc novo era legível.
+    // Só o admin (Filipe) escreve.
     // -------------------------------------------------------------------------
     match /config/{docId} {
-      allow read: if isAuth();
+      allow get: if isAuth() && docId == 'loja';
       allow create, update, delete: if isAdmin();
     }
 
