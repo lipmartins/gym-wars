@@ -89,7 +89,24 @@ export default function HomeScreen({ onNavigate }) {
     }
     carregarRankingAmigos()
     return () => { cancelado = true }
-  }, [user?.uid, usuarioDados?.amigos, usuarioDados?.xpTemporada])
+  }, [user?.uid, usuarioDados?.amigos])
+
+  // Reordena o ranking localmente quando o XP da temporada do usuário
+  // muda (ex.: ganhou XP no check-in): sem refazer a busca no
+  // Firestore — o ranking exibido é só o slice(0, 5) e o XP dos amigos
+  // só muda na próxima busca. Antes, xpTemporada estava nas
+  // dependências do efeito acima e cada ganho de XP refazia a busca.
+  useEffect(() => {
+    if (!user?.uid) return
+    setRanking((atuais) => {
+      if (atuais.length === 0) return atuais
+      const atualizados = atuais.map((u) =>
+        u.id === user.uid ? { ...u, xpTemporada: usuarioDados?.xpTemporada || 0 } : u
+      )
+      atualizados.sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0))
+      return atualizados
+    })
+  }, [user?.uid, usuarioDados?.xpTemporada])
 
   // 3. Extração Inteligente do Treino do Dia
   const treinoHoje = () => {
