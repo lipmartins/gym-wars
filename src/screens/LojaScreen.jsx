@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import FaixaBanner from '../components/FaixaBanner'
+import Avatar from '../components/Avatar'
 import {
   ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
   equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
