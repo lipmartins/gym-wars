@@ -14,6 +14,7 @@ export default function BottomNav({ abaAtiva, onNavigate }) {
     { id: 'perfil', label: 'Perfil', icon: 'fa-user' },
     { id: 'evolucao', label: 'Evolução', icon: 'fa-bullseye' },
     { id: 'treinos', label: 'Treino', icon: 'fa-dumbbell' },
+    { id: 'ranking', label: 'Ranking', icon: 'fa-trophy' },
     { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
     { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
   ]
