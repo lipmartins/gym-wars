@@ -49,7 +49,7 @@ async function comprimirImagem(file, maxDimension = 800, quality = 0.8) {
           quality
         )
       }
-      img.onerror = (err) => reject(err)
+      img.onerror = () => reject(new Error('Não foi possível ler esta imagem. Tente outra foto.'))
     }
     reader.onerror = (err) => reject(err)
   })
