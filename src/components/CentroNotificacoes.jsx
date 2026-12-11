@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import {
   assinarNotificacoes,
   marcarNotificacaoComoLida,
@@ -47,9 +48,12 @@ const ICONES_POR_TIPO = {
 // conquistas). Sem ele, tocar só marca como lida.
 export default function CentroNotificacoes({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
+  const toast = useToast()
   const [aberto, setAberto] = useState(false)
   const [notificacoes, setNotificacoes] = useState([])
   const [carregando, setCarregando] = useState(true)
+  // Lista paginada: mostra só as 10 mais recentes, com "ver todas".
+  const [mostrarTodas, setMostrarTodas] = useState(false)
 
   // Escuta em tempo real as notificações do usuário.
   useEffect(() => {
@@ -103,16 +107,32 @@ export default function CentroNotificacoes({ onNavigate }) {
 
   const handleMarcarTodas = async () => {
     if (!user?.uid) return
-    await marcarTodasComoLidas(user.uid, notificacoes)
+    try {
+      const ok = await marcarTodasComoLidas(user.uid, notificacoes)
+      if (!ok) toast.showToast('Não foi possível marcar todas como lidas.', 'error')
+    } catch (err) {
+      console.error('Erro ao marcar todas como lidas:', err)
+      toast.showToast('Não foi possível marcar todas como lidas.', 'error')
+    }
   }
 
   const handleExcluir = async (e, notificacaoId) => {
     e.stopPropagation()
     if (!user?.uid) return
-    await excluirNotificacao(user.uid, notificacaoId)
+    try {
+      const ok = await excluirNotificacao(user.uid, notificacaoId)
+      if (!ok) toast.showToast('Não foi possível excluir a notificação.', 'error')
+    } catch (err) {
+      console.error('Erro ao excluir notificação:', err)
+      toast.showToast('Não foi possível excluir a notificação.', 'error')
+    }
   }
 
   if (!user) return null
+
+  // Só as 10 mais recentes por padrão (assinarNotificacoes já ordena
+  // por data); "ver todas" expande a lista.
+  const notificacoesVisiveis = mostrarTodas ? notificacoes : notificacoes.slice(0, 10)
 
   return (
     <div className="relative">
@@ -188,16 +208,22 @@ export default function CentroNotificacoes({ onNavigate }) {
                   </p>
                 </div>
               ) : (
+                <>
                 <ul className="divide-y divide-gray-800/80">
-                  {notificacoes.map((n) => {
+                  {notificacoesVisiveis.map((n) => {
                     const Icone = ICONES_POR_TIPO[n.tipo] || Sparkles
                     const meta = metadadosTipo(n.tipo)
                     return (
-                      <li key={n.id}>
+                      // Dois botões IRMÃOS dentro do <li>: o principal
+                      // (abre a notificação) e o de excluir. Antes a
+                      // lixeira era um elemento clicável aninhado dentro
+                      // do botão principal (HTML inválido e clique
+                      // ambíguo).
+                      <li key={n.id} className="flex items-stretch">
                         <button
                           type="button"
                           onClick={() => handleTocarNotificacao(n)}
-                          className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-900/60 ${
+                          className={`flex-1 min-w-0 flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-900/60 ${
                             n.lida ? 'opacity-70' : 'bg-brand/5'
                           }`}
                         >
@@ -220,24 +246,30 @@ export default function CentroNotificacoes({ onNavigate }) {
                               {formatarQuando(n.criadoEm)}
                             </span>
                           </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => handleExcluir(e, n.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleExcluir(e, n.id)
-                            }}
-                            title="Excluir notificação"
-                            aria-label="Excluir notificação"
-                            className="shrink-0 text-gray-500 hover:text-red-400 p-1 rounded-lg"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleExcluir(e, n.id)}
+                          title="Excluir notificação"
+                          aria-label="Excluir notificação"
+                          className="shrink-0 min-w-[44px] px-2 text-gray-500 hover:text-red-400 flex items-center justify-center"
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </li>
                     )
                   })}
                 </ul>
+                {notificacoes.length > 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodas((v) => !v)}
+                    className="w-full py-2.5 text-xs font-bold text-brand hover:bg-gray-900/60 border-t border-gray-800"
+                  >
+                    {mostrarTodas ? 'Ver menos' : `Ver todas (${notificacoes.length})`}
+                  </button>
+                )}
+                </>
               )}
             </div>
           </div>
