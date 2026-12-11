@@ -19,6 +19,7 @@ import {
   orderBy
 } from 'firebase/firestore'
 import { buscarUsuarioPorNick, buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
+import { corNickname } from '../utils/loja'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -434,7 +435,7 @@ export default function GruposScreen({ onNavigate }) {
                                   className="flex items-center justify-between bg-gray-900 p-2 rounded border border-gray-800"
                                 >
                                   <div>
-                                    <p className="text-xs font-semibold text-white">@{nomeExibicao(amigo)}</p>
+                                    <p className="text-xs font-semibold" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
                                   </div>
                                   {jáEhMembro ? (
                                     <span className="text-[10px] text-gray-500 italic">No Clã</span>
@@ -486,7 +487,8 @@ export default function GruposScreen({ onNavigate }) {
                                 key={u.id}
                                 type="button"
                                 onClick={() => { setNickParaConvidar(nomeExibicao(u)); setSugestoesNick([]) }}
-                                className="w-full text-left bg-gray-900 px-3 py-1.5 rounded border border-gray-800 text-xs font-semibold text-white hover:border-brand"
+                                className="w-full text-left bg-gray-900 px-3 py-1.5 rounded border border-gray-800 text-xs font-semibold hover:border-brand"
+                                style={corNickname(u) ? { color: corNickname(u) } : { color: '#fff' }}
                               >
                                 @{nomeExibicao(u)}
                               </button>

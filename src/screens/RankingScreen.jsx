@@ -13,7 +13,7 @@ import {
 import { derivarLigaMesAnterior, ligaPorId } from '../utils/ligas'
 import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
-import { corNickname } from '../utils/loja'
+import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 
 // Ranking de usuários por XP — mesma lógica de ordenação que o
 // carregarRanking() de utils/firestoreHelpers.js (orderBy xp desc),
@@ -239,6 +239,13 @@ export default function RankingScreen({ onNavigate }) {
             const isMe = d.id === user?.uid
             const rpg = calcularProgressoRPG(d.xp || 0)
             const corNick = corNickname(d)
+            // Título equipado da Loja (ou do nível, se nenhum): sem isso,
+            // o ranking mostrava o título do nível mesmo para quem tinha
+            // comprado um título — igual ao bug do nick na Home.
+            const tituloEquipado = itemEquipadoPorTipo(d, 'titulo')
+            const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
+            const temaEquipado = itemEquipadoPorTipo(d, 'tema')
+            const corTitulo = tituloEquipado ? tituloEquipado.cor : (temaEquipado ? temaEquipado.cor : null)
             const posicao = i + 1
             const medalha =
               posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
@@ -265,14 +272,14 @@ export default function RankingScreen({ onNavigate }) {
                 <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
                   {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
                 </span>
-                <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
+                <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" frame={itemEquipadoPorTipo(d, "moldura")} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-white truncate">
                     <span style={corNick ? { color: corNick } : undefined}>@{nomeExibicao(d)}</span>
                     {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
                   </p>
                   <p className="text-[11px] text-gray-400">
-                    Nível {rpg.nivel} <span className={rpg.titleColor}>• {rpg.titulo}</span>
+                    Nível {rpg.nivel} <span className={corTitulo ? '' : rpg.titleColor} style={corTitulo ? { color: corTitulo } : undefined}>• {tituloExibido}</span>
                   </p>
                   {/* Liga mensal do próprio usuário (XP do mês corrente) */}
                   {isMe && (
@@ -339,7 +346,7 @@ export default function RankingScreen({ onNavigate }) {
                   <span className="text-yellow-400 text-2xl">
                     <i className="fa-solid fa-crown"></i>
                   </span>
-                  <Avatar photoURL={vencedor.photoURL} nome={nomeExibicao(vencedor)} size="md" />
+                  <Avatar photoURL={vencedor.photoURL} nome={nomeExibicao(vencedor)} size="md" frame={itemEquipadoPorTipo(vencedor, 'moldura')} />
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] font-bold text-yellow-400 uppercase tracking-wider">
                       Vencedor de {mesAnterior.mesLabel || mesAnterior.mes}
@@ -382,7 +389,7 @@ export default function RankingScreen({ onNavigate }) {
                     <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
                       {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
                     </span>
-                    <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" />
+                    <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" frame={itemEquipadoPorTipo(d, "moldura")} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-white truncate">
                         <span style={corNick ? { color: corNick } : undefined}>@{nomeExibicao(d)}</span>

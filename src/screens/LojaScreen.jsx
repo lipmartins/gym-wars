@@ -773,9 +773,9 @@ export default function LojaScreen({ onNavigate }) {
                     disabled={presenteandoUid === amigo.id}
                     className="w-full flex items-center gap-3 bg-gray-900 border border-gray-700 hover:border-pink-400 rounded-xl p-3 text-left transition-colors disabled:opacity-50"
                   >
-                    <Avatar photoURL={amigo.photoURL} nome={nomeExibicao(amigo)} size="sm" />
+                    <Avatar photoURL={amigo.photoURL} nome={nomeExibicao(amigo)} size="sm" frame={itemEquipadoPorTipo(amigo, 'moldura')} />
                     <span className="flex-1 min-w-0">
-                      <span className="block text-xs font-bold text-white truncate">@{nomeExibicao(amigo)}</span>
+                      <span className="block text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</span>
                       <span className="block text-[10px] text-gray-400">Nível {amigo.nivel || 1}</span>
                     </span>
                     {presenteandoUid === amigo.id ? (

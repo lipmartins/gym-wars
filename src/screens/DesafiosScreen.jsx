@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { diasDaSemana, lerDesafioSemana, semanaAnteriorId, semanaId } from '../utils/desafios'
+import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
 
 // Desafios semanais entre você e seus amigos (segunda a domingo).
@@ -203,10 +204,10 @@ export default function DesafiosScreen({ onNavigate }) {
               <p className="text-xs text-gray-400">Semana passada sem participantes.</p>
             ) : (
               <div className="flex items-center gap-3 p-2 rounded-lg border bg-brand/10 border-brand/50">
-                <Avatar photoURL={vencedorAnterior.photoURL} nome={nomeExibicao(vencedorAnterior)} size="sm" />
+                <Avatar photoURL={vencedorAnterior.photoURL} nome={nomeExibicao(vencedorAnterior)} size="sm" frame={itemEquipadoPorTipo(vencedorAnterior, 'moldura')} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-white truncate">
-                    @{nomeExibicao(vencedorAnterior)}
+                    <span style={corNickname(vencedorAnterior) ? { color: corNickname(vencedorAnterior) } : undefined}>@{nomeExibicao(vencedorAnterior)}</span>
                     {vencedorAnterior.id === user?.uid && (
                       <span className="text-brand ml-1 text-xs">(Você)</span>
                     )}
@@ -247,10 +248,10 @@ function RankingSemanal({ titulo, lista, valor, userUid }) {
                 `#${posicao}`
               )}
             </span>
-            <Avatar photoURL={p.photoURL} nome={nomeExibicao(p)} size="sm" />
+            <Avatar photoURL={p.photoURL} nome={nomeExibicao(p)} size="sm" frame={itemEquipadoPorTipo(p, 'moldura')} />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white truncate">
-                @{nomeExibicao(p)}
+                <span style={corNickname(p) ? { color: corNickname(p) } : undefined}>@{nomeExibicao(p)}</span>
                 {isMe && <span className="text-brand ml-1 text-xs">(Você)</span>}
               </p>
             </div>

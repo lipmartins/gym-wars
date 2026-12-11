@@ -5,7 +5,7 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
+import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -76,6 +76,16 @@ export default function HomeScreen({ onNavigate }) {
 
   // Banner equipado da Loja (faixa no topo do card principal).
   const banner = bannerEquipado(usuarioDados)
+
+  // Itens equipados da Loja no card principal — IGUAIS aos do Perfil:
+  // sem isso, o nick dourado e o título comprado só apareciam no
+  // Perfil e a Home continuava com nick branco e título do nível.
+  const tituloEquipado = itemEquipadoPorTipo(usuarioDados, 'titulo')
+  const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
+  const temaEquipado = itemEquipadoPorTipo(usuarioDados, 'tema')
+  const corTitulo = tituloEquipado ? tituloEquipado.cor : (temaEquipado ? temaEquipado.cor : null)
+  const molduraEquipada = itemEquipadoPorTipo(usuarioDados, 'moldura')
+  const corNick = corNickname(usuarioDados)
 
   // 2. Ranking da Home: SÓ o usuário + amigos (nunca todos os cadastrados).
   // A lista de amigos está em usuarioDados.amigos (uids); o ranking é
@@ -541,12 +551,12 @@ export default function HomeScreen({ onNavigate }) {
         <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(13,14,21,0.45) 0%, rgba(13,14,21,0.72) 100%)' }} />
         <div className="relative p-4 space-y-3">
         <div className="flex items-center gap-3">
-          <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" />
+          <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" frame={molduraEquipada} />
           <div className="flex-1">
             <div className="flex justify-between items-start">
               <div>
-                <h2 className="font-bold text-base text-white">{nomeExibicao(usuarioDados)}</h2>
-                <span className="text-xs font-semibold text-brand">{rpg.titulo}</span>
+                <h2 className="font-bold text-base" style={corNick ? { color: corNick } : { color: '#fff' }}>{nomeExibicao(usuarioDados)}</h2>
+                <span className={`text-xs font-semibold ${corTitulo ? '' : 'text-brand'}`} style={corTitulo ? { color: corTitulo } : undefined}>{tituloExibido}</span>
               </div>
               <div className="text-right">
                 <span className="text-xs font-bold text-orange-400 block">

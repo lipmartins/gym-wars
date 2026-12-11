@@ -11,6 +11,7 @@ import {
   placarDuelo,
   encerrarDuelo,
 } from '../utils/duelos'
+import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
 
 // Duelos 1x1 semanais (segunda a domingo): quem ganhar mais XP na
@@ -214,10 +215,10 @@ export default function DuelosScreen({ onNavigate }) {
               {convitesPendentes.map((d) => (
                 <div key={d.id} className="bg-cardBg p-3 rounded-xl border border-brand/50 space-y-2">
                   <div className="flex items-center gap-3">
-                    <Avatar photoURL={usuarios[d.desafiadorUid]?.photoURL} nome={nomeDe(d.desafiadorUid)} size="sm" />
+                    <Avatar photoURL={usuarios[d.desafiadorUid]?.photoURL} nome={nomeDe(d.desafiadorUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[d.desafiadorUid], 'moldura')} />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-white truncate">
-                        {nomeDe(d.desafiadorUid)} te desafiou!
+                        <span style={corNickname(usuarios[d.desafiadorUid]) ? { color: corNickname(usuarios[d.desafiadorUid]) } : undefined}>{nomeDe(d.desafiadorUid)}</span> te desafiou!
                       </p>
                       <p className="text-[10px] text-gray-400">
                         Quem ganhar mais XP nesta semana vence e leva +{BONUS_VENCEDOR_DUELO} XP.
@@ -269,6 +270,8 @@ export default function DuelosScreen({ onNavigate }) {
                         uid={user.uid}
                         nome="Você"
                         fotoURL={usuarioDados?.photoURL}
+                        frame={itemEquipadoPorTipo(usuarioDados, 'moldura')}
+                        corNick={corNickname(usuarioDados)}
                         xp={xpEu}
                         lider={liderUid === user?.uid}
                       />
@@ -277,6 +280,8 @@ export default function DuelosScreen({ onNavigate }) {
                         uid={oponenteUid}
                         nome={nomeDe(oponenteUid)}
                         fotoURL={usuarios[oponenteUid]?.photoURL}
+                        frame={itemEquipadoPorTipo(usuarios[oponenteUid], 'moldura')}
+                        corNick={corNickname(usuarios[oponenteUid])}
                         xp={xpOponente}
                         lider={liderUid === oponenteUid}
                       />
@@ -303,10 +308,10 @@ export default function DuelosScreen({ onNavigate }) {
               </h3>
               {aguardandoResposta.map((d) => (
                 <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800">
-                  <Avatar photoURL={usuarios[d.desafiadoUid]?.photoURL} nome={nomeDe(d.desafiadoUid)} size="sm" />
+                  <Avatar photoURL={usuarios[d.desafiadoUid]?.photoURL} nome={nomeDe(d.desafiadoUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[d.desafiadoUid], 'moldura')} />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-white truncate">
-                      Você desafiou {nomeDe(d.desafiadoUid)}
+                      Você desafiou <span style={corNickname(usuarios[d.desafiadoUid]) ? { color: corNickname(usuarios[d.desafiadoUid]) } : undefined}>{nomeDe(d.desafiadoUid)}</span>
                     </p>
                     <p className="text-[10px] text-gray-400">Aguardando {nomeDe(d.desafiadoUid) === 'Você' ? 'resposta' : 'a resposta'}...</p>
                   </div>
@@ -341,10 +346,10 @@ export default function DuelosScreen({ onNavigate }) {
                 const empate = d.vencedorUid === null
                 return (
                   <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800">
-                    <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" />
+                    <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[oponenteUid], 'moldura')} />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-white truncate">
-                        vs {nomeDe(oponenteUid)}{' '}
+                        vs <span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span>{' '}
                         <span className="text-[10px] text-gray-500 font-normal">
                           · semana de {formatarBR(d.semanaId)}
                         </span>
@@ -375,11 +380,11 @@ export default function DuelosScreen({ onNavigate }) {
                 const oponenteUid = d.desafiadorUid === user?.uid ? d.desafiadoUid : d.desafiadorUid
                 return (
                   <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800 opacity-70">
-                    <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" />
+                    <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[oponenteUid], 'moldura')} />
                     <p className="text-xs text-gray-400 truncate">
                       {d.desafiadorUid === user?.uid
-                        ? `${nomeDe(oponenteUid)} recusou seu duelo.`
-                        : `Você recusou o duelo de ${nomeDe(oponenteUid)}.`}
+                        ? <><span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span> recusou seu duelo.</>
+                        : <>Você recusou o duelo de <span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span>.</>}
                     </p>
                   </div>
                 )
@@ -392,16 +397,16 @@ export default function DuelosScreen({ onNavigate }) {
   )
 }
 
-function LadoPlacar({ nome, fotoURL, xp, lider }) {
+function LadoPlacar({ nome, fotoURL, xp, lider, frame, corNick }) {
   return (
     <div className="flex flex-col items-center gap-1 flex-1 min-w-0">
       <div className="relative">
-        <Avatar photoURL={fotoURL} nome={nome} size="sm" />
+        <Avatar photoURL={fotoURL} nome={nome} size="sm" frame={frame} />
         {lider && (
           <i className="fa-solid fa-crown text-yellow-400 text-xs absolute -top-2 -right-1"></i>
         )}
       </div>
-      <p className="text-[11px] font-bold text-white truncate max-w-full">{nome}</p>
+      <p className="text-[11px] font-bold text-white truncate max-w-full" style={corNick ? { color: corNick } : undefined}>{nome}</p>
       <p className="text-xs font-bold text-brand">{xp} XP</p>
     </div>
   )
