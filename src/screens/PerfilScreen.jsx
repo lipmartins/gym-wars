@@ -5,6 +5,7 @@ import { calcularProgressoRPG, NOMES_MESES, isAdminUid } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 import Tutorial from '../components/Tutorial'
+import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
@@ -61,6 +62,11 @@ export default function PerfilScreen({ onNavigate }) {
   const [menuPersonalizar, setMenuPersonalizar] = useState(false)
   const [equipandoId, setEquipandoId] = useState(null)
   const [emailCopiado, setEmailCopiado] = useState(false)
+
+  // Trava a rolagem da página de fundo enquanto o menu está aberto:
+  // sem isso, no iOS o gesto de rolar dentro do menu rola o Perfil
+  // de trás e o menu fica parado.
+  useTravarRolagemFundo(menuPersonalizar)
 
   // Copiar o e-mail (o texto truncado não mostra o endereço completo).
   const handleCopiarEmail = async () => {
@@ -585,7 +591,7 @@ export default function PerfilScreen({ onNavigate }) {
             role="dialog"
             aria-modal="true"
             aria-label="Personalizar perfil"
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-4 space-y-4"
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain p-4 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

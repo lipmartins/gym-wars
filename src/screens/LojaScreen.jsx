@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import FaixaBanner from '../components/FaixaBanner'
 import Avatar from '../components/Avatar'
+import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import {
   ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
   equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
@@ -82,6 +83,12 @@ export default function LojaScreen({ onNavigate }) {
   const [configLoja, setConfigLoja] = useState(SEM_PROMO)
   const [comprandoPacoteId, setComprandoPacoteId] = useState(null)
   const promoMoedas = promoVigenteCliente(configLoja)
+
+  // Trava a rolagem da página de fundo enquanto qualquer modal da Loja
+  // está aberto (prévia, confirmar compra, compra concluída, presentear):
+  // sem isso, no iOS o gesto de rolar dentro do modal rola a Loja de
+  // trás e o modal fica parado.
+  useTravarRolagemFundo(Boolean(previaItem || confirmacaoCompra || compraConcluida || presenteAlvo))
 
   // Carrega a config da loja (promoção mensal) e trata o retorno do
   // pagamento: o Mercado Pago devolve o usuário com ?pagamento=sucesso |
@@ -708,7 +715,7 @@ export default function LojaScreen({ onNavigate }) {
           onClick={() => setPresenteAlvo(null)}
         >
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -787,7 +794,7 @@ export default function LojaScreen({ onNavigate }) {
           onClick={() => setConfirmacaoCompra(null)}
         >
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm">Confirmar compra</h3>
@@ -845,7 +852,7 @@ export default function LojaScreen({ onNavigate }) {
           onClick={() => setCompraConcluida(null)}
         >
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
@@ -940,7 +947,7 @@ function PreviaItem({
       onClick={onFechar}
     >
       <div
-        className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+        className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm max-h-[85vh] max-h-[85dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
