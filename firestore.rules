@@ -488,6 +488,81 @@ service cloud.firestore {
           'emote-brilho'];
       }
 
+      // -----------------------------------------------------------------
+      // FUNC-6 — Oferta do dia (item do dia, -20%). Pool: os 31 ids
+      // originais do catálogo, NA MESMA ORDEM de idsCatalogo() antes
+      // dos itens femininos — a mesma ordem de POOL_ITEM_DO_DIA em
+      // src/utils/loja.js. Seed = ano*372 + mês*31 + dia e índice =
+      // seed % 31. A seed NÃO é consecutiva em viradas de mês curto
+      // (28/fev → 1/mar salta 4, não 1 — conferido), então o "dia
+      // anterior" NÃO é seed-1: é a data UTC de ontem de verdade
+      // (request.time - 1 dia), para o item bater com o do cliente
+      // (data local) também nessas viradas. Entre 21h e 24h no Brasil
+      // o UTC já é o dia seguinte — por isso valem o item do dia UTC
+      // corrente E o de ontem (resíduo aceito: nessa janela, um usuário
+      // avançado poderia comprar pelo console o item de ontem com
+      // desconto — baixo impacto).
+      // -----------------------------------------------------------------
+      function poolItemDoDia() {
+        return ['titulo-novato-ouro', 'titulo-guerreiro-academia',
+          'titulo-lenda-ferro', 'titulo-imortal-gym', 'moldura-bronze',
+          'moldura-prata', 'moldura-ouro', 'moldura-diamante', 'tema-fogo',
+          'tema-oceano', 'tema-neon', 'banner-fogo', 'banner-oceano',
+          'banner-neon', 'banner-stickman-biceps',
+          'banner-stickman-agachamento', 'banner-stickman-supino',
+          'banner-stickman-terra', 'banner-stickwoman-agachamento',
+          'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
+          'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul',
+          'cor-nick-roxo', 'emote-forca', 'emote-fogo', 'emote-raio',
+          'emote-bravo', 'emote-trofeu', 'emote-coroa'];
+      }
+
+      // Preço de catálogo dos 31 itens do pool (só o pool — a oferta
+      // do dia nunca sorteia item feminino). 0 = id fora do pool.
+      function precoCatalogo(id) {
+        if (id == 'titulo-novato-ouro') return 100;
+        if (id == 'titulo-guerreiro-academia') return 200;
+        if (id == 'titulo-lenda-ferro') return 350;
+        if (id == 'titulo-imortal-gym') return 500;
+        if (id == 'moldura-bronze') return 150;
+        if (id == 'moldura-prata') return 300;
+        if (id == 'moldura-ouro') return 450;
+        if (id == 'moldura-diamante') return 600;
+        if (id == 'tema-fogo') return 200;
+        if (id == 'tema-oceano') return 400;
+        if (id == 'tema-neon') return 600;
+        if (id == 'banner-fogo') return 300;
+        if (id == 'banner-oceano') return 400;
+        if (id == 'banner-neon') return 600;
+        if (id == 'banner-stickman-biceps') return 1500;
+        if (id == 'banner-stickman-agachamento') return 1500;
+        if (id == 'banner-stickman-supino') return 1500;
+        if (id == 'banner-stickman-terra') return 1500;
+        if (id == 'banner-stickwoman-agachamento') return 1500;
+        if (id == 'banner-stickwoman-barra') return 1500;
+        if (id == 'banner-stickwoman-desenvolvimento') return 1500;
+        if (id == 'cor-nick-dourado') return 150;
+        if (id == 'cor-nick-vermelho') return 250;
+        if (id == 'cor-nick-azul') return 350;
+        if (id == 'cor-nick-roxo') return 500;
+        if (id == 'emote-forca') return 50;
+        if (id == 'emote-fogo') return 75;
+        if (id == 'emote-raio') return 100;
+        if (id == 'emote-bravo') return 125;
+        if (id == 'emote-trofeu') return 150;
+        if (id == 'emote-coroa') return 200;
+        return 0;
+      }
+
+      // Item do dia para um instante (seed a partir das partes UTC da
+      // data). Todos os preços do pool são múltiplos de 25, então 20%
+      // off é inteiro: (preço/5)*4 — a igualdade numérica vale mesmo
+      // que a divisão devolva float (120 == 120.0).
+      function itemDoDiaEm(tempo) {
+        let seed = tempo.year() * 372 + tempo.month() * 31 + tempo.day();
+        return poolItemDoDia()[seed % 31];
+      }
+
       // Compra válida: quando itensComprados ganha itens, a escrita tem
       // que ter o formato de UMA compra da loja — 1 item pelo preço do
       // catálogo, ou um subconjunto de um conjunto pelo preço do conjunto
@@ -501,6 +576,9 @@ service cloud.firestore {
         let adicionados = novos.difference(antigos);
         let cobranca = resource.data.get('moedas', 0)
           - request.resource.data.get('moedas', 0);
+        // FUNC-6: itens do dia (UTC hoje e ontem — ver poolItemDoDia).
+        let itemHoje = itemDoDiaEm(request.time);
+        let itemOntem = itemDoDiaEm(request.time - duration.value(1, 'd'));
         return adicionados.size() == 0
           || (adicionados.size() <= 3
             && ((adicionados.size() == 1 && (
@@ -521,6 +599,16 @@ service cloud.firestore {
               ))
               || (cobranca == 750 && adicionados.difference(['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'].toSet()).size() == 0)
               || (cobranca == 1300 && adicionados.difference(['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'].toSet()).size() == 0)
+              // FUNC-6: oferta do dia — 1 item, cobrado a 80% do preço
+              // do catálogo, para o item do dia UTC de hoje ou de ontem.
+              || (adicionados.size() == 1 && (
+                (adicionados.difference([itemHoje].toSet()).size() == 0
+                  && precoCatalogo(itemHoje) > 0
+                  && cobranca == (precoCatalogo(itemHoje) / 5) * 4)
+                || (adicionados.difference([itemOntem].toSet()).size() == 0
+                  && precoCatalogo(itemOntem) > 0
+                  && cobranca == (precoCatalogo(itemOntem) / 5) * 4)
+              ))
             ));
       }
 

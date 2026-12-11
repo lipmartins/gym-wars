@@ -9,6 +9,7 @@ import {
   equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto, comprarEscudo, PRECO_ESCUDO, MAX_ESCUDOS,
+  itemDoDia, precoComDesconto, comprarItemComDesconto,
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -192,6 +193,22 @@ export default function LojaScreen({ onNavigate }) {
     setConfirmacaoCompra({ tipo: 'item', item })
   }
 
+  // FUNC-6: comprar a oferta do dia — abre o mesmo fluxo de
+  // confirmação, mas com o preço com desconto.
+  const handleComprarOfertaDia = () => {
+    if (!user?.uid || !itemDia || comprandoId) return
+    if (jaTemItemDia) {
+      showToast('Você já comprou este item.', 'error')
+      return
+    }
+    const precoDesc = precoComDesconto(itemDia)
+    if (moedas < precoDesc) {
+      showToast(`Faltam ${precoDesc - moedas} moedas para comprar ${itemDia.nome}.`, 'error')
+      return
+    }
+    setConfirmacaoCompra({ tipo: 'itemDesconto', item: itemDia })
+  }
+
   // Confirmação da compra (modal): debita e abre o modal "Você
   // comprou X!" com a ação de equipar — nunca equipa sozinho.
   const confirmarCompra = async () => {
@@ -202,7 +219,9 @@ export default function LojaScreen({ onNavigate }) {
     try {
       const resultado = alvo.tipo === 'conjunto'
         ? await comprarConjunto(user.uid, alvo.conjunto)
-        : await comprarItem(user.uid, alvo.item)
+        : alvo.tipo === 'itemDesconto'
+          ? await comprarItemComDesconto(user.uid, alvo.item.id)
+          : await comprarItem(user.uid, alvo.item)
       if (resultado.sucesso) {
         setConfirmacaoCompra(null)
         setPreviaItem(null)
@@ -212,7 +231,7 @@ export default function LojaScreen({ onNavigate }) {
         // mudava sozinho. Conjuntos não são auto-equipados (trocariam
         // vários itens de uma vez) e continuam com "Equipar agora".
         let jaEquipado = false
-        if (alvo.tipo === 'item' && alvo.item.tipo !== 'emote') {
+        if ((alvo.tipo === 'item' || alvo.tipo === 'itemDesconto') && alvo.item.tipo !== 'emote') {
           const eq = await equiparItem(user.uid, alvo.item)
           jaEquipado = eq.sucesso
         }
@@ -244,6 +263,24 @@ export default function LojaScreen({ onNavigate }) {
     }
     setCompraConcluida(null)
   }
+
+  // FUNC-6: oferta do dia — item determinístico pela data local,
+  // com contagem regressiva até a meia-noite (atualizada a cada minuto).
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 60000)
+    return () => clearInterval(t)
+  }, [])
+  const itemDia = useMemo(() => itemDoDia(agora), [agora])
+  const tempoAteMeiaNoite = () => {
+    const fim = new Date(agora)
+    fim.setHours(24, 0, 0, 0)
+    const ms = Math.max(0, fim - agora)
+    const h = Math.floor(ms / 3600000)
+    const m = Math.floor((ms % 3600000) / 60000)
+    return `${h}h ${m}min`
+  }
+  const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
 
   // FUNC-2: compra de escudo — protege a sequência se você perder um
   // dia (o escudo é consumido no próximo check-in após o gap).
@@ -535,6 +572,57 @@ export default function LojaScreen({ onNavigate }) {
           Comprar aqui NÃO gasta o seu XP — o ranking continua intacto. Só as moedas são gastas.
         </p>
       </div>
+
+      {/* FUNC-6: Oferta do dia — card compacto no topo da Loja. */}
+      {itemDia && (
+        <div className="bg-cardBg p-4 rounded-xl border border-brand/40 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-bold text-sm text-white flex items-center gap-2">
+              <i className="fa-solid fa-tag text-brand"></i> Oferta do dia
+            </h3>
+            <span className="text-[11px] text-gray-400 whitespace-nowrap">
+              Nova oferta em {tempoAteMeiaNoite()}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {itemDia.tipo === 'emote' ? (
+              <span className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0 bg-gray-800/80">
+                {itemDia.icone}
+              </span>
+            ) : (
+              <span
+                className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0"
+                style={{ backgroundColor: `${itemDia.cor}22`, color: itemDia.cor }}
+              >
+                <i className={`fa-solid ${itemDia.icone}`}></i>
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-white text-sm leading-tight">{itemDia.nome}</p>
+              <p className="text-xs text-gray-400">
+                <span className="line-through">{itemDia.preco} moedas</span>
+                {' '}
+                <span className="font-bold text-brand text-sm">{precoComDesconto(itemDia)} moedas</span>
+                {' '}
+                <span className="text-[11px] font-bold text-brand bg-brand/10 border border-brand/40 rounded-full px-2 py-0.5">-20%</span>
+              </p>
+            </div>
+          </div>
+          {jaTemItemDia ? (
+            <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2">
+              <i className="fa-solid fa-check"></i> Você já tem este item
+            </span>
+          ) : (
+            <button
+              onClick={handleComprarOfertaDia}
+              disabled={comprandoId !== null}
+              className="w-full bg-brand text-black font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+            >
+              {comprandoId === itemDia.id ? 'Comprando...' : 'Comprar com desconto'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* FUNC-2: Escudo de sequência — card compacto no topo da Loja. */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
@@ -879,14 +967,25 @@ export default function LojaScreen({ onNavigate }) {
               </span>
               {' '}por{' '}
               <span className="font-bold text-brand">
-                {(confirmacaoCompra.tipo === 'conjunto' ? confirmacaoCompra.conjunto.preco : confirmacaoCompra.item.preco).toLocaleString('pt-BR')} moedas
+                {(confirmacaoCompra.tipo === 'conjunto'
+                  ? confirmacaoCompra.conjunto.preco
+                  : confirmacaoCompra.tipo === 'itemDesconto'
+                    ? precoComDesconto(confirmacaoCompra.item)
+                    : confirmacaoCompra.item.preco).toLocaleString('pt-BR')} moedas
               </span>
               ?
             </p>
+            {confirmacaoCompra.tipo === 'itemDesconto' && (
+              <p className="text-xs text-gray-400">
+                Oferta do dia: preço normal{' '}
+                <span className="line-through">{confirmacaoCompra.item.preco} moedas</span>
+                {' '}com 20% de desconto.
+              </p>
+            )}
             <p className="text-xs text-gray-400">
               O valor sai das suas moedas. Seu XP não é gasto — o ranking continua intacto.
             </p>
-            {confirmacaoCompra.tipo === 'item' && confirmacaoCompra.item.tipo === 'tema' && (
+            {confirmacaoCompra.tipo !== 'conjunto' && confirmacaoCompra.item.tipo === 'tema' && (
               <p className="text-[11px] font-bold text-amber-300">
                 Atenção: este tema ainda não altera o visual do app — a compra vale só pela prévia.
               </p>

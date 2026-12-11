@@ -651,6 +651,114 @@ export async function comprarEscudo(uid) {
   }
 }
 
+// --- Oferta do dia / Item do dia (FUNC-6) ---
+// Todo dia um item é escolhido de forma determinística pela data (o
+// mesmo para todo mundo), com 20% de desconto. Pool: os 31 ids
+// originais do catálogo, NA MESMA ORDEM de idsCatalogo() nas regras
+// (antes dos itens femininos) — a mesma ordem de poolItemDoDia() em
+// firestore.rules. Seed = ano*372 + mês*31 + dia (partes da data
+// LOCAL) e índice = seed % 31. A seed NÃO é perfeitamente consecutiva
+// em viradas de mês curto (ex.: 28/fev → 1/mar salta 4) — isso não
+// importa: o que vale é que a mesma data dá sempre o mesmo item, no
+// cliente e nas regras. Todos os preços são múltiplos de 25, então
+// 20% off sempre dá inteiro (150→120, 1500→1200).
+export const POOL_ITEM_DO_DIA = [
+  'titulo-novato-ouro', 'titulo-guerreiro-academia', 'titulo-lenda-ferro',
+  'titulo-imortal-gym', 'moldura-bronze', 'moldura-prata', 'moldura-ouro',
+  'moldura-diamante', 'tema-fogo', 'tema-oceano', 'tema-neon', 'banner-fogo',
+  'banner-oceano', 'banner-neon', 'banner-stickman-biceps',
+  'banner-stickman-agachamento', 'banner-stickman-supino',
+  'banner-stickman-terra', 'banner-stickwoman-agachamento',
+  'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
+  'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul', 'cor-nick-roxo',
+  'emote-forca', 'emote-fogo', 'emote-raio', 'emote-bravo', 'emote-trofeu',
+  'emote-coroa',
+]
+
+/**
+ * Seed do item do dia para uma data (partes da data LOCAL).
+ * @param {Date} [data]
+ * @returns {number}
+ */
+export function seedItemDoDia(data = new Date()) {
+  return data.getFullYear() * 372 + (data.getMonth() + 1) * 31 + data.getDate()
+}
+
+/**
+ * Item do dia para uma data (o mesmo para todo mundo naquele dia).
+ * @param {Date} [data]
+ * @returns {Object|undefined} item do catálogo
+ */
+export function itemDoDia(data = new Date()) {
+  const id = POOL_ITEM_DO_DIA[seedItemDoDia(data) % POOL_ITEM_DO_DIA.length]
+  return buscarItemPorId(id)
+}
+
+/**
+ * Preço do item com 20% de desconto (sempre inteiro: preços múltiplos de 25).
+ * @param {Object} item - item do catálogo
+ * @returns {number}
+ */
+export function precoComDesconto(item) {
+  return Math.round((item?.preco || 0) * 0.8)
+}
+
+/**
+ * Compra o item do dia com 20% de desconto. Valida no cliente que o
+ * item é o do dia (data local) e cobra o preço com desconto — NÃO
+ * reuse comprarItem, que cobra o preço cheio. O preço é SEMPRE o do
+ * catálogo (buscarItemPorId) — nunca o do argumento.
+ * @param {string} uid
+ * @param {string} itemId
+ * @returns {Promise<{ sucesso: boolean, jaComprado?: boolean, erro?: string }>}
+ */
+export async function comprarItemComDesconto(uid, itemId) {
+  if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+  const itemCatalogo = buscarItemPorId(itemId)
+  if (!itemCatalogo) {
+    return { sucesso: false, erro: 'Item inválido.' }
+  }
+  if (itemDoDia()?.id !== itemCatalogo.id) {
+    return { sucesso: false, erro: 'Este item não é a oferta do dia.' }
+  }
+  const preco = precoComDesconto(itemCatalogo)
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const userRef = doc(db, 'users', uid)
+      const snap = await txn.get(userRef)
+
+      if (!snap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const dados = snap.data()
+      const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
+
+      if (comprados.includes(itemCatalogo.id)) {
+        return { sucesso: false, jaComprado: true }
+      }
+
+      const moedas = dados.moedas || 0
+      if (moedas < preco) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      txn.update(userRef, {
+        moedas: increment(-preco),
+        itensComprados: arrayUnion(itemCatalogo.id),
+      })
+
+      return { sucesso: true }
+    })
+
+    return resultado
+  } catch (err) {
+    console.error('Erro ao comprar item com desconto:', err)
+    return { sucesso: false, erro: 'Erro ao comprar o item. Tente novamente.' }
+  }
+}
+
 /**
  * Item equipado de um tipo para um perfil (doc users/{uid}).
  * Lê `itensEquipados[tipo]`; se o tipo não estiver lá, cai para o
