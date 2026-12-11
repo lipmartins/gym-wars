@@ -23,6 +23,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { PACOTES_MOEDAS, getDb } from './_lib.js'
 
+// Alerta de venda para o dono do app (pedido do Filipe, 11 dez 2026):
+// toda compra aprovada gera uma notificação na conta do admin — só ele
+// recebe, ninguém mais vê. Mesmo uid do ADMIN_UID do cliente e das regras.
+const ADMIN_UID = 'ewnhjQg1kvb4Qa9FMczCwjayxsA2'
+
 // Definitivamente ignorável (não adianta o MP reenviar) → webhook 200.
 class NotificacaoIgnoravel extends Error {}
 // Assinatura ausente, inválida ou expirada → webhook 401.
@@ -196,14 +201,35 @@ export default async function handler(req, res) {
       // Idempotência: o MP pode notificar mais de uma vez o mesmo pagamento.
       if (compra.status === 'aprovado') return
       const moedas = Number(compra.moedas) || pacote.moedas
+      const compradorSnap = await tx.get(db.doc(`users/${uid}`))
+      const nickname = compradorSnap.exists
+        ? compradorSnap.data().nickname || 'um usuário'
+        : 'um usuário'
+      const agora = new Date().toISOString()
       tx.update(compraRef, {
         status: 'aprovado',
         pagamentoId: String(pagamentoId),
-        aprovadoEm: new Date().toISOString(),
+        aprovadoEm: agora,
       })
       tx.update(db.doc(`users/${uid}`), {
         moedas: FieldValue.increment(moedas),
       })
+      // Alerta de venda só para o admin, na mesma transação do crédito:
+      // id determinístico por compra, então reenvio do MP não duplica.
+      // Se o comprador for o próprio admin, não se auto-notifica.
+      if (uid !== ADMIN_UID) {
+        tx.set(db.doc(`users/${ADMIN_UID}/notificacoes/compra_${purchaseId}`), {
+          deUid: uid,
+          tipo: 'compra_moedas',
+          titulo: 'Nova compra de moedas 💰',
+          texto: `@${nickname} comprou ${moedas.toLocaleString('pt-BR')} moedas por R$ ${Number(pacote.preco).toFixed(2).replace('.', ',')}.`,
+          lida: false,
+          criadoEm: agora,
+          origemId: purchaseId,
+          chaveUnica: `compra_${purchaseId}`,
+          rota: 'perfil',
+        })
+      }
     })
 
     return res.status(200).json({ ok: true })

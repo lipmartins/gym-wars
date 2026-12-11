@@ -63,6 +63,8 @@ export const TIPOS_NOTIFICACAO = {
   conquista: { rotulo: 'Conquista desbloqueada', cor: 'text-yellow-400', rota: 'conquistas' },
   duelo: { rotulo: 'Duelo', cor: 'text-red-400', rota: 'duelos' },
   mensagem: { rotulo: 'Nova mensagem', cor: 'text-sky-400', rota: 'amigos' },
+  // Só o admin recebe (criada pelo webhook do Mercado Pago no servidor).
+  compra_moedas: { rotulo: 'Nova compra', cor: 'text-emerald-400', rota: 'perfil' },
   geral: { rotulo: 'Gym Wars', cor: 'text-brand', rota: null },
 }
 
