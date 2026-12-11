@@ -274,17 +274,16 @@ export default function PerfilScreen({ onNavigate }) {
       <div className="relative rounded-xl border border-gray-800 overflow-hidden" style={estiloFundoBanner(banner)}>
         {/* Botão ⋯ — abre "Personalizar perfil": edita banner, título,
             moldura, tema, cor de nick e nickname sem ir até a Loja.
-            Com rótulo "Personalizar" e altura mínima de 44px (antes era
-            só o ícone ⋯ de 36px, sem rótulo). */}
+            Só o ícone, sem rótulo, 44px (o rótulo "Personalizar"
+            cobria o nickname). */}
         <button
           type="button"
           onClick={() => setMenuPersonalizar(true)}
           aria-label="Personalizar perfil"
           title="Personalizar perfil"
-          className="absolute top-2 right-2 z-10 min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur border border-white/20 text-white flex items-center justify-center gap-1.5 hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="absolute top-2 right-2 z-10 w-11 h-11 rounded-full bg-black/50 backdrop-blur border border-white/20 text-white flex items-center justify-center hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <i className="fa-solid fa-ellipsis text-base"></i>
-          <span className="text-xs font-bold">Personalizar</span>
         </button>
         {/* Véu escuro sobre o banner de fundo: a imagem fica visível por
             baixo do conteúdo, mas o texto continua legível. */}
