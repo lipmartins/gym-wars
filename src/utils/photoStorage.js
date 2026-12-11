@@ -100,10 +100,17 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
     throw new Error('A imagem é muito grande. Envie uma imagem de até 5 MB.')
   }
 
-  // 1. Redimensiona e comprime a imagem para evitar estourar o limite de 1MB do Firestore e economizar banda
+  // 1. Redimensiona e comprime a imagem para evitar estourar o limite de 1MB do Firestore e economizar banda.
+  // Tamanho por tipo (11 dez 2026): avatar e foto de check-in ficam no
+  // documento público do usuário e são baixados em TODA lista (ranking,
+  // amigos, feed) — a 800px/0.8 cada foto tinha 100-170 KB em base64 e
+  // as telas demoravam a carregar. Avatar aparece pequeno (320px sobra);
+  // check-in aparece em cartão (640px). Evolução é privada e mantém 800px.
+  const TAMANHO_POR_TIPO = { avatar: [320, 0.75], checkin: [640, 0.72] }
+  const [maxDim, qualidade] = TAMANHO_POR_TIPO[tipo] || [800, 0.8]
   let imagemOtimizada
   try {
-    imagemOtimizada = await comprimirImagem(file, 800, 0.8)
+    imagemOtimizada = await comprimirImagem(file, maxDim, qualidade)
   } catch (errCompress) {
     // HEIC que o navegador não decodifica: não há como aproveitar o
     // arquivo original (o app só exibe JPEG/PNG/WebP) — erro amigável
