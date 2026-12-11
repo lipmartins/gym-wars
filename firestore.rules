@@ -1311,9 +1311,16 @@ service cloud.firestore {
     // para 'pendente'). Atualizar: só o convidado (aceitar/recusar) ou o
     // criador (cancelar). Sem delete: o status guarda o histórico.
     match /convites_cla/{id} {
+      // Get de documento inexistente (conferência antes de convidar):
+      // resource é null; sem o ramo null a conferência era negada e o
+      // convite nunca saía. Sem documento, confere o convidado do id
+      // ou o líder do clã do id.
       allow get: if isAuth()
-        && (resource.data.convidadoUid == request.auth.uid
-            || resource.data.convidadoPor == request.auth.uid);
+        && (resource == null
+          ? (id.split('_')[1] == request.auth.uid
+             || get(/databases/$(database)/documents/grupos/$(id.split('_')[0])).data.criadorUid == request.auth.uid)
+          : (resource.data.convidadoUid == request.auth.uid
+             || resource.data.convidadoPor == request.auth.uid));
       allow list: if isAuth()
         && (resource.data.convidadoUid == request.auth.uid
             || resource.data.convidadoPor == request.auth.uid);
@@ -1446,7 +1453,18 @@ service cloud.firestore {
     // precisa trocar addDoc por setDoc com esse id — sem a troca, o
     // envio de convites passa a ser negado.
     match /solicitacoes_amizade/{solicitacaoId} {
-      allow read, delete: if isAuth()
+      // GET de documento INEXISTENTE: resource é null e acessar
+      // resource.data nega a leitura — era isso que quebrava o envio
+      // ("Erro ao enviar solicitação"): o app confere se já existe um
+      // pedido pendente (getDoc) antes de criar, e a conferência
+      // explodia. Sem documento, só quem aparece no id pode conferir.
+      allow get: if isAuth()
+        && (resource == null
+          ? (solicitacaoId.split('_')[0] == request.auth.uid
+             || solicitacaoId.split('_')[1] == request.auth.uid)
+          : (resource.data.deUid == request.auth.uid
+             || resource.data.paraUid == request.auth.uid));
+      allow list, delete: if isAuth()
         && (resource.data.deUid == request.auth.uid
             || resource.data.paraUid == request.auth.uid);
       allow create: if isAuth()
@@ -1515,8 +1533,12 @@ service cloud.firestore {
     // moedasValido() lê. Leitura só pelo dono (o get do próprio resgate,
     // antes de criar, para a mensagem "já resgatado").
     match /resgates_convite/{id} {
+      // Mesmo cuidado do get em solicitacoes_amizade: sem documento
+      // (resource null), só o indicador do id confere a existência.
       allow get: if isAuth()
-        && id == request.auth.uid + '_' + resource.data.indicadoUid;
+        && (resource == null
+          ? id.split('_')[0] == request.auth.uid
+          : id == request.auth.uid + '_' + resource.data.indicadoUid);
       allow create: if isAuth()
         && id == request.auth.uid + '_' + request.resource.data.indicadoUid
         && request.resource.data.refUid == request.auth.uid
