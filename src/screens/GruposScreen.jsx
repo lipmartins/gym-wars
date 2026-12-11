@@ -2,20 +2,23 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { 
-  collection, 
-  addDoc, 
-  onSnapshot, 
-  query, 
-  where, 
-  updateDoc, 
-  doc, 
-  deleteDoc, 
-  arrayUnion, 
-  arrayRemove, 
-  getDoc 
+import {
+  collection,
+  addDoc,
+  onSnapshot,
+  query,
+  where,
+  updateDoc,
+  doc,
+  deleteDoc,
+  arrayUnion,
+  arrayRemove,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy
 } from 'firebase/firestore'
-import { buscarUsuarioPorNick, nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarUsuarioPorNick, buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -27,6 +30,19 @@ export default function GruposScreen({ onNavigate }) {
   const [loading, setLoading] = useState(false)
   const [grupoSelecionado, setGrupoSelecionado] = useState(null)
   const [nickParaConvidar, setNickParaConvidar] = useState('')
+  // Estado de carregamento da lista de clãs: true até o primeiro
+  // snapshot (ou erro) — sem ele, a tela mostra "nenhum clã" enquanto
+  // os dados ainda estão chegando (falso estado vazio).
+  const [carregandoGrupos, setCarregandoGrupos] = useState(true)
+  const [erroGrupos, setErroGrupos] = useState(false)
+  const [tentativaGrupos, setTentativaGrupos] = useState(0)
+  // Perfis de TODOS os membros do clã selecionado (não só amigos):
+  // sem isso, membro não-amigo aparece como "ID: ...abc123".
+  const [membrosDetalhe, setMembrosDetalhe] = useState([])
+  const [carregandoMembros, setCarregandoMembros] = useState(false)
+  // Sugestões de nickname enquanto digita (busca por prefixo).
+  const [sugestoesNick, setSugestoesNick] = useState([])
+  const [buscandoNick, setBuscandoNick] = useState(false)
 
   // Espelho de grupoSelecionado para uso dentro do onSnapshot sem
   // incluí-lo nas dependências (evitaria recriar a escuta em loop)
@@ -69,6 +85,9 @@ export default function GruposScreen({ onNavigate }) {
   useEffect(() => {
     if (!user?.uid) return
 
+    setCarregandoGrupos(true)
+    setErroGrupos(false)
+
     const q = query(
       collection(db, 'grupos'),
       where('membros', 'array-contains', user.uid)
@@ -77,6 +96,7 @@ export default function GruposScreen({ onNavigate }) {
     const unsub = onSnapshot(q, (snapshot) => {
       const lista = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
       setGrupos(lista)
+      setCarregandoGrupos(false)
 
       const selecionadoAtual = grupoSelecionadoRef.current
       if (selecionadoAtual) {
@@ -84,15 +104,87 @@ export default function GruposScreen({ onNavigate }) {
         if (atualizado) setGrupoSelecionado(atualizado)
         else setGrupoSelecionado(null)
       }
+    }, (err) => {
+      console.error('Erro ao carregar clãs:', err)
+      setCarregandoGrupos(false)
+      setErroGrupos(true)
+      toast.showToast('Não foi possível carregar seus clãs.', 'error')
     })
 
     return () => unsub()
-  }, [user?.uid])
+  }, [user?.uid, tentativaGrupos])
+
+  // Carregar os perfis de TODOS os membros do clã selecionado (amigos
+  // ou não), para exibir o nickname em vez de "ID: ...abc123".
+  const membrosSelecionadosKey = JSON.stringify(grupoSelecionado?.membros || [])
+  useEffect(() => {
+    const membros = grupoSelecionado?.membros || []
+    if (membros.length === 0) {
+      setMembrosDetalhe([])
+      setCarregandoMembros(false)
+      return
+    }
+    let cancelado = false
+    setCarregandoMembros(true)
+    buscarUsuariosPorListaIds(membros)
+      .then((perfis) => {
+        if (!cancelado) {
+          setMembrosDetalhe(perfis)
+          setCarregandoMembros(false)
+        }
+      })
+      .catch((err) => {
+        console.error('Erro ao carregar membros do clã:', err)
+        if (!cancelado) setCarregandoMembros(false)
+      })
+    return () => { cancelado = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grupoSelecionado?.id, membrosSelecionadosKey])
+
+  // Sugestões de nickname enquanto digita: busca por prefixo com
+  // orderBy('nickname') (mesma consulta da busca de AmigosScreen).
+  useEffect(() => {
+    const termo = nickParaConvidar.trim().toLowerCase()
+    if (!termo || !user?.uid || !grupoSelecionado) {
+      setSugestoesNick([])
+      return
+    }
+    let cancelado = false
+    setBuscandoNick(true)
+    async function buscar() {
+      try {
+        const q = query(
+          collection(db, 'users'),
+          where('nickname', '>=', termo),
+          where('nickname', '<=', termo + '\uf8ff'),
+          orderBy('nickname'),
+          limit(25)
+        )
+        const snap = await getDocs(q)
+        if (cancelado) return
+        setSugestoesNick(
+          snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((u) => u.id !== user.uid)
+        )
+      } catch (err) {
+        console.error('Erro ao buscar sugestões de nickname:', err)
+        if (!cancelado) setSugestoesNick([])
+      } finally {
+        if (!cancelado) setBuscandoNick(false)
+      }
+    }
+    buscar()
+    return () => { cancelado = true }
+  }, [nickParaConvidar, user?.uid, grupoSelecionado])
 
   // Criar novo Clã
   const handleCriarGrupo = async (e) => {
     e.preventDefault()
-    if (!nomeGrupo.trim()) return
+    if (!nomeGrupo.trim()) {
+      toast.showToast('Digite um nome para o clã.', 'error')
+      return
+    }
 
     setLoading(true)
     try {
@@ -160,10 +252,16 @@ export default function GruposScreen({ onNavigate }) {
 
     try {
       const usuarioEncontrado = await buscarUsuarioPorNick(nickParaConvidar.trim())
-      if (!usuarioEncontrado) return toast.showToast('Usuário não encontrado!', 'error')
+      if (!usuarioEncontrado) {
+        return toast.showToast(
+          'Usuário não encontrado! Confira a grafia — nicknames diferenciam letras e _.',
+          'error'
+        )
+      }
 
       await handleAdicionarMembroPorUid(usuarioEncontrado.id)
       setNickParaConvidar('')
+      setSugestoesNick([])
     } catch (err) {
       toast.showToast('Erro ao buscar usuário.', 'error')
     }
@@ -235,6 +333,7 @@ export default function GruposScreen({ onNavigate }) {
             type="text"
             placeholder="Nome do Clã"
             value={nomeGrupo}
+            maxLength={30}
             onChange={(e) => setNomeGrupo(e.target.value)}
             className="flex-1 bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
           />
@@ -251,7 +350,19 @@ export default function GruposScreen({ onNavigate }) {
       {/* Lista de Clãs */}
       <div className="space-y-3">
         <h3 className="font-bold text-gray-300 text-sm">Seus Clãs</h3>
-        {grupos.length === 0 ? (
+        {carregandoGrupos ? (
+          <p className="text-xs text-gray-500 text-center py-6 animate-pulse">A carregar clãs...</p>
+        ) : erroGrupos ? (
+          <div className="bg-cardBg p-4 rounded-xl border border-gray-800 text-center space-y-2">
+            <p className="text-red-400 text-sm font-bold">Não foi possível carregar seus clãs.</p>
+            <button
+              onClick={() => setTentativaGrupos((t) => t + 1)}
+              className="text-xs text-brand font-bold underline"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : grupos.length === 0 ? (
           <p className="text-xs text-gray-500">Você ainda não participa de nenhum clã.</p>
         ) : (
           <div className="space-y-3">
@@ -295,17 +406,6 @@ export default function GruposScreen({ onNavigate }) {
                       >
                         Chat
                       </button>
-
-                      {/* Botão de Apagar Grupo */}
-                      {souCriador && (
-                        <button
-                          onClick={() => handleApagarGrupo(grupo)}
-                          className="bg-red-500/10 text-red-400 border border-red-500/30 p-2 rounded-lg hover:bg-red-500/20 text-xs"
-                          title="Apagar Clã"
-                        >
-                          <i className="fa-solid fa-trash"></i>
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -356,21 +456,44 @@ export default function GruposScreen({ onNavigate }) {
 
                       {/* Busca Manual por Nickname — só o líder adiciona (M-5) */}
                       {souCriador && (
-                      <form onSubmit={handleAdicionarMembroPorNick} className="flex gap-2">
-                        <input
-                          type="text"
-                          placeholder="Ou busque por nickname exato"
-                          value={nickParaConvidar}
-                          onChange={(e) => setNickParaConvidar(e.target.value)}
-                          className="flex-1 bg-gray-900 border border-gray-700 px-3 py-1.5 rounded text-xs text-white focus:outline-none focus:border-brand"
-                        />
-                        <button
-                          type="submit"
-                          className="bg-gray-800 text-gray-300 border border-gray-700 font-bold px-3 py-1.5 rounded text-xs hover:text-white"
-                        >
-                          Buscar
-                        </button>
-                      </form>
+                      <div className="space-y-2">
+                        <form onSubmit={handleAdicionarMembroPorNick} className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Ou busque por nickname"
+                            value={nickParaConvidar}
+                            onChange={(e) => setNickParaConvidar(e.target.value)}
+                            className="flex-1 bg-gray-900 border border-gray-700 px-3 py-1.5 rounded text-xs text-white focus:outline-none focus:border-brand"
+                          />
+                          <button
+                            type="submit"
+                            className="bg-gray-800 text-gray-300 border border-gray-700 font-bold px-3 py-1.5 rounded text-xs hover:text-white"
+                          >
+                            Buscar
+                          </button>
+                        </form>
+                        {/* Sugestões enquanto digita: tocar preenche o campo */}
+                        {nickParaConvidar.trim() !== '' && (
+                          <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                            {buscandoNick && (
+                              <p className="text-[11px] text-gray-500 italic px-1">Buscando...</p>
+                            )}
+                            {!buscandoNick && sugestoesNick.length === 0 && (
+                              <p className="text-[11px] text-gray-500 italic px-1">Nenhum usuário com esse começo de nickname.</p>
+                            )}
+                            {sugestoesNick.map((u) => (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() => { setNickParaConvidar(nomeExibicao(u)); setSugestoesNick([]) }}
+                                className="w-full text-left bg-gray-900 px-3 py-1.5 rounded border border-gray-800 text-xs font-semibold text-white hover:border-brand"
+                              >
+                                @{nomeExibicao(u)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       )}
 
                       {/* Integrantes Atuais — o selo "Administrador"
@@ -383,12 +506,17 @@ export default function GruposScreen({ onNavigate }) {
                         </p>
                         {grupo.membros.map((membroUid) => {
                           const ehAdmin = membroUid === grupo.criadorUid
-                          const amigo = meusAmigosDetalhe.find((a) => a.id === membroUid)
+                          // Perfil de QUALQUER membro do clã (amigo ou
+                          // não); enquanto busca, mostra "Carregando..."
+                          // em vez de "ID: ...abc123".
+                          const perfilMembro = membrosDetalhe.find((a) => a.id === membroUid)
                           const rotulo = membroUid === user?.uid
                             ? 'Você'
-                            : amigo
-                              ? `@${nomeExibicao(amigo)}`
-                              : `ID: ...${membroUid.slice(-6)}`
+                            : perfilMembro
+                              ? `@${nomeExibicao(perfilMembro)}`
+                              : carregandoMembros
+                                ? 'Carregando...'
+                                : `ID: ...${membroUid.slice(-6)}`
                           return (
                             <div
                               key={membroUid}
@@ -425,6 +553,18 @@ export default function GruposScreen({ onNavigate }) {
                       >
                         <i className="fa-solid fa-right-from-bracket"></i> Sair do clã
                       </button>
+
+                      {/* Apagar o clã: só o líder, com rótulo, dentro do
+                          painel de gestão (antes era só um ícone de
+                          lixeira no cabeçalho do cartão). */}
+                      {souCriador && (
+                        <button
+                          onClick={() => handleApagarGrupo(grupo)}
+                          className="w-full bg-red-500 text-white font-bold text-xs px-3 py-2.5 rounded-lg hover:bg-red-600 flex items-center justify-center gap-1.5"
+                        >
+                          <i className="fa-solid fa-trash"></i> Apagar clã
+                        </button>
+                      )}
 
                     </div>
                   )}
