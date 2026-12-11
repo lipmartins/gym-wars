@@ -722,7 +722,7 @@ export default function LojaScreen({ onNavigate }) {
       {/* Modal de presentear: escolhe um amigo para receber o presente */}
       {presenteAlvo && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setPresenteAlvo(null)}
         >
           <div className="min-h-full flex justify-center p-4">
@@ -803,7 +803,7 @@ export default function LojaScreen({ onNavigate }) {
           confirmar aqui. Mesmo padrão do modal de presentear. */}
       {confirmacaoCompra && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setConfirmacaoCompra(null)}
         >
           <div className="min-h-full flex justify-center p-4">
@@ -864,7 +864,7 @@ export default function LojaScreen({ onNavigate }) {
           auto-equipar falhou, ou para conjuntos. */}
       {compraConcluida && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setCompraConcluida(null)}
         >
           <div className="min-h-full flex justify-center p-4">
@@ -976,7 +976,7 @@ function PreviaItem({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+      className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
       onClick={onFechar}
     >
       <div className="min-h-full flex justify-center p-4">

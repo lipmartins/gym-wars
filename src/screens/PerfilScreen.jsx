@@ -606,7 +606,7 @@ export default function PerfilScreen({ onNavigate }) {
           Loja). Categoria vazia mostra o aviso e um atalho para a Loja. */}
       {menuPersonalizar && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setMenuPersonalizar(false)}
         >
           <div className="min-h-full flex justify-center p-4">
