@@ -778,14 +778,14 @@ export default function AmigosScreen({ onNavigate }) {
               <div className="space-y-2">
                 {solicitacoesRecebidas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
-                    <div>
-                      <p className="text-xs font-bold" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold truncate" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => handleAceitarSolicitacao(solic)} className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg hover:opacity-90">
+                    <div className="flex gap-2 shrink-0">
+                      <button onClick={() => handleAceitarSolicitacao(solic)} className="bg-brand text-black font-bold text-[11px] px-3 py-1 rounded-lg hover:opacity-90 whitespace-nowrap shrink-0">
                         Aceitar
                       </button>
-                      <button onClick={() => handleRemoverSolicitacao(solic.id)} className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 hover:text-white">
+                      <button onClick={() => handleRemoverSolicitacao(solic.id)} className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 hover:text-white whitespace-nowrap shrink-0">
                         Recusar
                       </button>
                     </div>
@@ -803,12 +803,12 @@ export default function AmigosScreen({ onNavigate }) {
               <div className="space-y-2">
                 {solicitacoesEnviadas.map((solic) => (
                   <div key={solic.id} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800">
-                    <div>
-                      <p className="text-xs font-bold" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold truncate" style={corNickname(solic.usuarioRelacionado) ? { color: corNickname(solic.usuarioRelacionado) } : { color: '#fff' }}>@{nomeExibicao(solic.usuarioRelacionado)}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md">Pendente</span>
-                      <button onClick={() => handleRemoverSolicitacao(solic.id)} className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2 py-1 rounded-lg border border-gray-700 hover:text-red-400">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md whitespace-nowrap shrink-0">Pendente</span>
+                      <button onClick={() => handleRemoverSolicitacao(solic.id)} className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2 py-1 rounded-lg border border-gray-700 hover:text-red-400 shrink-0">
                         <i className="fa-solid fa-xmark"></i>
                       </button>
                     </div>
@@ -841,22 +841,22 @@ export default function AmigosScreen({ onNavigate }) {
                       tabIndex={0}
                       onKeyDown={(e) => { if (e.key === 'Enter' && onNavigate) onNavigate('perfil-publico', { id: amigo.id, origem: 'amigos' }) }}
                       title="Ver perfil"
-                      className="flex items-center gap-3 cursor-pointer rounded-lg hover:opacity-80 transition-opacity"
+                      className="flex items-center gap-3 cursor-pointer rounded-lg hover:opacity-80 transition-opacity min-w-0 flex-1"
                     >
-                      <div className="w-9 h-9 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
+                      <div className="w-9 h-9 shrink-0 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
                         {nomeExibicao(amigo)[0].toUpperCase()}
                       </div>
-                      <div>
-                        <p className="text-xs font-bold" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
                         <p className="text-[10px] text-gray-400">Lvl {amigo.nivel || 1}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={() => handleDesafiarAmigo(amigo)}
                         disabled={duelosAtivosUids.has(amigo.id) || desafiandoUid === amigo.id}
-                        className={`font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 border ${
+                        className={`font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 border whitespace-nowrap shrink-0 ${
                           duelosAtivosUids.has(amigo.id)
                             ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
                             : 'bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30'
@@ -865,10 +865,10 @@ export default function AmigosScreen({ onNavigate }) {
                         <i className="fa-solid fa-swords"></i>
                         {desafiandoUid === amigo.id ? 'Enviando...' : duelosAtivosUids.has(amigo.id) ? 'Duelo ativo' : 'Desafiar'}
                       </button>
-                      <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1">
+                      <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1 whitespace-nowrap shrink-0">
                         <i className="fa-solid fa-comment"></i> Chat
                       </button>
-                      <button onClick={() => handleExcluirAmigo(amigo.id, nomeExibicao(amigo))} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs">
+                      <button onClick={() => handleExcluirAmigo(amigo.id, nomeExibicao(amigo))} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs shrink-0">
                         <i className="fa-solid fa-trash"></i>
                       </button>
                     </div>
@@ -891,16 +891,16 @@ export default function AmigosScreen({ onNavigate }) {
             <div className="space-y-2">
               {conversasVisiveis.map((amigo) => (
                 <div key={amigo.id} onClick={() => handleAbrirChatComAmigo(amigo)} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800 hover:border-brand/40 cursor-pointer transition-all">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="w-10 h-10 shrink-0 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
                       {nomeExibicao(amigo)[0].toUpperCase()}
                     </div>
-                    <div>
-                      <p className="text-xs font-bold" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
                       <p className="text-[10px] text-gray-400">Clique para abrir a conversa</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       onClick={(e) => { e.stopPropagation(); handleApagarConversa(amigo) }}
                       title="Apagar conversa só para mim"
