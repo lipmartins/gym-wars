@@ -29,16 +29,20 @@ export default async function handler(req, res) {
 
   try {
     const db = getDb()
+    // Sem índice composto: busca as aprovadas e filtra/ordena aqui
+    // (volume baixo; evita depender de índice criado no console).
     const snap = await db
       .collection('compras')
       .where('status', '==', 'aprovado')
-      .where('aprovadoEm', '>', desde)
-      .orderBy('aprovadoEm', 'asc')
-      .limit(50)
+      .limit(200)
       .get()
+    const docs = snap.docs
+      .filter((doc) => String(doc.data().aprovadoEm || '') > desde)
+      .sort((a, b) => String(a.data().aprovadoEm).localeCompare(String(b.data().aprovadoEm)))
+      .slice(0, 50)
 
     const vendas = []
-    for (const doc of snap.docs) {
+    for (const doc of docs) {
       const compra = doc.data()
       let nickname = 'um usuário'
       try {
