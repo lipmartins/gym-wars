@@ -19,11 +19,11 @@ import {
   arrayUnion, 
   arrayRemove, 
   deleteDoc, 
-  addDoc,
   getDocs,
   limit,
   orderBy,
-  serverTimestamp
+  serverTimestamp,
+  setDoc
 } from 'firebase/firestore'
 
 export default function AmigosScreen({ onNavigate }) {
@@ -254,7 +254,19 @@ export default function AmigosScreen({ onNavigate }) {
         return
       }
 
-      const docRef = await addDoc(collection(db, 'solicitacoes_amizade'), {
+      // M-6: id determinístico deUid_paraUid (exigido pelas regras do
+      // Firestore) — o mesmo pedido não pode ser criado N vezes (dedupe
+      // contra flood de convites e de notificações). Se já houver um
+      // pedido pendente, não recria: setDoc num doc existente seria
+      // update, e update é negado pelas regras.
+      const solicitacaoId = `${user.uid}_${alvoId}`
+      const existente = await getDoc(doc(db, 'solicitacoes_amizade', solicitacaoId))
+      if (existente.exists()) {
+        toast.showToast('Solicitação já enviada — aguardando resposta.', 'info')
+        return
+      }
+
+      await setDoc(doc(db, 'solicitacoes_amizade', solicitacaoId), {
         deUid: user.uid,
         paraUid: alvoId,
         status: 'pendente',
@@ -266,7 +278,7 @@ export default function AmigosScreen({ onNavigate }) {
       notificarConviteAmizade(
         alvoId,
         nomeExibicao(usuarioDados),
-        docRef.id
+        solicitacaoId
       ).catch((err) => console.error('Erro ao notificar convite de amizade:', err))
 
       toast.showToast('Solicitação enviada!', 'success')

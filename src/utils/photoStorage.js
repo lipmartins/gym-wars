@@ -127,3 +127,36 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
     throw new Error('Não foi possível processar a imagem nem via Firebase Storage nem via Base64.', { cause: base64Err })
   }
 }
+
+// Teto de foto em mensagem de chat nas regras do Firestore (B-5):
+// `data:` (Base64) no máximo 50 KB por mensagem. Uma foto de check-in
+// comprimida em 800px JPEG costuma ter 60–150 KB em Base64 — acima do
+// teto — então, antes de compartilhar no chat, ela é reduzida até
+// caber. URLs https:// (Storage) passam direto, sem tocar.
+export const LIMITE_FOTO_CHAT_CHARS = 45000
+
+/**
+ * Prepara uma foto para ir numa mensagem de chat: se for URL https://
+ * (Storage), devolve como está; se for Base64 e couber no teto,
+ * devolve como está; se for Base64 grande demais, reduz (480px q0.7,
+ * depois 320px q0.6) até caber; se nem assim couber, devolve null
+ * (compartilhar só o texto). Nunca lança exceção.
+ * @param {string|null} dataUrl URL https:// ou data:image/... Base64
+ * @returns {Promise<string|null>}
+ */
+export async function prepararFotoParaChat(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null
+  if (!dataUrl.startsWith('data:image/')) return dataUrl
+  if (dataUrl.length <= LIMITE_FOTO_CHAT_CHARS) return dataUrl
+  try {
+    const blob = await (await fetch(dataUrl)).blob()
+    for (const [maxDimension, quality] of [[480, 0.7], [320, 0.6]]) {
+      const reduzida = await comprimirImagem(blob, maxDimension, quality)
+      const base64 = await converterParaBase64(reduzida)
+      if (base64.length <= LIMITE_FOTO_CHAT_CHARS) return base64
+    }
+  } catch (err) {
+    console.warn('Não foi possível reduzir a foto para o chat:', err)
+  }
+  return null
+}

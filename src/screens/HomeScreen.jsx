@@ -7,7 +7,7 @@ import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, 
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname, bannerEquipado } from '../utils/loja'
 import FaixaBanner from '../components/FaixaBanner'
-import { uploadFotoUsuario } from '../utils/photoStorage'
+import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
@@ -395,22 +395,32 @@ export default function HomeScreen({ onNavigate }) {
         texto += ` • Treino de hoje: ${exercicios.join(', ')}`
       }
 
+      // B-5: foto Base64 em mensagem de chat tem teto de 50 KB nas
+      // regras — a foto do check-in (800px) costuma passar disso, então
+      // ela é reduzida para o chat; se nem reduzida couber, o check-in
+      // é compartilhado só com o texto (sem foto).
+      const fotoParaChat = await prepararFotoParaChat(fotoCheckinURL)
+      const mensagem = {
+        senderId: user.uid,
+        user: nome,
+        texto,
+        tipo: 'checkin',
+        createdAt: serverTimestamp(),
+      }
+      if (fotoParaChat) mensagem.fotoURL = fotoParaChat
+
       await Promise.all(
         gruposSelecionados.map((grupoId) =>
-          addDoc(collection(db, 'grupos', grupoId, 'mensagens'), {
-            senderId: user.uid,
-            user: nome,
-            texto,
-            fotoURL: fotoCheckinURL,
-            tipo: 'checkin',
-            createdAt: serverTimestamp(),
-          })
+          addDoc(collection(db, 'grupos', grupoId, 'mensagens'), mensagem)
         )
       )
 
       const total = gruposSelecionados.length
       setShareModalOpen(false)
       toast.showToast(`Check-in compartilhado em ${total} grupo${total > 1 ? 's' : ''}!`, 'success')
+      if (fotoCheckinURL && !fotoParaChat) {
+        toast.showToast('A foto era grande demais para o chat e não foi junto.', 'info')
+      }
     } catch (err) {
       console.error('Erro ao compartilhar check-in:', err)
       setShareModalOpen(false)

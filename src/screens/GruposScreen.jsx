@@ -130,8 +130,13 @@ export default function GruposScreen({ onNavigate }) {
   }
 
   // Adicionar Membro pelo UID (Clique direto da Lista)
+  // M-5: só o criador (líder) do clã adiciona membros — as regras do
+  // Firestore negam a escrita de qualquer outro membro.
   const handleAdicionarMembroPorUid = async (amigoUid) => {
     if (!grupoSelecionado) return
+    if (grupoSelecionado.criadorUid !== user?.uid) {
+      return toast.showToast('Só o líder do clã pode adicionar membros.', 'error')
+    }
 
     try {
       if (grupoSelecionado.membros.includes(amigoUid)) {
@@ -165,8 +170,12 @@ export default function GruposScreen({ onNavigate }) {
   }
 
   // Remover Membro do Clã
+  // M-5: só o criador (líder) do clã remove membros.
   const handleRemoverMembro = async (membroUid) => {
     if (!grupoSelecionado) return
+    if (grupoSelecionado.criadorUid !== user?.uid) {
+      return toast.showToast('Só o líder do clã pode remover membros.', 'error')
+    }
     if (!window.confirm('Deseja remover este membro do clã?')) return
 
     try {
@@ -271,7 +280,11 @@ export default function GruposScreen({ onNavigate }) {
                   {isSelected && (
                     <div className="pt-3 border-t border-gray-800 space-y-4">
                       
-                      {/* Seleção Rápida da Lista de Amigos */}
+                      {/* Seleção Rápida da Lista de Amigos — só o líder adiciona (M-5) */}
+                      {!souCriador && (
+                        <p className="text-[11px] text-gray-500 italic">Só o líder do clã pode adicionar membros.</p>
+                      )}
+                      {souCriador && (
                       <div className="space-y-2">
                         <p className="text-xs font-bold text-brand flex items-center gap-1">
                           <i className="fa-solid fa-user-plus"></i> Convidar Amigos Rápidos:
@@ -306,8 +319,10 @@ export default function GruposScreen({ onNavigate }) {
                           </div>
                         )}
                       </div>
+                      )}
 
-                      {/* Busca Manual por Nickname */}
+                      {/* Busca Manual por Nickname — só o líder adiciona (M-5) */}
+                      {souCriador && (
                       <form onSubmit={handleAdicionarMembroPorNick} className="flex gap-2">
                         <input
                           type="text"
@@ -323,6 +338,7 @@ export default function GruposScreen({ onNavigate }) {
                           Buscar
                         </button>
                       </form>
+                      )}
 
                       {/* Integrantes Atuais */}
                       <div className="space-y-1">
