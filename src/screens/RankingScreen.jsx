@@ -79,8 +79,11 @@ export default function RankingScreen({ onNavigate }) {
     return () => {
       cancelado = true
     }
+    // O efeito depende só da lista de amigos (serializada): antes
+    // dependia de `usuarioDados` inteiro e recarregava o ranking a cada
+    // mudança de qualquer campo do perfil (moedas, streak, ...).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tentativa, aba, user?.uid, usuarioDados])
+  }, [tentativa, aba, user?.uid, JSON.stringify(amigosUids)])
 
   // Liga do mês anterior: derivada do ranking mensal arquivado
   // (M-14, só leitura — ver utils/ligas.js derivarLigaMesAnterior).
@@ -130,6 +133,14 @@ export default function RankingScreen({ onNavigate }) {
   const mostrarXpTemporada = aba === 'amigos'
   const semAmigos = aba === 'amigos' && amigosUids.length === 0
 
+  // Posição do usuário no ranking carregado: o top 50 é o que foi
+  // baixado, então fora dele só dá para dizer "fora do top 50" (o rank
+  // exato exigiria varrer a coleção inteira).
+  const minhaPosicao = ranking.findIndex((d) => d.id === user?.uid)
+  const meuXpNoRanking = minhaPosicao >= 0
+    ? (mostrarXpTemporada ? ranking[minhaPosicao].xpTemporada || 0 : ranking[minhaPosicao].xp || 0)
+    : null
+
   return (
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
@@ -160,7 +171,7 @@ export default function RankingScreen({ onNavigate }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-globe"></i> Todos
+          <i className="fa-solid fa-globe"></i> Todos — XP total
         </button>
         <button
           onClick={() => setAba('amigos')}
@@ -170,9 +181,24 @@ export default function RankingScreen({ onNavigate }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-user-group"></i> Amigos
+          <i className="fa-solid fa-user-group"></i> Amigos — XP da temporada
         </button>
       </div>
+
+      {/* Posição do usuário no ranking carregado (top 50). */}
+      {!carregando && !erro && ranking.length > 0 && (
+        <div className="bg-brand/10 border border-brand/40 rounded-xl px-4 py-3 text-center">
+          {minhaPosicao >= 0 ? (
+            <p className="text-sm text-white">
+              Você está em <span className="font-bold text-brand">#{minhaPosicao + 1}º</span> com{' '}
+              <span className="font-bold text-brand">{meuXpNoRanking} XP</span>
+              {mostrarXpTemporada ? ' na temporada' : ' no total'}
+            </p>
+          ) : (
+            <p className="text-sm text-gray-300">Você está fora do top 50.</p>
+          )}
+        </div>
+      )}
 
       {carregando ? (
         <p className="text-gray-500 text-sm text-center py-8 animate-pulse">A carregar ranking...</p>
@@ -258,6 +284,7 @@ export default function RankingScreen({ onNavigate }) {
                 <span className="text-brand font-bold text-sm whitespace-nowrap">
                   {xpExibido} XP
                 </span>
+                <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
               </div>
             )
           })}
@@ -323,6 +350,7 @@ export default function RankingScreen({ onNavigate }) {
                     </p>
                   </div>
                   <span className="text-brand font-bold text-sm whitespace-nowrap">{vencedor.xp} XP</span>
+                  <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
                 </div>
               )
             })()}
@@ -362,6 +390,7 @@ export default function RankingScreen({ onNavigate }) {
                       </p>
                     </div>
                     <span className="text-brand font-bold text-sm whitespace-nowrap">{d.xp} XP</span>
+                    <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
                   </div>
                 )
               })}
