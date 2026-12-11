@@ -1,15 +1,13 @@
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || ''
-
 import { nomeExibicao } from './firestoreHelpers'
+import { auth } from '../firebase'
 
 // ---------------------------------------------------------------------------
 // AL-10 — ENDURECIMENTO DO USO DA IA (lado cliente), 10 dez 2026.
 //
-// A chave do Gemini continua embutida no bundle (VITE_GEMINI_API_KEY) e
-// qualquer um pode extraí-la do JS do site — a correção DEFINITIVA é
-// mover a chamada para o backend (Cloud Function), o que precisa do
-// plano Blaze (fora do escopo desta rodada). Enquanto isso, este
-// arquivo aplica três paliativos no cliente:
+// A chave do Gemini NÃO vai mais no bundle: desde 11 dez 2026 a
+// chamada passa pelo proxy /api/gemini (função da Vercel), que exige
+// login, valida o conteúdo e aplica rate limit no servidor. Este
+// arquivo mantém três cuidados no cliente:
 //
 //  (1) Throttle + limite diário por usuário — intervalo mínimo de 5 s
 //      entre chamadas e no máximo 20 chamadas/dia por navegador.
@@ -25,9 +23,8 @@ import { nomeExibicao } from './firestoreHelpers'
 //      estrutura válida, tamanho limitado). Plano inválido é descartado
 //      e só o texto da resposta é exibido.
 //
-// PENDENTE (ação de console, fora deste escopo): restringir a chave no
-// Google Cloud a somente a Generative Language API + referenciador HTTP
-// https://gym-wars-np98.vercel.app/*.
+// A chave antiga já foi pública no bundle — o ideal é rotacioná-la no
+// Google Cloud e atualizar a variável do servidor na Vercel.
 // ---------------------------------------------------------------------------
 
 // Intervalo mínimo entre duas chamadas à IA (throttle).
@@ -180,12 +177,6 @@ function validarNovoPlano(plano) {
  * @returns {Promise<{texto: string, novoPlano: Object|null}>}
  */
 export async function enviarMensagemChatIA(historicoMensagens = [], usuarioDados = {}) {
-  if (!API_KEY) {
-    return {
-      texto: '⚠️ Chave de API da IA não foi configurada no ambiente.',
-      novoPlano: null
-    }
-  }
 
   // AL-10 (1) Throttle: intervalo mínimo de 5 s entre chamadas. Evita
   // rajadas (clique duplo, Enter repetido, script) e protege a cota.
@@ -265,41 +256,28 @@ REGRAS DE RESPOSTA (FORMATO JSON):
     })
   ]
 
-  // Modelo atualizado para gemini-3.5-flash-lite (o gemini-2.5-flash deixou de estar disponível para chaves/projetos novos — a API retorna 404)
-  const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`
-
   try {
-    const response = await fetch(URL, {
+    // Proxy no servidor (/api/gemini): a chave do Gemini fica só na
+    // Vercel. O ID Token prova o login; sem ele o proxy recusa.
+    const idToken = await auth.currentUser?.getIdToken()
+    if (!idToken) {
+      return { texto: '⚠️ Você precisa estar logado para usar a IA.', novoPlano: null }
+    }
+    const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': API_KEY
+        Authorization: `Bearer ${idToken}`
       },
-      body: JSON.stringify({
-        contents,
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.7
-        }
-      })
+      body: JSON.stringify({ contents })
     })
 
+    const data = await response.json().catch(() => ({}))
     if (!response.ok) {
-      // O corpo do erro pode não ser JSON (p. ex. erro de rede/proxy) —
-      // se response.json() lançar, o erro original seria mascarado.
-      let detalhe = ''
-      try {
-        const errorData = await response.json()
-        detalhe = errorData.error?.message || ''
-      } catch {
-        try { detalhe = await response.text() } catch { detalhe = '' }
-      }
-      throw new Error(detalhe || `Status HTTP: ${response.status}`)
+      throw new Error(data.erro || `Status HTTP: ${response.status}`)
     }
 
-    const data = await response.json()
-    const candidate = data.candidates?.[0] || null
-    const rawText = candidate?.content?.parts?.[0]?.text || ''
+    const rawText = data.texto || ''
 
     if (rawText) {
       // Remove cercas de markdown (```json ... ```) caso o modelo as inclua
@@ -334,7 +312,7 @@ REGRAS DE RESPOSTA (FORMATO JSON):
 
     // Sem texto na resposta: pode ser bloqueio por segurança ou fim
     // anômalo — informa o motivo em vez do erro genérico.
-    const bloqueio = data.promptFeedback?.blockReason || candidate?.finishReason
+    const bloqueio = data.bloqueio
     if (bloqueio && bloqueio !== 'STOP') {
       return {
         texto: '⚠️ A IA não pôde responder a esse pedido (conteúdo bloqueado). Tente reformular a pergunta.',
