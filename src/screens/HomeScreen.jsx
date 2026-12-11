@@ -5,8 +5,7 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { corNickname, bannerEquipado } from '../utils/loja'
-import FaixaBanner from '../components/FaixaBanner'
+import { corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -533,11 +532,14 @@ export default function HomeScreen({ onNavigate }) {
 
   return (
     <section className="space-y-5 fade-in">
-      {/* Card principal do usuário — banner equipado como faixa no topo,
-          igual ao Perfil. Sem banner, o card fica como antes. */}
-      <div className="rounded-xl border border-gray-800 overflow-hidden">
-        <FaixaBanner banner={banner} />
-        <div className="bg-cardBg p-4 space-y-3 relative">
+      {/* Card principal do usuário — banner equipado como fundo, por baixo
+          do conteúdo (nome, XP, atributos), com véu escuro para o texto
+          continuar legível. Sem banner, o card fica como antes. */}
+      <div className="relative rounded-xl border border-gray-800 overflow-hidden" style={estiloFundoBanner(banner)}>
+        {/* Véu escuro sobre o banner de fundo: a imagem fica visível por
+            baixo do conteúdo, mas o texto continua legível. */}
+        <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(13,14,21,0.45) 0%, rgba(13,14,21,0.72) 100%)' }} />
+        <div className="relative p-4 space-y-3">
         <div className="flex items-center gap-3">
           <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="md" />
           <div className="flex-1">

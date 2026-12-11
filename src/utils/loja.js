@@ -639,12 +639,37 @@ export function bannerEquipado(perfil) {
  * 3:1 (ex.: stickman-terra, 2640x864 = 3,06:1). Com imagem, o fundo
  * da faixa é o escuro da própria imagem (#0D0E15), então as laterais
  * do `contain` somem no fundo; sem imagem (banner de gradiente), a
- * faixa é o próprio gradiente. A faixa fica ACIMA do conteúdo do
- * cartão e nunca cobre texto — nunca usar o banner como fundo do
- * cartão inteiro (foi o bug do cartão todo verde).
+ * faixa é o próprio gradiente. A faixa é usada na prévia da Loja; nos
+ * cartões (Perfil, Home e Perfil Público) o banner é o fundo do cartão,
+ * por baixo do conteúdo, com um véu escuro para o texto continuar legível.
  * @param {Object|null} banner - item de banner do catálogo ou null
  * @returns {Object|null} estilo inline para a faixa, ou null
  */
+/**
+ * Fundo do cartão com o banner equipado (Perfil, Home e Perfil Público).
+ *
+ * O banner fica POR BAIXO do conteúdo do cartão (nome, XP, atributos):
+ * a imagem cobre o cartão (`cover`, ancorada à direita para a figura
+ * continuar visível) e um véu escuro por cima dela garante que o texto
+ * continue legível. Sem banner equipado, o cartão fica com a cor sólida.
+ * @param {Object|null} banner - item de banner do catálogo ou null
+ * @param {string} corFundo - cor sólida quando não há banner
+ * @returns {Object} estilo inline para o cartão
+ */
+export function estiloFundoBanner(banner, corFundo = '#181926') {
+  if (!banner) return { backgroundColor: corFundo }
+  if (banner.imagem) {
+    const camadas = banner.gradiente ? `url(${banner.imagem}), ${banner.gradiente}` : `url(${banner.imagem})`
+    return {
+      backgroundImage: camadas,
+      backgroundSize: 'cover',
+      backgroundPosition: 'right center',
+      backgroundColor: corFundo,
+    }
+  }
+  return { backgroundImage: banner.gradiente, backgroundColor: corFundo }
+}
+
 export function estiloFaixaBanner(banner) {
   if (!banner) return null
   return {

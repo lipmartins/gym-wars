@@ -6,8 +6,7 @@ import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { notificarConviteAmizade } from '../utils/notificacoes'
-import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
-import FaixaBanner from '../components/FaixaBanner'
+import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 
@@ -194,13 +193,14 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         <i className="fa-solid fa-arrow-left"></i> Voltar
       </button>
 
-      {/* Cartão do usuário — somente leitura, com o banner equipado
-          como faixa no topo (igual ao Perfil e à Home). O banner NUNCA
-          é o fundo do cartão inteiro: era ele que deixava o cartão
-          todo verde e cobria o conteúdo. */}
-      <div className="rounded-xl border border-gray-800 overflow-hidden">
-        <FaixaBanner banner={banner} />
-        <div className="bg-cardBg p-4 space-y-4">
+      {/* Cartão do usuário — somente leitura, com o banner equipado como
+          fundo, por baixo do conteúdo, com véu escuro para o texto
+          continuar legível (igual ao Perfil e à Home). */}
+      <div className="relative rounded-xl border border-gray-800 overflow-hidden" style={estiloFundoBanner(banner)}>
+        {/* Véu escuro sobre o banner de fundo: a imagem fica visível por
+            baixo do conteúdo, mas o texto continua legível. */}
+        <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(13,14,21,0.45) 0%, rgba(13,14,21,0.72) 100%)' }} />
+        <div className="relative p-4 space-y-4">
         <div className="flex items-center gap-4">
           <Avatar photoURL={perfil.photoURL} nome={nomeExibicao(perfil)} size="lg" frame={molduraEquipada} />
           <div className="flex-1 min-w-0">
