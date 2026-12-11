@@ -1319,6 +1319,50 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // feed_acoes/{acaoId} — curtidas e comentários no check-in de um amigo
+    // =========================================================================
+    // LEITURA: qualquer autenticado (get) e listagem com limite <= 50.
+    // CRIAÇÃO: só o próprio usuário (deUid == uid), num check-in de um
+    // AMIGO (o alvo tem o autor na lista `amigos` dele — 1 get). Curtida
+    // tem id determinístico alvoUid_data_deUid (uma por usuário por
+    // check-in, sem texto); comentário tem id automático e texto 1..200.
+    // EXCLUSÃO: só o dono (descurtir = apagar a própria curtida).
+    // Sem update: curtida/comentário não se edita.
+    match /feed_acoes/{acaoId} {
+      allow get: if isAuth();
+      allow list: if isAuth()
+        && request.query.limit != null
+        && request.query.limit <= 50;
+      allow create: if isAuth()
+        && request.resource.data.deUid == request.auth.uid
+        && request.resource.data.alvoUid is string
+        && request.resource.data.alvoUid != request.auth.uid
+        && dataISOValida(request.resource.data.data)
+        && request.resource.data.tipo in ['curtida', 'comentario']
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() <= 40
+        && ((request.resource.data.tipo == 'curtida'
+             && acaoId == request.resource.data.alvoUid + '_' + request.resource.data.data + '_' + request.auth.uid
+             && !('texto' in request.resource.data))
+            || (request.resource.data.tipo == 'comentario'
+                && request.resource.data.texto is string
+                && request.resource.data.texto.size() >= 1
+                && request.resource.data.texto.size() <= 200))
+        && request.resource.data.keys().hasOnly([
+          'alvoUid', 'data', 'deUid', 'tipo', 'texto', 'criadoEm'
+        ])
+        && ehAmigoDoAlvo(request.resource.data.alvoUid);
+      allow update: if false;
+      allow delete: if isAuth() && resource.data.deUid == request.auth.uid;
+
+      function ehAmigoDoAlvo(alvoUid) {
+        let caminho = /databases/$(database)/documents/users/$(alvoUid);
+        return exists(caminho)
+          && get(caminho).data.get('amigos', []).toSet().hasAny([request.auth.uid]);
+      }
+    }
+
+    // =========================================================================
     // desafios_semanais/{semanaId} — placar semanal (1 doc por semana)
     // =========================================================================
     // LEITURA: qualquer usuário autenticado (o placar é público no app).

@@ -7,6 +7,7 @@ import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../ut
 import { notificarConviteAmizade } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
+import FeedAmigos from '../components/FeedAmigos'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
   collection, 
@@ -629,6 +630,15 @@ export default function AmigosScreen({ onNavigate }) {
 
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
+          {/* Feed dos amigos: o check-in mais recente de cada amigo, com
+              curtidas e comentários (só amigos interagem). */}
+          <FeedAmigos
+            amigos={amigosDetalhes}
+            meuUid={user?.uid}
+            meuNickname={usuarioDados?.nickname}
+            onNavigate={onNavigate}
+          />
+
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
             <div className="relative">
