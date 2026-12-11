@@ -330,7 +330,7 @@ export default function LojaScreen({ onNavigate }) {
 
     if (estaEquipado) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
+        <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
           <i className="fa-solid fa-check"></i> Equipado
         </span>
       )
@@ -339,7 +339,7 @@ export default function LojaScreen({ onNavigate }) {
     // Figurinha não é equipável: depois de comprada, é só usar no chat.
     if (jaComprado && ehEmote) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
+        <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
           <i className="fa-solid fa-check"></i> Na sua coleção
         </span>
       )
@@ -350,7 +350,7 @@ export default function LojaScreen({ onNavigate }) {
         <button
           onClick={() => handleEquipar(item)}
           disabled={equipandoId === item.id}
-          className="flex-1 bg-brand text-black font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+          className="w-full bg-brand text-black font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
         >
           {equipandoId === item.id ? 'Equipando...' : 'Equipar'}
         </button>
@@ -363,7 +363,7 @@ export default function LojaScreen({ onNavigate }) {
       <button
         onClick={() => handleComprar(item)}
         disabled={comprandoId === item.id}
-        className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
+        className="w-full bg-gray-900 border border-gray-700 font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {comprandoId === item.id
           ? 'Comprando...'
@@ -381,7 +381,7 @@ export default function LojaScreen({ onNavigate }) {
     <button
       type="button"
       onClick={() => setPresenteAlvo(alvo)}
-      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors whitespace-nowrap`}
+      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors whitespace-nowrap`}
       title="Presentear um amigo"
     >
       <i className="fa-solid fa-gift"></i> Presentear
@@ -440,13 +440,18 @@ export default function LojaScreen({ onNavigate }) {
       <p className="text-xs font-bold text-brand">
         <i className="fa-solid fa-coins"></i> {item.preco} moedas
       </p>
-      <div className="flex gap-2">
+      {/* Botões empilhados em largura total: no cartão estreito de 2 colunas
+          o "Comprar" lado a lado com a "Prévia" não cabia e estourava a
+          largura da tela (a loja ficava com rolagem lateral e a coluna da
+          esquerda cortada). Empilhados, os três botões têm a mesma largura
+          e ficam alinhados em todos os cartões. */}
+      <div className="flex flex-col gap-2">
         {renderBotao(item)}
         <button
           type="button"
           onClick={() => setPreviaItem(item)}
           aria-label={`Ver prévia de ${item.nome}`}
-          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:border-brand transition-colors whitespace-nowrap"
+          className="w-full bg-gray-900 border border-gray-700 text-gray-200 font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs hover:border-brand transition-colors whitespace-nowrap"
         >
           <i className="fa-solid fa-eye"></i> Prévia
         </button>
