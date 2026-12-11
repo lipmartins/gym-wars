@@ -573,38 +573,38 @@ service cloud.firestore {
       // Preço de catálogo dos 31 itens do pool (só o pool — a oferta
       // do dia nunca sorteia item feminino). 0 = id fora do pool.
       function precoCatalogo(id) {
-        if (id == 'titulo-novato-ouro') return 100;
-        if (id == 'titulo-guerreiro-academia') return 200;
-        if (id == 'titulo-lenda-ferro') return 350;
-        if (id == 'titulo-imortal-gym') return 500;
-        if (id == 'moldura-bronze') return 150;
-        if (id == 'moldura-prata') return 300;
-        if (id == 'moldura-ouro') return 450;
-        if (id == 'moldura-diamante') return 600;
-        if (id == 'tema-fogo') return 200;
-        if (id == 'tema-oceano') return 400;
-        if (id == 'tema-neon') return 600;
-        if (id == 'banner-fogo') return 300;
-        if (id == 'banner-oceano') return 400;
-        if (id == 'banner-neon') return 600;
-        if (id == 'banner-stickman-biceps') return 1500;
-        if (id == 'banner-stickman-agachamento') return 1500;
-        if (id == 'banner-stickman-supino') return 1500;
-        if (id == 'banner-stickman-terra') return 1500;
-        if (id == 'banner-stickwoman-agachamento') return 1500;
-        if (id == 'banner-stickwoman-barra') return 1500;
-        if (id == 'banner-stickwoman-desenvolvimento') return 1500;
-        if (id == 'cor-nick-dourado') return 150;
-        if (id == 'cor-nick-vermelho') return 250;
-        if (id == 'cor-nick-azul') return 350;
-        if (id == 'cor-nick-roxo') return 500;
-        if (id == 'emote-forca') return 50;
-        if (id == 'emote-fogo') return 75;
-        if (id == 'emote-raio') return 100;
-        if (id == 'emote-bravo') return 125;
-        if (id == 'emote-trofeu') return 150;
-        if (id == 'emote-coroa') return 200;
-        return 0;
+        return id == 'titulo-novato-ouro' ? 100 :
+          id == 'titulo-guerreiro-academia' ? 200 :
+          id == 'titulo-lenda-ferro' ? 350 :
+          id == 'titulo-imortal-gym' ? 500 :
+          id == 'moldura-bronze' ? 150 :
+          id == 'moldura-prata' ? 300 :
+          id == 'moldura-ouro' ? 450 :
+          id == 'moldura-diamante' ? 600 :
+          id == 'tema-fogo' ? 200 :
+          id == 'tema-oceano' ? 400 :
+          id == 'tema-neon' ? 600 :
+          id == 'banner-fogo' ? 300 :
+          id == 'banner-oceano' ? 400 :
+          id == 'banner-neon' ? 600 :
+          id == 'banner-stickman-biceps' ? 1500 :
+          id == 'banner-stickman-agachamento' ? 1500 :
+          id == 'banner-stickman-supino' ? 1500 :
+          id == 'banner-stickman-terra' ? 1500 :
+          id == 'banner-stickwoman-agachamento' ? 1500 :
+          id == 'banner-stickwoman-barra' ? 1500 :
+          id == 'banner-stickwoman-desenvolvimento' ? 1500 :
+          id == 'cor-nick-dourado' ? 150 :
+          id == 'cor-nick-vermelho' ? 250 :
+          id == 'cor-nick-azul' ? 350 :
+          id == 'cor-nick-roxo' ? 500 :
+          id == 'emote-forca' ? 50 :
+          id == 'emote-fogo' ? 75 :
+          id == 'emote-raio' ? 100 :
+          id == 'emote-bravo' ? 125 :
+          id == 'emote-trofeu' ? 150 :
+          id == 'emote-coroa' ? 200 :
+          0;
       }
 
       // Item do dia para um instante (seed a partir das partes UTC da
