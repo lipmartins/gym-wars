@@ -302,12 +302,12 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         <div>
           <div className="flex justify-between text-xs text-gray-400 mb-1">
             <span className="font-bold text-white">Nível {rpg.nivel}</span>
-            <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+            <span>{rpg.xpAtualNivel || 0}/{rpg.xpNecessarioNivel || 100} XP</span>
           </div>
           <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
             <div
               className="bg-brand h-full transition-all duration-500"
-              style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%` }}
+              style={{ width: `${Math.min(100, rpg.pctNivel || 0)}%` }}
             ></div>
           </div>
           <p className="text-[11px] text-gray-500 mt-1">{xp} XP no total • {xpTemporada.toLocaleString('pt-BR')} XP na temporada</p>

@@ -40,15 +40,34 @@ const TIERS_RPG = [
 ]
 
 /**
+ * Curva de níveis progressiva (11 dez 2026): cada nível pede 50 XP a
+ * mais que o anterior (1→2: 100, 2→3: 150, 3→4: 200...). Mesma régua
+ * de src/lib/constants.ts — manter em sincronia.
+ */
+const XP_BASE_NIVEL = 100
+const XP_ACRESCIMO_NIVEL = 50
+
+function xpParaProximoNivel(nivel) {
+  return XP_BASE_NIVEL + (Math.max(1, nivel) - 1) * XP_ACRESCIMO_NIVEL
+}
+
+function xpAcumuladoParaNivel(nivel) {
+  const n = Math.max(1, nivel) - 1
+  return n * XP_BASE_NIVEL + (XP_ACRESCIMO_NIVEL / 2) * n * (n - 1)
+}
+
+/**
  * Calcula o nível, progresso e insígnias RPG com base no XP total acumulado.
  * @param {number} xpTotal 
  * @returns {Object}
  */
 export function calcularProgressoRPG(xpTotal = 0) {
   const xpValido = Math.max(0, Number(xpTotal) || 0)
-  const nivel = Math.floor(xpValido / 100) + 1
-  const xpAtualNivel = xpValido % 100
-  const pctNivel = xpAtualNivel
+  let nivel = 1
+  while (xpAcumuladoParaNivel(nivel + 1) <= xpValido) nivel += 1
+  const xpAtualNivel = xpValido - xpAcumuladoParaNivel(nivel)
+  const xpNecessarioNivel = xpParaProximoNivel(nivel)
+  const pctNivel = Math.min(100, Math.floor((xpAtualNivel / xpNecessarioNivel) * 100))
 
   // Encontra o tier correspondente ou cai no padrão de menor nível
   const tierEncontrado = TIERS_RPG.find((tier) => nivel >= tier.minNivel) || TIERS_RPG[TIERS_RPG.length - 1]
@@ -56,6 +75,7 @@ export function calcularProgressoRPG(xpTotal = 0) {
   return { 
     nivel, 
     xpAtualNivel, 
+    xpNecessarioNivel,
     pctNivel, 
     titulo: tierEncontrado.titulo, 
     frameClass: tierEncontrado.frameClass, 

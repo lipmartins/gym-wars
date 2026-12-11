@@ -1407,12 +1407,12 @@ function PreviaItem({
               <div>
                 <div className="flex justify-between text-xs text-gray-400 mb-1">
                   <span className="font-bold text-white">Nível {rpg.nivel}</span>
-                  <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+                  <span>{rpg.xpAtualNivel || 0}/{rpg.xpNecessarioNivel || 100} XP</span>
                 </div>
                 <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
                   <div
                     className="h-full transition-all"
-                    style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
+                    style={{ width: `${Math.min(100, rpg.pctNivel || 0)}%`, backgroundColor: corDestaque }}
                   ></div>
                 </div>
               </div>

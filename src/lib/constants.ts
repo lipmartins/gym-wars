@@ -157,11 +157,30 @@ export const CHECKIN_DISC    = 3;
 // Bônus concedido uma única vez por dia quando todas as metas diárias são concluídas.
 export const BONUS_DIA_PERFEITO_XP = 15;
 
-export const XP_PER_LEVEL = 100;
+// Curva de níveis progressiva (pedido do Filipe, 11 dez 2026): cada
+// nível pede 50 XP a mais que o anterior — sair do nível 1 pede 100,
+// do 2 pede 150, do 3 pede 200, e assim por diante. Antes era sempre
+// 100, então subir de nível nunca ficava mais difícil. O XP total não
+// muda; só a régua de conversão XP → nível. Manter em sincronia com
+// src/utils/rpg.js (conquistas usam a mesma curva).
+export const XP_BASE_NIVEL = 100;
+export const XP_ACRESCIMO_NIVEL = 50;
+
+// XP necessário para sair de `nivel` e chegar ao próximo.
+export function xpParaProximoNivel(nivel: number): number {
+  return XP_BASE_NIVEL + (Math.max(1, nivel) - 1) * XP_ACRESCIMO_NIVEL;
+}
+
+// XP total acumulado para ESTAR no `nivel` (nível 1 = 0).
+export function xpAcumuladoParaNivel(nivel: number): number {
+  const n = Math.max(1, nivel) - 1;
+  return n * XP_BASE_NIVEL + (XP_ACRESCIMO_NIVEL / 2) * n * (n - 1);
+}
 
 export type RpgProgress = {
   nivel: number;
   xpAtualNivel: number;
+  xpNecessarioNivel: number;
   pctNivel: number;
   titulo: string;
   frameColor: string;
@@ -169,9 +188,13 @@ export type RpgProgress = {
 };
 
 export function calcularProgressoRPG(xpTotal = 0): RpgProgress {
-  const nivel = Math.floor(xpTotal / XP_PER_LEVEL) + 1;
-  const xpAtualNivel = xpTotal % XP_PER_LEVEL;
-  const pctNivel = xpAtualNivel;
+  const xp = Math.max(0, Number(xpTotal) || 0);
+  // Inverte a curva: maior nível cujo XP acumulado cabe no total.
+  let nivel = 1;
+  while (xpAcumuladoParaNivel(nivel + 1) <= xp) nivel += 1;
+  const xpAtualNivel = xp - xpAcumuladoParaNivel(nivel);
+  const xpNecessarioNivel = xpParaProximoNivel(nivel);
+  const pctNivel = Math.min(100, Math.floor((xpAtualNivel / xpNecessarioNivel) * 100));
 
   let titulo = '🥉 Novato';
   let frameColor = 'ring-gray-400';
@@ -182,7 +205,7 @@ export function calcularProgressoRPG(xpTotal = 0): RpgProgress {
   else if (nivel === 3) { titulo = '🥇 Gladiador';       frameColor = 'ring-yellow-400'; titleColor = 'text-yellow-400'; }
   else if (nivel === 2) { titulo = '🥈 Guerreiro';       frameColor = 'ring-blue-500';   titleColor = 'text-blue-400';  }
 
-  return { nivel, xpAtualNivel, pctNivel, titulo, frameColor, titleColor };
+  return { nivel, xpAtualNivel, xpNecessarioNivel, pctNivel, titulo, frameColor, titleColor };
 }
 
 export const NOMES_MESES = [

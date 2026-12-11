@@ -597,10 +597,10 @@ export default function HomeScreen({ onNavigate }) {
             <div className="mt-2">
               <div className="flex justify-between text-[10px] text-gray-400 mb-1">
                 <span>Nível {rpg.nivel}</span>
-                <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+                <span>{rpg.xpAtualNivel || 0}/{rpg.xpNecessarioNivel || 100} XP</span>
               </div>
               <div className="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-brand h-full transition-all duration-500" style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%` }}></div>
+                <div className="bg-brand h-full transition-all duration-500" style={{ width: `${Math.min(100, rpg.pctNivel || 0)}%` }}></div>
               </div>
             </div>
           </div>
