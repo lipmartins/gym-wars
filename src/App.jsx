@@ -1,27 +1,29 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 
 import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
-import TreinoScreen from './screens/TreinoScreen';
-import RankingScreen from './screens/RankingScreen';
 import PerfilScreen from './screens/PerfilScreen';
-import PerfilPublicoScreen from './screens/PerfilPublicoScreen';
-import AmigosScreen from './screens/AmigosScreen';
-import GruposScreen from './screens/GruposScreen';
-import ChatScreen from './screens/ChatScreen';
-import AssistenteScreen from './screens/AssistenteScreen';
-import CalendarioScreen from './screens/CalendarioScreen';
-import FotosScreen from './screens/FotosScreen';
-import MetasScreen from './screens/MetasScreen';
-import EvolucaoScreen from './screens/EvolucaoScreen';
-import ConquistasScreen from './screens/ConquistasScreen';
-import DesafiosScreen from './screens/DesafiosScreen';
-import RecordesScreen from './screens/RecordesScreen';
-import DuelosScreen from './screens/DuelosScreen';
-import LojaScreen from './screens/LojaScreen';
-import AdminScreen from './screens/AdminScreen';
+// Telas menos usadas no primeiro acesso: carregadas sob demanda para
+// não inflar o bundle inicial. Home/Perfil/Auth continuam imediatas.
+const TreinoScreen = lazy(() => import('./screens/TreinoScreen'));
+const RankingScreen = lazy(() => import('./screens/RankingScreen'));
+const PerfilPublicoScreen = lazy(() => import('./screens/PerfilPublicoScreen'));
+const AmigosScreen = lazy(() => import('./screens/AmigosScreen'));
+const GruposScreen = lazy(() => import('./screens/GruposScreen'));
+const ChatScreen = lazy(() => import('./screens/ChatScreen'));
+const AssistenteScreen = lazy(() => import('./screens/AssistenteScreen'));
+const CalendarioScreen = lazy(() => import('./screens/CalendarioScreen'));
+const FotosScreen = lazy(() => import('./screens/FotosScreen'));
+const MetasScreen = lazy(() => import('./screens/MetasScreen'));
+const EvolucaoScreen = lazy(() => import('./screens/EvolucaoScreen'));
+const ConquistasScreen = lazy(() => import('./screens/ConquistasScreen'));
+const DesafiosScreen = lazy(() => import('./screens/DesafiosScreen'));
+const RecordesScreen = lazy(() => import('./screens/RecordesScreen'));
+const DuelosScreen = lazy(() => import('./screens/DuelosScreen'));
+const LojaScreen = lazy(() => import('./screens/LojaScreen'));
+const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
@@ -95,25 +97,27 @@ export default function App() {
         <CentroNotificacoes onNavigate={handleNavigate} />
       </header>
       <main className="max-w-md mx-auto p-4">
-        {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'evolucao' && <EvolucaoScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'conquistas' && <ConquistasScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
-        {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
+        <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+          {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'evolucao' && <EvolucaoScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'conquistas' && <ConquistasScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
+          {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
+        </Suspense>
       </main>
 
       {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
