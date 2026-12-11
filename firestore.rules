@@ -1773,7 +1773,20 @@ service cloud.firestore {
     // regras de users/{uid} bloqueiam o bônus e ele se perde — por isso o
     // código precisa ser corrigido antes (ver relatorio.md, pré-requisito 2).
     match /duelos/{dueloId} {
-      allow read: if isAuth()
+      // get com ramo resource == null: desafiarAmigo confere com getDoc se
+      // já existe duelo do par/semana antes de criar; sem documento,
+      // resource é null e acessar resource.data negava a conferência —
+      // todo desafio novo morria com "Erro ao enviar o desafio"
+      // (bug relatado pelo Filipe em 11 dez 2026, mesmo padrão do bug de
+      // solicitação de amizade). A conferência só é liberada para quem
+      // aparece no id determinístico semana_uidA_uidB.
+      allow get: if isAuth()
+        && (resource == null
+            ? dueloId.split('_').size() == 3
+              && request.auth.uid in dueloId.split('_')
+            : (resource.data.desafiadorUid == request.auth.uid
+               || resource.data.desafiadoUid == request.auth.uid));
+      allow list: if isAuth()
         && (resource.data.desafiadorUid == request.auth.uid
             || resource.data.desafiadoUid == request.auth.uid);
       allow create: if isAuth()
