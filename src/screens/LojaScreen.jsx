@@ -930,8 +930,9 @@ export default function LojaScreen({ onNavigate }) {
 // - Título: o selo do título aparece sob o nickname, na cor do item.
 // - Moldura: o avatar aparece com o anel do item.
 // - Tema: o mock usa a cor do tema como destaque (borda do card, título,
-//   barra de XP e botão) — a aplicação visual de temas no app ainda não
-//   existe, então a prévia é só um mock, sem mudar nada fora do modal.
+//   barra de XP e botão) — igual ao app: equipar um tema muda a cor de
+//   destaque do app inteiro (botões, barras de XP, título). A prévia é
+//   só um mock, sem mudar nada fora do modal.
 // - Banner: a faixa no topo do mock mostra o banner — ou a imagem
 //   do banner, quando ele tiver uma (ex.: Banner Stickman). O banner
 //   nunca é o fundo do cartão inteiro (era ele que deixava o cartão
@@ -1055,7 +1056,7 @@ function PreviaItem({
 
         {ehTema && (
           <p className="text-[11px] text-gray-500">
-            Os temas mudam as cores do perfil. A aplicação visual ainda está em desenvolvimento — esta prévia mostra as cores que seriam aplicadas, sem mudar o app.
+            Os temas mudam a cor de destaque do app inteiro (botões, barras de XP e título). Equipar aplica na hora — esta prévia mostra como fica, sem mudar nada ainda.
           </p>
         )}
 

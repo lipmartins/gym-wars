@@ -18,6 +18,7 @@ import { gerarNickname, currentMonthKey } from '../lib/constants'
 import { concederXp, executarCheckinDiario } from '../utils/xp'
 import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
 import { migrarPerfilPrivado } from '../utils/perfilPrivado'
+import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
 
 const AuthContext = createContext({})
 
@@ -49,6 +50,21 @@ export function AuthProvider({ children }) {
   // (login/cadastro). Enquanto isso o app não renderiza, para uma conta
   // nova não verificada nunca ver as telas principais, nem por um instante.
   const [verificandoAcesso, setVerificandoAcesso] = useState(false)
+  // Tema equipado na Loja vira a cor de destaque do app: o efeito abaixo
+  // escreve a cor do tema na variável --cor-tema-rgb (lida pelo `brand`
+  // do Tailwind), então equipar o Tema Fogo deixa os verdes do app
+  // vermelhos. Sem tema equipado, a variável é removida e volta o verde
+  // padrão definido no :root do index.css. O onSnapshot do perfil já
+  // atualiza usuarioDados quando o equipado muda, então a cor troca
+  // na hora, sem recarregar.
+  useEffect(() => {
+    const cor = corTemaEquipado(usuarioDados)
+    if (cor) {
+      document.documentElement.style.setProperty('--cor-tema-rgb', hexParaRgbTriplo(cor))
+    } else {
+      document.documentElement.style.removeProperty('--cor-tema-rgb')
+    }
+  }, [usuarioDados])
   // Assinatura do Firestore do perfil (para encerrar ao trocar de usuário).
   const unsubscribeFirestoreRef = useRef(null)
   // Assinatura dos dados privados do perfil (mesmo ciclo de vida).

@@ -173,7 +173,10 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   // de nick ficam equipados ao mesmo tempo, cada um no seu tipo.
   const tituloEquipado = itemEquipadoPorTipo(perfil, 'titulo')
   const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
-  const corTitulo = tituloEquipado ? tituloEquipado.cor : null
+  // Cor do título: a do título equipado; sem título, a do tema equipado
+  // (Tema Fogo deixa o título vermelho); sem nenhum, a cor do nível.
+  const temaEquipado = itemEquipadoPorTipo(perfil, 'tema')
+  const corTitulo = tituloEquipado ? tituloEquipado.cor : (temaEquipado ? temaEquipado.cor : null)
   const molduraEquipada = itemEquipadoPorTipo(perfil, 'moldura')
   const banner = bannerEquipado(perfil)
   const corNick = corNickname(perfil)

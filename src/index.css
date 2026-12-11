@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Cor de destaque do app (verde padrão). O AuthContext atualiza esta
+   variável com a cor do tema equipado na Loja (ex.: Tema Fogo vira
+   239 68 68) e o `brand` do Tailwind lê daqui — por isso o tema muda
+   os botões, as barras de XP e os destaques do app inteiro. Sem tema
+   equipado, a variável é removida e volta este verde. */
+:root {
+  --cor-tema-rgb: 0 255 135;
+}
+
 html, body, #root {
   height: 100%;
 }

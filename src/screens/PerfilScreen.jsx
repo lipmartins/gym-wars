@@ -11,7 +11,7 @@ import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
 import { Pencil } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
-import { buscarItemPorId, equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM } from '../utils/loja'
+import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM, ROTULO_ORIGINAL } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 
@@ -92,7 +92,10 @@ export default function PerfilScreen({ onNavigate }) {
   // moedas, nunca com XP do ranking.
   const tituloEquipado = itemEquipadoPorTipo(usuarioDados, 'titulo')
   const tituloExibido = tituloEquipado ? tituloEquipado.nome : rpg.titulo
-  const corTitulo = tituloEquipado ? tituloEquipado.cor : null
+  // Cor do título: a do título equipado; sem título, a do tema equipado
+  // (Tema Fogo deixa o título vermelho); sem nenhum, a cor do nível.
+  const temaEquipado = itemEquipadoPorTipo(usuarioDados, 'tema')
+  const corTitulo = tituloEquipado ? tituloEquipado.cor : (temaEquipado ? temaEquipado.cor : null)
   const molduraEquipada = itemEquipadoPorTipo(usuarioDados, 'moldura')
   const banner = bannerEquipado(usuarioDados)
   const corNick = corNickname(usuarioDados)
@@ -114,6 +117,25 @@ export default function PerfilScreen({ onNavigate }) {
         toast.showToast(`${item.nome} equipado!`, 'success')
       } else {
         toast.showToast(resultado.erro || 'Não foi possível equipar.', 'error')
+      }
+    } finally {
+      setEquipandoId(null)
+    }
+  }
+
+  // "Deixar sem nada" de um tipo: remove o equipado e volta ao original
+  // (título do nível, avatar sem moldura, tema verde, banner sólido,
+  // nick branco). O item continua comprado — só sai do uso.
+  const handleDesequiparNoMenu = async (tipo) => {
+    if (!user?.uid || equipandoId) return
+    const chave = `sem-nada-${tipo}`
+    setEquipandoId(chave)
+    try {
+      const resultado = await desequiparItem(user.uid, tipo)
+      if (resultado.sucesso) {
+        toast.showToast('Voltou ao original!', 'success')
+      } else {
+        toast.showToast(resultado.erro || 'Não foi possível remover.', 'error')
       }
     } finally {
       setEquipandoId(null)
@@ -668,7 +690,7 @@ export default function PerfilScreen({ onNavigate }) {
                       {equipado ? `Equipado: ${equipado.nome}` : 'Nenhum equipado'}
                     </span>
                   </div>
-                  {comprados.length === 0 ? (
+                  {comprados.length === 0 && !equipado ? (
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-[11px] text-gray-500">Nenhum item comprado ainda.</p>
                       <button
@@ -680,6 +702,33 @@ export default function PerfilScreen({ onNavigate }) {
                     </div>
                   ) : (
                     <div className="space-y-2">
+                      {/* "Deixar sem nada": volta ao original do tipo
+                          (título do nível, sem moldura, tema verde,
+                          banner sólido, nick branco). Mostra "Em uso"
+                          quando nada está equipado. */}
+                      <button
+                        type="button"
+                        onClick={() => handleDesequiparNoMenu(tipo)}
+                        disabled={equipandoId === `sem-nada-${tipo}`}
+                        className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 text-left hover:border-brand transition-colors disabled:opacity-60"
+                      >
+                        <span className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center bg-gray-800 text-gray-400">
+                          <i className="fa-solid fa-ban text-[11px]"></i>
+                        </span>
+                        <span className="flex-1 min-w-0 text-xs font-bold text-white">
+                          <span className="block truncate">{ROTULO_ORIGINAL[tipo].nome}</span>
+                          <span className="block text-[10px] font-normal text-gray-500 truncate">{ROTULO_ORIGINAL[tipo].detalhe}</span>
+                        </span>
+                        {!equipado ? (
+                          <span className="text-[11px] font-bold text-brand flex items-center gap-1 shrink-0">
+                            <i className="fa-solid fa-check"></i> Em uso
+                          </span>
+                        ) : equipandoId === `sem-nada-${tipo}` ? (
+                          <span className="text-[11px] text-gray-400 shrink-0">Removendo...</span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-gray-400 shrink-0">Usar</span>
+                        )}
+                      </button>
                       {comprados.map((item) => {
                         const estaEquipado = equipado?.id === item.id
                         return (

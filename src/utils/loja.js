@@ -1,5 +1,5 @@
 import { db } from '../firebase'
-import { doc, getDoc, updateDoc, increment, arrayUnion, runTransaction } from 'firebase/firestore'
+import { doc, getDoc, updateDoc, increment, arrayUnion, runTransaction, deleteField } from 'firebase/firestore'
 
 // Loja com XP (item 7): cosméticos comprados com "moedas".
 //
@@ -29,6 +29,17 @@ export const TIPOS_ITEM = {
 
 // Tipos que podem ser equipados (um por tipo, ao mesmo tempo).
 export const TIPOS_EQUIPAVEIS = ['titulo', 'moldura', 'tema', 'banner', 'cor-nick']
+
+// Rótulo da opção "deixar sem nada" no menu Personalizar: o que volta
+// ao original de cada tipo quando nada está equipado (o item comprado
+// continua na coleção, só sai do uso).
+export const ROTULO_ORIGINAL = {
+  titulo: { nome: 'Título original', detalhe: 'o título do seu nível' },
+  moldura: { nome: 'Sem moldura', detalhe: 'avatar sem moldura' },
+  tema: { nome: 'Tema original', detalhe: 'verde padrão' },
+  banner: { nome: 'Banner original', detalhe: 'fundo sólido, sem imagem' },
+  'cor-nick': { nome: 'Cor original', detalhe: 'nickname branco' },
+}
 
 // Catálogo da loja. Cada item:
 // { id, tipo: 'titulo' | 'moldura' | 'tema', nome, descricao, preco,
@@ -150,7 +161,7 @@ export const ITENS_LOJA = [
     cor: '#c084fc',
   },
 
-  // --- Temas/cores (cosmético de perfil; aplicação visual futura) ---
+  // --- Temas/cores (a cor do tema equipado vira a cor de destaque do app) ---
   {
     id: 'tema-fogo',
     tipo: 'tema',
@@ -630,6 +641,38 @@ export function bannerEquipado(perfil) {
 }
 
 /**
+ * Cor do tema equipado para um perfil (ou null = tema padrão verde).
+ * A cor do tema vira a cor de destaque do app inteiro (variável
+ * --cor-tema-rgb lida pelo `brand` do Tailwind) — por isso equipar o
+ * Tema Fogo deixa os verdes do app vermelhos, e tirar o tema volta
+ * o verde original.
+ * @param {Object} perfil
+ * @returns {string|null} cor hex do tema ou null
+ */
+export function corTemaEquipado(perfil) {
+  const item = itemEquipadoPorTipo(perfil, 'tema')
+  return item ? item.cor : null
+}
+
+/**
+ * Converte uma cor hex ('#ef4444') no triplo 'R G B' ('239 68 68')
+ * que a variável CSS --cor-tema-rgb espera. Hex curto ('#f00') e
+ * valor inválido caem para o verde padrão (0 255 135).
+ * @param {string} hex
+ * @returns {string} 'R G B' com valores 0-255
+ */
+export function hexParaRgbTriplo(hex) {
+  if (typeof hex !== 'string') return '0 255 135'
+  let h = hex.replace('#', '')
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return '0 255 135'
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return `${r} ${g} ${b}`
+}
+
+/**
  * Estilo da FAIXA de banner (componente FaixaBanner).
  *
  * Faixa 3:1 do banner equipado no topo do cartão (Perfil, Home e
@@ -749,6 +792,45 @@ export async function equiparItem(uid, item) {
   } catch (err) {
     console.error('Erro ao equipar item:', err)
     return { sucesso: false, erro: 'Erro ao equipar o item. Tente novamente.' }
+  }
+}
+
+/**
+ * Desequipa um tipo (volta ao original): remove `itensEquipados[tipo]`
+ * do documento do usuário, então os leitores caem para o padrão — título
+ * do nível, avatar sem moldura, tema verde, banner sólido, nick branco.
+ * O item continua comprado (fica na coleção, pode equipar de novo).
+ * Também limpa o `itemEquipado` LEGADO quando ele for deste tipo, para
+ * o fallback não ressuscitar o item antigo. As regras validam o mapa
+ * DEPOIS da escrita, e um mapa menor continua válido — nenhuma regra
+ * nova é necessária.
+ * @param {string} uid
+ * @param {string} tipo - 'titulo' | 'moldura' | 'tema' | 'banner' | 'cor-nick'
+ * @returns {Promise<{ sucesso: boolean, erro?: string }>}
+ */
+export async function desequiparItem(uid, tipo) {
+  if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+  if (!TIPOS_EQUIPAVEIS.includes(tipo)) {
+    return { sucesso: false, erro: 'Tipo inválido.' }
+  }
+
+  try {
+    const userRef = doc(db, 'users', uid)
+    const snap = await getDoc(userRef)
+    if (!snap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
+
+    const atualizacoes = {
+      [`itensEquipados.${tipo}`]: deleteField(),
+    }
+    const legado = snap.data().itemEquipado
+    if (legado && legado.tipo === tipo) {
+      atualizacoes.itemEquipado = deleteField()
+    }
+    await updateDoc(userRef, atualizacoes)
+    return { sucesso: true }
+  } catch (err) {
+    console.error('Erro ao desequipar item:', err)
+    return { sucesso: false, erro: 'Erro ao remover o item. Tente novamente.' }
   }
 }
 
