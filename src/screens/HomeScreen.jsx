@@ -35,6 +35,17 @@ export default function HomeScreen({ onNavigate }) {
   const [compartilhando, setCompartilhando] = useState(false)
   const [fotoCheckinURL, setFotoCheckinURL] = useState(null)
 
+  // Prévia do check-in: a foto só é enviada depois que o usuário
+  // confirma na prévia — o bloqueio de 1 check-in/dia só vale a partir
+  // da confirmação, não da escolha da foto.
+  const [fotoPreviaUrl, setFotoPreviaUrl] = useState(null)
+  const fotoPreviaArquivoRef = useRef(null)
+
+  // Erro da localização do check-in (ex.: permissão negada): NÃO é
+  // avisado enquanto o seletor de foto está aberto — o aviso só aparece
+  // depois que a foto é enviada, junto ao resultado do check-in.
+  const localizacaoErroRef = useRef(null)
+
   // Check-in com localização (item 3, 4ª rodada)
   // Posição capturada antes de abrir o seletor de foto; fica num ref para
   // não re-renderizar a tela e é limpa ao fim de cada tentativa de check-in.
@@ -147,21 +158,18 @@ export default function HomeScreen({ onNavigate }) {
   // o input abre PRIMEIRO, de forma síncrona, e a localização é buscada
   // em paralelo, sem bloquear a foto.
   const handleIniciarCheckin = async () => {
-    if (checkinFeitoHoje || uploading) return
+    if (checkinFeitoHoje || uploading || fotoPreviaUrl) return
     fileInputRef.current?.click()
     setObtendoLocalizacao(true)
     const promise = obterPosicaoAtual()
     posicaoPromiseRef.current = promise
     const pos = await promise
     posicaoCheckinRef.current = pos.erro ? null : pos
-    if (pos.erro) {
-      toast.showToast(
-        pos.erro === 'permissao_negada'
-          ? 'Localização não permitida — o check-in será feito sem verificação de academia.'
-          : 'Não foi possível obter sua localização — o check-in será feito sem verificação de academia.',
-        'info'
-      )
-    }
+    // O erro de localização NÃO é avisado aqui: o seletor de foto está
+    // aberto e o toast sumiria antes do usuário ver. Ele fica guardado
+    // e só é mostrado depois que a foto é enviada, junto ao resultado
+    // do check-in (ver handleConfirmarCheckin).
+    localizacaoErroRef.current = pos.erro || null
     setObtendoLocalizacao(false)
   }
 
@@ -251,21 +259,56 @@ export default function HomeScreen({ onNavigate }) {
     }
   }
 
-  const handleCheckin = async (e) => {
+  // Escolher a foto do check-in: só mostra a prévia — nada é enviado
+  // ainda. O bloqueio de 1 check-in/dia só vale após a confirmação
+  // (handleConfirmarCheckin), não aqui.
+  const handleSelecionarFoto = (e) => {
     const file = e.target.files?.[0]
+    if (!file || !user?.uid) return
+    if (fotoPreviaUrl) URL.revokeObjectURL(fotoPreviaUrl)
+    fotoPreviaArquivoRef.current = file
+    setFotoPreviaUrl(URL.createObjectURL(file))
+  }
+
+  // Descarta a foto da prévia e volta ao botão de check-in.
+  const handleDescartarFoto = () => {
+    if (fotoPreviaUrl) URL.revokeObjectURL(fotoPreviaUrl)
+    fotoPreviaArquivoRef.current = null
+    setFotoPreviaUrl(null)
+    localizacaoErroRef.current = null
+    posicaoCheckinRef.current = null
+    posicaoPromiseRef.current = null
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  // Mensagens amigáveis de validação da foto (tipo, tamanho, HEIC):
+  // são mostradas como estão. Qualquer outro erro de envio (rede,
+  // Storage, processamento) vira a mensagem genérica abaixo — nunca
+  // o texto técnico do Firebase.
+  const MENSAGENS_FOTO_AMIGAVEIS = [
+    'Envie uma imagem',
+    'A imagem é muito grande',
+    'Não foi possível converter',
+    'Não foi possível ler esta imagem',
+  ]
+  const erroEnvioFotoAmigavel = (err) => {
+    const msg = err?.message || ''
+    if (MENSAGENS_FOTO_AMIGAVEIS.some((m) => msg.startsWith(m))) return msg
+    return 'Não foi possível enviar a foto. Verifique sua conexão e tente novamente.'
+  }
+
+  const handleConfirmarCheckin = async () => {
+    const file = fotoPreviaArquivoRef.current
     if (!file || !user?.uid) return
 
     if (checkinFeitoHoje || usuarioDados?.dataUltimoCheckin === hojeStr) {
       toast.showToast('Você já fez o check-in de hoje! Volte amanhã.', 'error')
-      if (fileInputRef.current) fileInputRef.current.value = ''
+      handleDescartarFoto()
       return
     }
 
     // Trava local contra toque duplo (a trava definitiva é a transação).
-    if (checkinEmAndamentoRef.current) {
-      if (fileInputRef.current) fileInputRef.current.value = ''
-      return
-    }
+    if (checkinEmAndamentoRef.current) return
     checkinEmAndamentoRef.current = true
 
     // A localização é só informativa: se ela ainda estiver sendo buscada
@@ -312,6 +355,7 @@ export default function HomeScreen({ onNavigate }) {
           res.jaFeitoHoje ? 'Você já fez o check-in de hoje! Volte amanhã.' : (res.erro || 'Erro ao processar o check-in.'),
           'error'
         )
+        if (res.jaFeitoHoje) handleDescartarFoto()
         return
       }
 
@@ -328,30 +372,54 @@ export default function HomeScreen({ onNavigate }) {
         'success'
       )
 
-      // Oferece compartilhar o check-in nos grupos (nada é postado sem confirmação)
-      setFotoCheckinURL(url)
-      setGruposSelecionados([])
-      setShareModalOpen(true)
-      setCarregandoGrupos(true)
-      try {
-        const q = query(collection(db, 'grupos'), where('membros', 'array-contains', user.uid))
-        const snap = await getDocs(q)
-        setGrupos(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-      } catch (err) {
-        console.error('Erro ao carregar grupos:', err)
-        setGrupos([])
-      } finally {
-        setCarregandoGrupos(false)
+      // Aviso de localização adiado: só agora, junto ao resultado do
+      // check-in, e o selo do card indica que ficou "sem verificação".
+      if (!verificada && localizacaoErroRef.current) {
+        toast.showToast(
+          localizacaoErroRef.current === 'permissao_negada'
+            ? 'Localização não permitida — o check-in ficou sem verificação de academia.'
+            : 'Não foi possível obter sua localização — o check-in ficou sem verificação de academia.',
+          'info'
+        )
       }
+
+      // Guarda a foto para o compartilhamento — mas o modal NÃO abre
+      // sozinho: o usuário abre quando quiser pelo botão no card do
+      // check-in concluído (ver abrirModalCompartilhar).
+      setFotoCheckinURL(url)
+      handleDescartarFoto()
     } catch (err) {
       console.error("Erro no check-in:", err)
-      toast.showToast('Erro ao enviar foto: ' + (err.message || ''), 'error')
+      // A prévia é mantida para o usuário tentar de novo sem escolher
+      // a foto outra vez; só o erro vira mensagem amigável.
+      toast.showToast(erroEnvioFotoAmigavel(err), 'error')
     } finally {
       checkinEmAndamentoRef.current = false
       setUploading(false)
       posicaoCheckinRef.current = null
       posicaoPromiseRef.current = null
+      localizacaoErroRef.current = null
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  // Abre o modal "Compartilhar check-in" SÓ quando o usuário toca no
+  // botão do card do check-in concluído — nunca automaticamente após
+  // o check-in. Carrega os grupos na hora de abrir.
+  const abrirModalCompartilhar = async () => {
+    if (!user?.uid || !fotoCheckinURL) return
+    setGruposSelecionados([])
+    setShareModalOpen(true)
+    setCarregandoGrupos(true)
+    try {
+      const q = query(collection(db, 'grupos'), where('membros', 'array-contains', user.uid))
+      const snap = await getDocs(q)
+      setGrupos(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+    } catch (err) {
+      console.error('Erro ao carregar grupos:', err)
+      setGrupos([])
+    } finally {
+      setCarregandoGrupos(false)
     }
   }
 
@@ -527,36 +595,83 @@ export default function HomeScreen({ onNavigate }) {
           <span className="text-xs font-bold text-brand uppercase tracking-wider">Check-in de Treino</span>
           <span className="text-xs text-gray-400 capitalize">{DIAS_SEMANA_NOMES[todayDiaKey()]}</span>
         </div>
-        <input type="file" ref={fileInputRef} accept="image/*" className="hidden" onChange={handleCheckin} />
-        
-        {checkinFeitoHoje ? (
-          <button
-            disabled
-            className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
-          >
-            <i className="fa-solid fa-lock text-brand"></i> Check-in de Hoje Concluído! (Liberado Amanhã)
-          </button>
-        ) : (
-          <button
-            onClick={handleIniciarCheckin}
-            disabled={uploading}
-            className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
-          >
-            {uploading ? (
-              <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
-            ) : obtendoLocalizacao ? (
-              <><i className="fa-solid fa-location-crosshairs fa-spin"></i> Obtendo localização...</>
-            ) : (
-              <><i className="fa-solid fa-camera"></i> Foto na Academia (+50 XP | +10 Força | +5 Res | +3 Disc)</>
-            )}
-          </button>
+        <input type="file" ref={fileInputRef} accept="image/*" className="hidden" onChange={handleSelecionarFoto} />
+
+        {/* Prévia da foto: nada é enviado antes de confirmar — o check-in
+            (e o bloqueio de 1/dia) só vale após "Usar esta foto". */}
+        {fotoPreviaUrl && !checkinFeitoHoje && (
+          <div className="space-y-2">
+            <img src={fotoPreviaUrl} alt="Prévia da foto do check-in" className="w-full rounded-lg border border-gray-700 object-cover max-h-64" />
+            <div className="flex gap-2">
+              <button
+                onClick={handleConfirmarCheckin}
+                disabled={uploading}
+                className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {uploading ? (
+                  <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Enviando...</>
+                ) : (
+                  <><i className="fa-solid fa-check mr-1"></i> Usar esta foto</>
+                )}
+              </button>
+              <button
+                onClick={handleDescartarFoto}
+                disabled={uploading}
+                className="flex-1 bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <i className="fa-solid fa-camera-rotate mr-1"></i> Tirar outra
+              </button>
+            </div>
+          </div>
         )}
+
+        {checkinFeitoHoje ? (
+          <div className="space-y-2">
+            <button
+              disabled
+              className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+            >
+              <i className="fa-solid fa-lock text-brand"></i> Check-in de Hoje Concluído! (Liberado Amanhã)
+            </button>
+            {fotoCheckinURL && (
+              <button
+                onClick={abrirModalCompartilhar}
+                className="w-full text-brand text-xs font-bold py-2 rounded-lg hover:bg-brand/10 transition-all cursor-pointer"
+              >
+                <i className="fa-solid fa-share-nodes mr-1"></i> Compartilhar nos grupos
+              </button>
+            )}
+          </div>
+        ) : !fotoPreviaUrl ? (
+          <div className="space-y-1.5">
+            <button
+              onClick={handleIniciarCheckin}
+              disabled={uploading}
+              className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {uploading ? (
+                <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
+              ) : obtendoLocalizacao ? (
+                <><i className="fa-solid fa-location-crosshairs fa-spin"></i> Obtendo localização...</>
+              ) : (
+                <><i className="fa-solid fa-camera"></i> Foto na Academia • +{CHECKIN_XP} XP</>
+              )}
+            </button>
+            <p className="text-[11px] text-gray-500 text-center">+10 Força • +5 Resistência • +3 Disciplina</p>
+          </div>
+        ) : null}
 
         {/* Selo de verificação do check-in de hoje */}
         {checkinHojeVerificado && (
           <p className="text-xs text-brand font-semibold flex items-center gap-1.5 bg-brand/10 border border-brand/40 rounded-lg px-3 py-2">
             <i className="fa-solid fa-location-dot"></i>
             Check-in verificado na academia{academia?.nome ? ` • ${academia.nome}` : ''}
+          </p>
+        )}
+        {checkinFeitoHoje && !checkinHojeVerificado && (
+          <p className="text-xs text-gray-400 font-semibold flex items-center gap-1.5 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2">
+            <i className="fa-solid fa-location-dot"></i>
+            Check-in de hoje sem verificação de localização
           </p>
         )}
 
