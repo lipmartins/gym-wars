@@ -145,7 +145,17 @@ export default function LojaScreen({ onNavigate }) {
     () => SECOES.filter((s) => s.id === filtro),
     [filtro]
   )
-  const itensDoTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo)
+  // Itens agrupados por tipo, calculados uma vez (o catálogo é
+  // estático — não refiltrar a cada render).
+  const itensPorTipo = useMemo(() => {
+    const mapa = {}
+    for (const item of ITENS_LOJA) {
+      if (!mapa[item.tipo]) mapa[item.tipo] = []
+      mapa[item.tipo].push(item)
+    }
+    return mapa
+  }, [])
+  const itensDoTipo = (tipo) => itensPorTipo[tipo] || []
 
   // Enquanto o perfil não carrega, mostrar o carregamento em vez de
   // uma loja em branco (mesmo estado usado na Home).
