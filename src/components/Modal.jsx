@@ -16,9 +16,9 @@ export default function Modal({ open, onClose, title, children }) {
   // diálogo centraliza quando cabe e começa no topo, rolável, quando
   // é mais alto que a tela.
   return (
-    <div className="fixed inset-0 z-[90] overflow-y-auto overscroll-contain rolagem-toque" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] h-[100dvh] overflow-y-auto overscroll-contain rolagem-toque" onClick={onClose}>
       <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" aria-hidden="true"></div>
-      <div className="relative min-h-full flex justify-center p-4">
+      <div className="relative min-h-full flex justify-center p-4 pb-6">
         <div
           className="relative m-auto bg-cardBg border border-gray-800 w-full sm:max-w-md rounded-2xl p-4 fade-in"
           onClick={(e) => e.stopPropagation()}

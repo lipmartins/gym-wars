@@ -606,15 +606,15 @@ export default function PerfilScreen({ onNavigate }) {
           Loja). Categoria vazia mostra o aviso e um atalho para a Loja. */}
       {menuPersonalizar && (
         <div
-          className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setMenuPersonalizar(false)}
         >
-          <div className="min-h-full flex justify-center p-4">
+          <div className="min-h-full flex justify-center p-4 pb-6">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Personalizar perfil"
-            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md p-4 space-y-4"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md p-3 space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -683,7 +683,7 @@ export default function PerfilScreen({ onNavigate }) {
               const comprados = compradosPorTipo(tipo)
               const equipado = itemEquipadoPorTipo(usuarioDados, tipo)
               return (
-                <div key={tipo} className="space-y-2 pt-2 border-t border-gray-800/80">
+                <div key={tipo} className="space-y-1.5 pt-2 border-t border-gray-800/80">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="font-bold text-white text-sm">{TIPOS_ITEM[tipo]}</h4>
                     <span className="text-[11px] text-gray-500 truncate">
@@ -710,7 +710,7 @@ export default function PerfilScreen({ onNavigate }) {
                         type="button"
                         onClick={() => handleDesequiparNoMenu(tipo)}
                         disabled={equipandoId === `sem-nada-${tipo}`}
-                        className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 text-left hover:border-brand transition-colors disabled:opacity-60"
+                        className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-2.5 py-1.5 text-left hover:border-brand transition-colors disabled:opacity-60"
                       >
                         <span className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center bg-gray-800 text-gray-400">
                           <i className="fa-solid fa-ban text-[11px]"></i>
@@ -737,7 +737,7 @@ export default function PerfilScreen({ onNavigate }) {
                             type="button"
                             onClick={() => handleEquiparNoMenu(item)}
                             disabled={equipandoId === item.id}
-                            className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 text-left hover:border-brand transition-colors disabled:opacity-60"
+                            className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-2.5 py-1.5 text-left hover:border-brand transition-colors disabled:opacity-60"
                           >
                             {previaItem(item)}
                             <span className="flex-1 min-w-0 text-xs font-bold text-white truncate">{item.nome}</span>
