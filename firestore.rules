@@ -442,7 +442,14 @@ service cloud.firestore {
           'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
           'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul',
           'cor-nick-roxo', 'emote-forca', 'emote-fogo', 'emote-raio',
-          'emote-bravo', 'emote-trofeu', 'emote-coroa'];
+          'emote-bravo', 'emote-trofeu', 'emote-coroa',
+          // Itens femininos (dez/2026, FUNC-7): estavam no catálogo do
+          // código (ITENS_LOJA, 43 itens) mas faltavam aqui — a compra
+          // deles era negada pelas regras publicadas.
+          'titulo-rainha-do-ferro', 'titulo-deusa-do-gym', 'moldura-rosa',
+          'moldura-lilas', 'banner-rosa-choque', 'banner-lilas',
+          'cor-nick-rosa', 'cor-nick-lilas', 'emote-coracao', 'emote-flor',
+          'emote-brilho'];
       }
 
       // Compra válida: quando itensComprados ganha itens, a escrita tem
@@ -462,17 +469,17 @@ service cloud.firestore {
           || (adicionados.size() <= 3
             && ((adicionados.size() == 1 && (
                 (cobranca == 50 && adicionados.difference(['emote-forca'].toSet()).size() == 0)
-                || (cobranca == 75 && adicionados.difference(['emote-fogo'].toSet()).size() == 0)
+                || (cobranca == 75 && adicionados.difference(['emote-fogo', 'emote-coracao'].toSet()).size() == 0)
                 || (cobranca == 100 && adicionados.difference(['emote-raio', 'titulo-novato-ouro'].toSet()).size() == 0)
-                || (cobranca == 125 && adicionados.difference(['emote-bravo'].toSet()).size() == 0)
-                || (cobranca == 150 && adicionados.difference(['emote-trofeu', 'moldura-bronze', 'cor-nick-dourado'].toSet()).size() == 0)
-                || (cobranca == 200 && adicionados.difference(['emote-coroa', 'titulo-guerreiro-academia', 'tema-fogo'].toSet()).size() == 0)
-                || (cobranca == 250 && adicionados.difference(['cor-nick-vermelho'].toSet()).size() == 0)
-                || (cobranca == 300 && adicionados.difference(['moldura-prata', 'banner-fogo'].toSet()).size() == 0)
+                || (cobranca == 125 && adicionados.difference(['emote-bravo', 'emote-flor'].toSet()).size() == 0)
+                || (cobranca == 150 && adicionados.difference(['emote-trofeu', 'moldura-bronze', 'cor-nick-dourado', 'emote-brilho'].toSet()).size() == 0)
+                || (cobranca == 200 && adicionados.difference(['emote-coroa', 'titulo-guerreiro-academia', 'tema-fogo', 'cor-nick-rosa'].toSet()).size() == 0)
+                || (cobranca == 250 && adicionados.difference(['cor-nick-vermelho', 'moldura-rosa'].toSet()).size() == 0)
+                || (cobranca == 300 && adicionados.difference(['moldura-prata', 'banner-fogo', 'titulo-rainha-do-ferro'].toSet()).size() == 0)
                 || (cobranca == 350 && adicionados.difference(['titulo-lenda-ferro', 'cor-nick-azul'].toSet()).size() == 0)
-                || (cobranca == 400 && adicionados.difference(['tema-oceano', 'banner-oceano'].toSet()).size() == 0)
-                || (cobranca == 450 && adicionados.difference(['moldura-ouro'].toSet()).size() == 0)
-                || (cobranca == 500 && adicionados.difference(['titulo-imortal-gym', 'cor-nick-roxo'].toSet()).size() == 0)
+                || (cobranca == 400 && adicionados.difference(['tema-oceano', 'banner-oceano', 'banner-rosa-choque', 'cor-nick-lilas'].toSet()).size() == 0)
+                || (cobranca == 450 && adicionados.difference(['moldura-ouro', 'titulo-deusa-do-gym', 'moldura-lilas'].toSet()).size() == 0)
+                || (cobranca == 500 && adicionados.difference(['titulo-imortal-gym', 'cor-nick-roxo', 'banner-lilas'].toSet()).size() == 0)
                 || (cobranca == 600 && adicionados.difference(['moldura-diamante', 'tema-neon', 'banner-neon'].toSet()).size() == 0)
                 || (cobranca == 1500 && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento'].toSet()).size() == 0)
               ))
@@ -482,7 +489,7 @@ service cloud.firestore {
       }
 
       // itensComprados: só ids do catálogo, no máximo 100 itens (o
-      // catálogo tem 31), e qualquer adição tem que ser uma compra válida
+      // catálogo tem 43), e qualquer adição tem que ser uma compra válida
       // (ver compraValida). Remover itens próprios continua permitido
       // (só prejudica quem remove).
       function itensCompradosValidos() {
