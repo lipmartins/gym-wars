@@ -27,13 +27,41 @@ const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import Tutorial from './components/Tutorial';
+import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
 
 // Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
 // alcançadas por navegação interna a partir do Perfil e das telas de clãs)
 const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'admin'];
 
+// Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
+// mesmo em telas que não têm botão próprio no menu inferior (ex.:
+// chat de grupo acende "Clãs"; ranking e loja, alcançados a partir
+// do Perfil, acendem "Perfil"). Não muda rotas.
+const ABA_PARA_BOTTOM_NAV = {
+  home: 'home',
+  treinos: 'treinos',
+  evolucao: 'evolucao',
+  amigos: 'amigos',
+  grupos: 'grupos',
+  chat: 'grupos',
+  perfil: 'perfil',
+  'perfil-publico': 'perfil',
+  ranking: 'perfil',
+  loja: 'perfil',
+  admin: 'perfil',
+  assistente: 'perfil',
+  calendario: 'perfil',
+  fotos: 'perfil',
+  metas: 'perfil',
+  conquistas: 'perfil',
+  desafios: 'perfil',
+  recordes: 'perfil',
+  duelos: 'perfil',
+};
+
 export default function App() {
+  const { showToast } = useToast();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [abaAtiva, setAbaAtiva] = useState('home');
@@ -58,20 +86,42 @@ export default function App() {
     // Painel do admin: só o dono do app entra. Qualquer outro usuário que
     // tente navegar para 'admin' (mesmo chamando onNavigate direto) cai
     // para 'home' — a tela em si também se recusa a buscar/exibir dados.
+    // O guarda de segurança não muda; só há feedback ao usuário.
     if (aba === 'admin' && !isAdminUid(user?.uid)) {
       setAbaAtiva('home');
       setNavContext(null);
+      showToast('Página não encontrada, voltamos ao Início', 'info');
       return;
     }
-    setAbaAtiva(ABAS_VALIDAS.includes(aba) ? aba : 'home');
+    if (!ABAS_VALIDAS.includes(aba)) {
+      setAbaAtiva('home');
+      setNavContext(null);
+      showToast('Página não encontrada, voltamos ao Início', 'info');
+      return;
+    }
+    setAbaAtiva(aba);
     setNavContext(contexto);
-  }, [user?.uid]);
+  }, [user?.uid, showToast]);
 
-  // Mostra um indicador de carregamento enquanto o Firebase valida o token
+  // Skeleton simples da Home enquanto o Firebase valida o token:
+  // evita a tela em branco/pulsando no primeiro acesso.
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-darkBg text-white">
-        <p className="animate-pulse text-lg font-bold">A carregar Gym Wars...</p>
+      <div className="min-h-screen bg-darkBg text-white pb-20">
+        <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
+          <div className="h-6 w-32 rounded-lg bg-gray-800 animate-pulse" />
+          <div className="h-8 w-8 rounded-full bg-gray-800 animate-pulse" />
+        </header>
+        <main className="max-w-md mx-auto p-4 space-y-4" aria-label="A carregar Gym Wars...">
+          <div className="h-40 rounded-2xl bg-gray-800/70 animate-pulse" />
+          <div className="grid grid-cols-3 gap-2">
+            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+          </div>
+          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
+          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
+        </main>
       </div>
     );
   }
@@ -124,7 +174,7 @@ export default function App() {
       <Tutorial />
 
       {/* Barra de menu fixa na parte inferior */}
-      <BottomNav abaAtiva={abaAtiva} onNavigate={handleNavigate} />
+      <BottomNav abaAtiva={ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home'} onNavigate={handleNavigate} />
     </div>
   );
 }
