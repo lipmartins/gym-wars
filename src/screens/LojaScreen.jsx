@@ -330,7 +330,7 @@ export default function LojaScreen({ onNavigate }) {
 
     if (estaEquipado) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
+        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
           <i className="fa-solid fa-check"></i> Equipado
         </span>
       )
@@ -339,7 +339,7 @@ export default function LojaScreen({ onNavigate }) {
     // Figurinha não é equipável: depois de comprada, é só usar no chat.
     if (jaComprado && ehEmote) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
+        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
           <i className="fa-solid fa-check"></i> Na sua coleção
         </span>
       )
@@ -350,7 +350,7 @@ export default function LojaScreen({ onNavigate }) {
         <button
           onClick={() => handleEquipar(item)}
           disabled={equipandoId === item.id}
-          className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+          className="flex-1 bg-brand text-black font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
         >
           {equipandoId === item.id ? 'Equipando...' : 'Equipar'}
         </button>
@@ -363,7 +363,7 @@ export default function LojaScreen({ onNavigate }) {
       <button
         onClick={() => handleComprar(item)}
         disabled={comprandoId === item.id}
-        className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
+        className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {comprandoId === item.id
           ? 'Comprando...'
@@ -381,7 +381,7 @@ export default function LojaScreen({ onNavigate }) {
     <button
       type="button"
       onClick={() => setPresenteAlvo(alvo)}
-      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors`}
+      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors whitespace-nowrap`}
       title="Presentear um amigo"
     >
       <i className="fa-solid fa-gift"></i> Presentear
@@ -446,7 +446,7 @@ export default function LojaScreen({ onNavigate }) {
           type="button"
           onClick={() => setPreviaItem(item)}
           aria-label={`Ver prévia de ${item.nome}`}
-          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-brand transition-colors"
+          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:border-brand transition-colors whitespace-nowrap"
         >
           <i className="fa-solid fa-eye"></i> Prévia
         </button>
@@ -521,9 +521,14 @@ export default function LojaScreen({ onNavigate }) {
                 key={pacote.id}
                 className={`bg-cardBg p-3 rounded-xl border space-y-2 flex flex-col items-center text-center ${melhorValor ? 'border-brand' : 'border-gray-800'}`}
               >
-                {melhorValor && (
-                  <span className="text-[10px] font-bold text-black bg-brand rounded-full px-2 py-0.5">Melhor valor</span>
-                )}
+                {/* Espaço fixo para o selo: sem ele, o cartão do pacote
+                    com "Melhor valor" ficava mais alto e o botão Comprar
+                    desalinhado dos outros dois. */}
+                <span className="h-5 flex items-center justify-center">
+                  {melhorValor && (
+                    <span className="text-[10px] font-bold text-black bg-brand rounded-full px-2 py-0.5">Melhor valor</span>
+                  )}
+                </span>
                 <span className="text-lg font-bold text-brand">
                   <i className="fa-solid fa-coins"></i> {moedasEntregues.toLocaleString('pt-BR')}
                 </span>
@@ -536,7 +541,7 @@ export default function LojaScreen({ onNavigate }) {
                 <button
                   onClick={() => handleComprarMoedas(pacote)}
                   disabled={comprandoPacoteId !== null}
-                  className="w-full bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                  className="w-full bg-brand text-black font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
                 >
                   {comprandoPacoteId === pacote.id ? 'Abrindo...' : 'Comprar'}
                 </button>
@@ -640,7 +645,7 @@ export default function LojaScreen({ onNavigate }) {
                     <button
                       onClick={() => handleEquiparConjunto(conjunto)}
                       disabled={equipandoId === conjunto.id}
-                      className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                      className="flex-1 bg-brand text-black font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
                     >
                       {equipandoId === conjunto.id ? 'Equipando...' : 'Equipar conjunto'}
                     </button>
@@ -648,7 +653,7 @@ export default function LojaScreen({ onNavigate }) {
                     <button
                       onClick={() => handleComprarConjunto(conjunto)}
                       disabled={comprandoId === conjunto.id}
-                      className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
+                      className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
                     >
                       {comprandoId === conjunto.id
                         ? 'Comprando...'
