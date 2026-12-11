@@ -1,5 +1,6 @@
 import { db, auth } from '../firebase'
 import {
+  arrayUnion,
   collection,
   doc,
   setDoc,
@@ -47,6 +48,11 @@ import { currentMonthKey } from '../lib/constants'
 //      conquistas, fim da semana) e cria as notificações que faltam.
 //      A derivação é idempotente (chaveUnica) e roda no máximo uma
 //      vez por sessão por usuário (ver _sincronizadoNestaSessao).
+//      Notificações excluídas pelo usuário NÃO são recriadas: a
+//      dispensa fica registrada em `users/{uid}.notificacoesDispensadas`
+//      (tombstone, ver excluirNotificacao) e a derivação pula essas
+//      chaves — sem isso, a notificação excluída voltava a aparecer
+//      como não lida a cada entrada no app (bug 10/12/2026).
 
 // Metadados por tipo: rótulo, cor do ícone e aba de destino ao tocar.
 export const TIPOS_NOTIFICACAO = {
@@ -231,11 +237,33 @@ export async function excluirNotificacao(uid, notificacaoId) {
   if (!uid || !notificacaoId) return false
   try {
     await deleteDoc(doc(db, 'users', uid, 'notificacoes', notificacaoId))
-    return true
   } catch (err) {
     console.error('Erro ao excluir notificação:', err)
     return false
   }
+  // Tombstone (bug 10/12/2026): a derivação
+  // (sincronizarNotificacoesDerivadas) roda a cada entrada no app e
+  // recria qualquer notificação derivada cuja condição ainda exista
+  // (convite pendente, desafio terminando, conquista desbloqueada).
+  // Sem registrar a dispensa, a notificação excluída voltava a
+  // aparecer como não lida na próxima entrada. A chave vai para
+  // `notificacoesDispensadas` no documento do usuário e a derivação
+  // pula as chaves dispensadas. Se o registro falhar (ex.: regras
+  // ainda não publicadas), a exclusão em si já valeu — só a proteção
+  // contra a recriação fica pendente.
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      notificacoesDispensadas: arrayUnion(
+        String(notificacaoId).slice(0, MAX_ORIGEM_ID_CHARS)
+      ),
+    })
+  } catch (errTombstone) {
+    console.warn(
+      'Dispensa da notificação não registrada (ela pode reaparecer):',
+      errTombstone
+    )
+  }
+  return true
 }
 
 // Conta quantas notificações da lista ainda não foram lidas.
@@ -281,32 +309,42 @@ export async function sincronizarNotificacoesDerivadas(uid, usuarioDados) {
   if (!uid || !usuarioDados || _sincronizadoNestaSessao.has(uid)) return
   _sincronizadoNestaSessao.add(uid)
 
+  // Chaves dispensadas pelo usuário (lixeira): a derivação pula elas,
+  // senão a notificação excluída seria recriada a cada entrada no app
+  // (bug 10/12/2026) — a guarda de sessão acima só vale dentro da
+  // mesma sessão; ao sair e entrar, o Set está vazio de novo.
+  const dispensadas = new Set(
+    Array.isArray(usuarioDados.notificacoesDispensadas)
+      ? usuarioDados.notificacoesDispensadas
+      : []
+  )
+
   try {
-    await sincronizarConvitesAmizade(uid)
+    await sincronizarConvitesAmizade(uid, dispensadas)
   } catch (err) {
     console.error('Erro ao sincronizar convites de amizade:', err)
   }
 
   try {
-    await sincronizarDesafioTerminando(uid)
+    await sincronizarDesafioTerminando(uid, dispensadas)
   } catch (err) {
     console.error('Erro ao sincronizar fim do desafio semanal:', err)
   }
 
   try {
-    await sincronizarUltrapassagemRanking(uid, usuarioDados)
+    await sincronizarUltrapassagemRanking(uid, usuarioDados, dispensadas)
   } catch (err) {
     console.error('Erro ao sincronizar ultrapassagem no ranking:', err)
   }
 
   try {
-    await sincronizarConquistas(uid, usuarioDados)
+    await sincronizarConquistas(uid, usuarioDados, dispensadas)
   } catch (err) {
     console.error('Erro ao sincronizar conquistas:', err)
   }
 }
 
-async function sincronizarConvitesAmizade(uid) {
+async function sincronizarConvitesAmizade(uid, dispensadas = new Set()) {
   const q = query(
     collection(db, 'solicitacoes_amizade'),
     where('paraUid', '==', uid),
@@ -322,19 +360,22 @@ async function sincronizarConvitesAmizade(uid) {
     } catch (err) {
       console.error('Erro ao ler remetente do convite:', err)
     }
+    const chaveConvite = `convite_amizade_${docSnap.id}`
+    if (dispensadas.has(chaveConvite)) continue
     await criarNotificacao(uid, {
       tipo: 'convite_amizade',
       titulo: 'Novo convite de amizade',
       texto: `${nome} quer ser seu amigo no Gym Wars.`,
       origemId: docSnap.id,
-      chaveUnica: `convite_amizade_${docSnap.id}`,
+      chaveUnica: chaveConvite,
     })
   }
 }
 
-async function sincronizarDesafioTerminando(uid) {
+async function sincronizarDesafioTerminando(uid, dispensadas = new Set()) {
   if (diasRestantesSemana() > 1) return
   const idSemana = semanaId(new Date())
+  if (dispensadas.has(`desafio_fim_${idSemana}`)) return
   const diasRestantes = diasRestantesSemana()
   await criarNotificacao(uid, {
     tipo: 'desafio_terminando',
@@ -348,7 +389,7 @@ async function sincronizarDesafioTerminando(uid) {
   })
 }
 
-async function sincronizarUltrapassagemRanking(uid, usuarioDados) {
+async function sincronizarUltrapassagemRanking(uid, usuarioDados, dispensadas = new Set()) {
   const amigosUids = usuarioDados.amigos || []
   if (amigosUids.length === 0) return
 
@@ -371,13 +412,16 @@ async function sincronizarUltrapassagemRanking(uid, usuarioDados) {
   if (minhaPosicao > posicaoAnterior) {
     const acima = todos[minhaPosicao - 2]
     if (acima && acima.id !== uid) {
-      await criarNotificacao(uid, {
-        tipo: 'ranking_ultrapassado',
-        titulo: `${acima.nome} passou você no ranking!`,
-        texto: `${acima.nome} está com ${acima.xpTemporada || 0} XP na temporada, à sua frente. Treine e recupere sua posição!`,
-        origemId: acima.id,
-        chaveUnica: `ranking_ultrapassado_${acima.id}_${currentMonthKey()}`,
-      })
+      const chaveRanking = `ranking_ultrapassado_${acima.id}_${currentMonthKey()}`
+      if (!dispensadas.has(chaveRanking)) {
+        await criarNotificacao(uid, {
+          tipo: 'ranking_ultrapassado',
+          titulo: `${acima.nome} passou você no ranking!`,
+          texto: `${acima.nome} está com ${acima.xpTemporada || 0} XP na temporada, à sua frente. Treine e recupere sua posição!`,
+          origemId: acima.id,
+          chaveUnica: chaveRanking,
+        })
+      }
     }
   }
 
@@ -386,7 +430,7 @@ async function sincronizarUltrapassagemRanking(uid, usuarioDados) {
   }
 }
 
-async function sincronizarConquistas(uid, usuarioDados) {
+async function sincronizarConquistas(uid, usuarioDados, dispensadas = new Set()) {
   const desbloqueadas = gerarIdConquistas({
     streak: usuarioDados.streak || 0,
     checkinsTotal: usuarioDados.checkinsTotal || 0,
@@ -410,6 +454,7 @@ async function sincronizarConquistas(uid, usuarioDados) {
   for (const id of desbloqueadas) {
     const conquista = CONQUISTAS.find((c) => c.id === id)
     if (!conquista) continue
+    if (dispensadas.has(`conquista_${id}`)) continue
     await criarNotificacao(uid, {
       tipo: 'conquista',
       titulo: `Conquista desbloqueada: ${conquista.nome}!`,

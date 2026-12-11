@@ -279,6 +279,7 @@ service cloud.firestore {
             'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
             'itensEquipados', 'ultimaPosicaoRanking',
             'notificacoesConquistasSincronizadas',
+            'notificacoesDispensadas',
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
             'pesoSemanaRegistro', 'objetivo'
           ])
@@ -346,6 +347,13 @@ service cloud.firestore {
           && (!chaves.hasAny(['emailVerificado']) || novo.get('emailVerificado', false) is bool)
           && (!chaves.hasAny(['exigeVerificacaoEmail']) || novo.get('exigeVerificacaoEmail', false) is bool)
           && (!chaves.hasAny(['notificacoesConquistasSincronizadas']) || novo.get('notificacoesConquistasSincronizadas', false) is bool)
+          // Tombstone de notificações dispensadas (bug 10/12/2026: a
+          // derivação recriava notificações excluídas a cada entrada no
+          // app). Lista de chaves (strings ≤ 120, mesmo teto de
+          // chaveUnica/origemId), no máximo 500 — sem iterar a lista
+          // (a linguagem de regras não itera), o teto de tamanho é o
+          // que cabe aqui; só o dono lê/escreve o próprio documento.
+          && (!chaves.hasAny(['notificacoesDispensadas']) || (novo.get('notificacoesDispensadas', []) is list && novo.get('notificacoesDispensadas', []).size() <= 500))
           && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0);
       }
 
