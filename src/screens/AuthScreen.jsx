@@ -46,6 +46,11 @@ export default function AuthScreen() {
   // Mostrar/ocultar senha (login e cadastro).
   const [mostrarLogSenha, setMostrarLogSenha] = useState(false)
   const [mostrarRegSenha, setMostrarRegSenha] = useState(false)
+  // Login (Entrar): e-mail e senha digitados. (As declarações tinham
+  // sido apagadas por engano no commit abb93cf, quebrando a tela de
+  // login para todo mundo deslogado: "Can't find variable: logEmail".)
+  const [logEmail, setLogEmail] = useState('')
+  const [logSenha, setLogSenha] = useState('')
   const [regNome, setRegNome] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regSenha, setRegSenha] = useState('')
