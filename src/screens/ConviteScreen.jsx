@@ -4,6 +4,8 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import {
+  CHECKINS_PARA_RECOMPENSA_CONVITE,
+  LIMITE_INDICACOES_PREMIADAS,
   RECOMPENSA_CONVITE_MOEDAS,
   linkConvite,
   resgatarBonusIndicado,
@@ -14,11 +16,12 @@ import {
 //
 // O link é `/?ref=<nickname>` — quem abre o link e cria a conta fica
 // com `indicadoPor` gravado no perfil. Recompensas (100 moedas cada):
-// (a) bônus próprio — quem foi indicado resgata após o primeiro
-// check-in; (b) por indicação — cada indicado que fez o primeiro
-// check-in gera uma notificação (dados.tipo == 'indicacao') com botão
-// de resgate. Os resgates são explícitos (nunca automáticos) e passam
-// pelos carve-outs de moedasValido() nas regras.
+// (a) bônus próprio — quem foi indicado resgata após 3 check-ins em
+// dias diferentes; (b) por indicação — cada indicado que completou 3
+// dias de treino gera uma notificação (dados.tipo == 'indicacao') com
+// botão de resgate, no máximo 10 indicações premiadas por conta. Os
+// resgates são explícitos (nunca automáticos) e passam pelos carve-outs
+// de moedasValido() nas regras.
 export default function ConviteScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
@@ -35,7 +38,7 @@ export default function ConviteScreen({ onNavigate }) {
   const link = linkConvite(nickname)
   const indicadoPor = usuarioDados?.indicadoPor || null
   const temBonusProprio =
-    !!indicadoPor && usuarioDados?.bonusConviteRecebido !== true && (usuarioDados?.checkinsTotal || 0) >= 1
+    !!indicadoPor && usuarioDados?.bonusConviteRecebido !== true && (usuarioDados?.checkinsTotal || 0) >= CHECKINS_PARA_RECOMPENSA_CONVITE
   const convitesResgatados = new Set(
     Array.isArray(usuarioDados?.convitesResgatados) ? usuarioDados.convitesResgatados : []
   )
@@ -85,7 +88,7 @@ export default function ConviteScreen({ onNavigate }) {
 
   const handleCompartilharWhatsApp = () => {
     if (!nickname) return
-    const mensagem = `Treine comigo no Gym Wars! Crie sua conta pelo meu link e ganhe 100 moedas no primeiro check-in: ${link}`
+    const mensagem = `Treine comigo no Gym Wars! Crie sua conta pelo meu link e ganhe 100 moedas ao completar 3 dias de treino: ${link}`
     window.open(`https://wa.me/?text=${encodeURIComponent(mensagem)}`, '_blank', 'noopener,noreferrer')
   }
 
@@ -141,7 +144,7 @@ export default function ConviteScreen({ onNavigate }) {
         </h2>
         <p className="text-xs text-gray-400 leading-relaxed">
           Convide amigos para o Gym Wars: quem entra pelo seu link ganha {RECOMPENSA_CONVITE_MOEDAS} moedas
-          no primeiro check-in — e você ganha {RECOMPENSA_CONVITE_MOEDAS} moedas por cada amigo que treinar.
+          ao completar 3 dias de treino — e você ganha {RECOMPENSA_CONVITE_MOEDAS} moedas por cada amigo que completar 3 dias de treino.
         </p>
         <label className="text-xs font-bold text-gray-400 block">Seu link de convite</label>
         <input
@@ -184,9 +187,9 @@ export default function ConviteScreen({ onNavigate }) {
             <p className="text-[11px] text-brand font-bold">
               <i className="fa-solid fa-check"></i> Bônus resgatado — +{RECOMPENSA_CONVITE_MOEDAS} moedas!
             </p>
-          ) : (usuarioDados?.checkinsTotal || 0) < 1 ? (
+          ) : (usuarioDados?.checkinsTotal || 0) < CHECKINS_PARA_RECOMPENSA_CONVITE ? (
             <p className="text-[11px] text-gray-500">
-              Faça seu primeiro check-in para liberar {RECOMPENSA_CONVITE_MOEDAS} moedas.
+              Faça check-in em 3 dias diferentes para liberar {RECOMPENSA_CONVITE_MOEDAS} moedas.
             </p>
           ) : temBonusProprio ? (
             <button
@@ -202,12 +205,17 @@ export default function ConviteScreen({ onNavigate }) {
         {/* (b) Recompensas de indicações — quem indicou */}
         <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 space-y-2">
           <p className="text-xs font-bold text-white">Suas indicações</p>
+          {convitesResgatados.size > 0 && (
+            <p className="text-[11px] text-gray-500">
+              Você já resgatou {convitesResgatados.size} de {LIMITE_INDICACOES_PREMIADAS} indicações premiadas.
+            </p>
+          )}
           {carregandoIndicacoes ? (
             <p className="text-[11px] text-gray-500 italic">Carregando...</p>
           ) : indicacoes.length === 0 ? (
             <p className="text-[11px] text-gray-500">
-              Nenhum indicado treinou ainda. Compartilhe seu link e ganhe {RECOMPENSA_CONVITE_MOEDAS} moedas
-              por cada amigo que fizer o primeiro check-in.
+              Nenhum indicado completou 3 dias de treino ainda. Compartilhe seu link e ganhe {RECOMPENSA_CONVITE_MOEDAS} moedas
+              por cada amigo que completar 3 dias de treino.
             </p>
           ) : indicacoesPendentes.length === 0 ? (
             <p className="text-[11px] text-brand font-bold">
@@ -221,8 +229,7 @@ export default function ConviteScreen({ onNavigate }) {
                   className="flex items-center justify-between gap-2 bg-gray-900 p-2.5 rounded-lg border border-gray-800"
                 >
                   <p className="text-xs text-gray-300 min-w-0 flex-1">
-                    <span className="font-bold text-white">@{n.dados.indicadoNickname || 'atleta'}</span> fez o
-                    primeiro check-in!
+                    <span className="font-bold text-white">@{n.dados.indicadoNickname || 'atleta'}</span> completou 3 dias de treino!
                   </p>
                   <button
                     onClick={() => handleResgatarIndicacao(n)}

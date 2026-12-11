@@ -424,10 +424,12 @@ service cloud.firestore {
       // que todos os ids novos são conhecidos.
       // FUNC-4 (carve-outs de convite, ambos com deltaNum('xp') == 0):
       // (a) bônus do indicado: +100 moedas com bonusConviteRecebido
-      // false→true e indicadoPor setado no documento; (b) recompensa do
+      // false→true, indicadoPor setado no documento e checkinsTotal >= 3
+      // (3 check-ins em dias diferentes — antifraude); (b) recompensa do
       // indicador: +100 moedas com ultimoConviteResgatado apontando
       // para um doc resgates_convite/{uid}_{indicado} que existe e
-      // cujo indicado ainda NÃO estava em convitesResgatados.
+      // cujo indicado ainda NÃO estava em convitesResgatados, com no
+      // máximo 10 indicações premiadas (teto antifraude).
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
         let nNovas = request.resource.data.get('conquistas', []).toSet()
@@ -438,12 +440,14 @@ service cloud.firestore {
               && deltaNum('xp') == 0 && dMoedas == 50 * nNovas)
           || (deltaNum('xp') == 0 && dMoedas == 100
               && resource.data.get('indicadoPor', null) is string
+              && resource.data.get('checkinsTotal', 0) >= 3
               && resource.data.get('bonusConviteRecebido', false) == false
               && request.resource.data.get('bonusConviteRecebido', false) == true)
           || (deltaNum('xp') == 0 && dMoedas == 100
               && ultimoResgate is string && ultimoResgate.size() >= 1
               && exists(/databases/$(database)/documents/resgates_convite/$(uid + '_' + ultimoResgate))
-              && resource.data.get('convitesResgatados', []).toSet().hasAny([ultimoResgate]) == false);
+              && resource.data.get('convitesResgatados', []).toSet().hasAny([ultimoResgate]) == false
+              && resource.data.get('convitesResgatados', []).size() < 10);
       }
 
       // FUNC-3: conquistas — lista de no máximo 8 ids, todos no conjunto
@@ -1407,8 +1411,8 @@ service cloud.firestore {
     // =========================================================================
     // O id é determinístico: {refUid}_{indicadoUid}. CRIAÇÃO: só o
     // indicador (refUid == uid logado), para um indicado cujo documento
-    // tem indicadoPor == refUid e checkinsTotal >= 1 (o primeiro
-    // check-in já aconteceu). Sem update/delete/list: o doc existe para
+    // tem indicadoPor == refUid e checkinsTotal >= 3 (3 check-ins em
+    // dias diferentes já aconteceram). Sem update/delete/list: o doc existe para
     // sempre como prova do resgate — é ele que o carve-out (b) de
     // moedasValido() lê. Leitura só pelo dono (o get do próprio resgate,
     // antes de criar, para a mensagem "já resgatado").
@@ -1432,7 +1436,7 @@ service cloud.firestore {
         let caminho = /databases/$(database)/documents/users/$(indicadoUid);
         return exists(caminho)
           && get(caminho).data.get('indicadoPor', null) == request.auth.uid
-          && get(caminho).data.get('checkinsTotal', 0) >= 1;
+          && get(caminho).data.get('checkinsTotal', 0) >= 3;
       }
     }
 

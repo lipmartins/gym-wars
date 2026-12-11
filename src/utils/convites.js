@@ -16,8 +16,17 @@ import {
 import { criarNotificacao } from './notificacoes'
 
 // Convite com recompensa (Função 4): 100 moedas para quem foi indicado
-// (no primeiro check-in) e 100 moedas para quem indicou (por indicado
-// que fez o primeiro check-in).
+// (ao completar 3 check-ins em dias diferentes) e 100 moedas para quem
+// indicou (por indicado que completou 3 check-ins em dias diferentes,
+// no máximo 10 indicações premiadas por conta).
+//
+// O gatilho de 3 dias é antifraude: com recompensa no 1º check-in,
+// bastava criar contas falsas com o próprio link, fazer um check-in
+// com qualquer foto e colher 100 moedas em cada conta — e a conta falsa
+// ainda podia presentear o item comprado com essas moedas para a conta
+// principal. Com 3 dias, farmar passa a custar dias por conta, e o
+// teto de 10 limita o estrago total. A autoindicação continua
+// bloqueada na criação do perfil e nas regras.
 //
 // Fluxo:
 //   1. O indicador compartilha `${origin}/?ref=<nickname>`.
@@ -25,16 +34,22 @@ import { criarNotificacao } from './notificacoes'
 //      — sobrevive ao cadastro e à verificação de e-mail.
 //   3. Na CRIAÇÃO do perfil (nunca no login), o ref é resolvido
 //      nickname→uid e gravado como `indicadoPor` no documento novo.
-//   4. No primeiro check-in do indicado, o indicador recebe uma
-//      notificação (tipo 'geral', dados.tipo == 'indicacao', dedupe pela
-//      chaveUnica `indicacao_<uid>`).
+//   4. No TERCEIRO check-in do indicado (3º dia diferente), o indicador
+//      recebe uma notificação (tipo 'geral', dados.tipo == 'indicacao',
+//      dedupe pela chaveUnica `indicacao_<uid>`).
 //   5. Os dois resgates são EXPLÍCITOS, na tela de convite, e passam
 //      pelos carve-outs de moedasValido() nas regras (delta de XP == 0,
-//      +100 moedas, com dedupe: bonusConviteRecebido só vira true uma
+//      +100 moedas, indicado com checkinsTotal >= 3, indicador com menos
+//      de 10 resgates; dedupe: bonusConviteRecebido só vira true uma
 //      vez; resgates_convite/{uid}_{indicadoUid} só é criado uma vez).
 
 export const CHAVE_REF_CONVITE = 'gymwars_ref'
 export const RECOMPENSA_CONVITE_MOEDAS = 100
+// Antifraude (Função 4): nº de check-ins em dias diferentes que o
+// indicado precisa completar para liberar as duas recompensas, e o
+// teto de indicações premiadas por conta (10 × 100 = 1.000 moedas).
+export const CHECKINS_PARA_RECOMPENSA_CONVITE = 3
+export const LIMITE_INDICACOES_PREMIADAS = 10
 
 const NICK_VALIDO = /^[a-z0-9_]{3,20}$/
 
@@ -96,9 +111,9 @@ export async function resolverUidPorNickname(nickname) {
   }
 }
 
-// Bônus do INDICADO: 100 moedas no primeiro check-in.
-// Guardas lidas no próprio documento (indicadoPor setado,
-// bonusConviteRecebido ainda false, checkinsTotal >= 1). O updateDoc
+// Bônus do INDICADO: 100 moedas ao completar 3 check-ins em dias
+// diferentes. Guardas lidas no próprio documento (indicadoPor setado,
+// bonusConviteRecebido ainda false, checkinsTotal >= 3). O updateDoc
 // passa no carve-out (a) de moedasValido(): +100 moedas, XP parado,
 // bonusConviteRecebido false→true, indicadoPor é string.
 export async function resgatarBonusIndicado(uid) {
@@ -113,8 +128,8 @@ export async function resgatarBonusIndicado(uid) {
     if (dados.bonusConviteRecebido === true) {
       return { sucesso: false, jaResgatado: true, erro: 'Você já resgatou esse bônus.' }
     }
-    if ((dados.checkinsTotal || 0) < 1) {
-      return { sucesso: false, erro: 'Faça seu primeiro check-in para liberar o bônus.' }
+    if ((dados.checkinsTotal || 0) < CHECKINS_PARA_RECOMPENSA_CONVITE) {
+      return { sucesso: false, erro: 'Faça check-in em 3 dias diferentes para liberar o bônus.' }
     }
     await updateDoc(doc(db, 'users', uid), {
       moedas: increment(RECOMPENSA_CONVITE_MOEDAS),
@@ -127,8 +142,9 @@ export async function resgatarBonusIndicado(uid) {
   }
 }
 
-// Recompensa do INDICADOR: 100 moedas por indicado que fez o primeiro
-// check-in. Dedupe em dois passos: (1) cria o doc de resgate
+// Recompensa do INDICADOR: 100 moedas por indicado que completou 3
+// check-ins em dias diferentes, no máximo 10 indicações premiadas por
+// conta. Dedupe em dois passos: (1) cria o doc de resgate
 // `resgates_convite/{uid}_{indicadoUid}` — se já existir, a escrita é
 // negada pelas regras (sem update) e o resgate é tratado como já feito;
 // (2) credita as moedas e marca o indicado como resgatado no próprio
@@ -145,6 +161,27 @@ export async function resgatarRecompensaConvite(uid, indicadoUid) {
   } catch (err) {
     console.error('Erro ao verificar resgate de convite:', err)
     return { sucesso: false, erro: 'Não foi possível resgatar agora. Tente novamente.' }
+  }
+  // Antifraude (mensagem amigável — as regras impõem o mesmo): o
+  // indicado precisa ter 3 check-ins e a conta ainda não pode ter
+  // atingido o teto de 10 indicações premiadas.
+  try {
+    const [snapIndicado, snapProprio] = await Promise.all([
+      getDoc(doc(db, 'users', indicadoUid)),
+      getDoc(doc(db, 'users', uid)),
+    ])
+    if (!snapIndicado.exists() || (snapIndicado.data()?.checkinsTotal || 0) < CHECKINS_PARA_RECOMPENSA_CONVITE) {
+      return { sucesso: false, erro: 'O indicado ainda não completou 3 dias de treino.' }
+    }
+    const jaResgatadas = snapProprio.exists() && Array.isArray(snapProprio.data()?.convitesResgatados)
+      ? snapProprio.data().convitesResgatados.length
+      : 0
+    if (jaResgatadas >= LIMITE_INDICACOES_PREMIADAS) {
+      return { sucesso: false, erro: 'Você já atingiu o limite de 10 indicações premiadas.' }
+    }
+  } catch (err) {
+    console.error('Erro ao verificar elegibilidade do resgate:', err)
+    return { sucesso: false, erro: 'Não foi possível verificar agora. Tente novamente.' }
   }
   try {
     await setDoc(doc(db, 'resgates_convite', resgateId), {
@@ -176,18 +213,19 @@ export async function resgatarRecompensaConvite(uid, indicadoUid) {
   }
 }
 
-// Disparo da notificação ao indicador quando o indicado faz o PRIMEIRO
-// check-in. Tipo 'geral' (sem verificação de evento nas regras) com
-// dados.tipo == 'indicacao' — é assim que a tela de convite lista as
-// recompensas pendentes. A chaveUnica `indicacao_<uid>` faz o dedupe:
-// uma segunda tentativa vira update negado pelas regras. Nunca lança.
-export async function notificarIndicadorPrimeiroCheckin({ uid, nickname, indicadoPor }) {
+// Disparo da notificação ao indicador quando o indicado completa o
+// TERCEIRO check-in (3º dia diferente — é quando a recompensa libera).
+// Tipo 'geral' (sem verificação de evento nas regras) com dados.tipo
+// == 'indicacao' — é assim que a tela de convite lista as recompensas
+// pendentes. A chaveUnica `indicacao_<uid>` faz o dedupe: uma segunda
+// tentativa vira update negado pelas regras. Nunca lança.
+export async function notificarIndicadorCheckinsCompletos({ uid, nickname, indicadoPor }) {
   if (!uid || !indicadoPor) return null
   try {
     return await criarNotificacao(indicadoPor, {
       tipo: 'geral',
-      titulo: 'Seu indicado treinou!',
-      texto: `@${nickname || 'um atleta'} fez o primeiro check-in. Resgate 100 moedas.`,
+      titulo: 'Seu indicado completou 3 dias de treino!',
+      texto: `@${nickname || 'um atleta'} completou 3 dias de treino. Resgate 100 moedas.`,
       chaveUnica: `indicacao_${uid}`,
       rota: 'convite',
       dados: { tipo: 'indicacao', indicadoUid: uid, indicadoNickname: nickname || '' },

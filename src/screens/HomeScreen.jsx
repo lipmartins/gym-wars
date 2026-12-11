@@ -9,7 +9,7 @@ import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner } f
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
-import { notificarIndicadorPrimeiroCheckin } from '../utils/convites'
+import { notificarIndicadorCheckinsCompletos } from '../utils/convites'
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
@@ -378,11 +378,13 @@ export default function HomeScreen({ onNavigate }) {
         console.error('Erro ao registrar check-in no desafio semanal:', err)
       )
 
-      // Convite (Função 4): primeiro check-in de quem foi indicado —
-      // avisa o indicador (notificação com dedupe por chaveUnica).
-      // Fire-and-forget: uma falha aqui nunca desfaz o check-in.
-      if (checkinsAntes === 0 && indicadoPor) {
-        notificarIndicadorPrimeiroCheckin({
+      // Convite (Função 4): TERCEIRO check-in de quem foi indicado
+      // (checkinsAntes == 2 — este é o 3º dia diferente) — é quando a
+      // recompensa libera. Avisa o indicador (notificação com dedupe
+      // por chaveUnica). Fire-and-forget: uma falha aqui nunca desfaz
+      // o check-in.
+      if (checkinsAntes === 2 && indicadoPor) {
+        notificarIndicadorCheckinsCompletos({
           uid: user.uid,
           nickname: nomeExibicao(usuarioDados),
           indicadoPor,
