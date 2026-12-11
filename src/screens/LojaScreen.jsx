@@ -21,7 +21,6 @@ import {
 // Equipar é POR TIPO: título, moldura, tema, banner e cor de nick ficam
 // equipados ao mesmo tempo, cada um no seu tipo.
 const FILTROS = [
-  { id: 'todos', label: 'Todos' },
   { id: 'titulo', label: 'Títulos' },
   { id: 'moldura', label: 'Molduras' },
   { id: 'tema', label: 'Temas' },
@@ -30,8 +29,9 @@ const FILTROS = [
   { id: 'emote', label: 'Figurinhas' },
 ]
 
-// Seções da loja, na ordem em que aparecem quando o filtro é "Todos".
-// Cada seção agrupa os itens de um tipo, com título, ícone e quantidade.
+// Seções da loja, na ordem das abas. Cada seção agrupa os itens de um
+// tipo, com título, ícone e quantidade. Não há aba "Todos": a loja abre
+// na primeira seção e cada aba mostra só a seção dela.
 const SECOES = [
   { id: 'banner', titulo: 'Banners', icone: 'fa-image', descricao: 'A faixa no topo do cartão do seu perfil.' },
   { id: 'titulo', titulo: 'Títulos', icone: 'fa-crown', descricao: 'O título exibido sob o seu nickname.' },
@@ -44,7 +44,8 @@ const SECOES = [
 export default function LojaScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const { showToast } = useToast()
-  const [filtro, setFiltro] = useState('todos')
+  // Sem aba "Todos": a loja abre na primeira seção (Banners).
+  const [filtro, setFiltro] = useState('banner')
   const [comprandoId, setComprandoId] = useState(null)
   const [equipandoId, setEquipandoId] = useState(null)
   // Prévia: item sendo visualizado no modal (só estado local — ver a
@@ -130,14 +131,13 @@ export default function LojaScreen({ onNavigate }) {
   }, [presenteAlvo, usuarioDados?.amigos])
 
   const itensFiltrados = useMemo(
-    () => (filtro === 'todos' ? ITENS_LOJA : ITENS_LOJA.filter((item) => item.tipo === filtro)),
+    () => ITENS_LOJA.filter((item) => item.tipo === filtro),
     [filtro]
   )
 
-  // Seções visíveis conforme o filtro: 'todos' mostra todas, na ordem de
-  // SECOES; um tipo específico mostra só a seção dele.
+  // Seções visíveis conforme o filtro: só a seção da aba selecionada.
   const secoesVisiveis = useMemo(
-    () => (filtro === 'todos' ? SECOES : SECOES.filter((s) => s.id === filtro)),
+    () => SECOES.filter((s) => s.id === filtro),
     [filtro]
   )
   const itensDoTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo)
@@ -419,9 +419,9 @@ export default function LojaScreen({ onNavigate }) {
       </div>
 
       {/* Comprar moedas (Mercado Pago, Pix ou cartão): pacotes no topo da
-          loja. As moedas compradas NÃO são XP — o ranking continua intacto.
-          Só aparece no filtro "Todos", como os conjuntos. */}
-      {filtro === 'todos' && (
+          loja, sempre visíveis — sem a aba "Todos", não há mais filtro
+          para ancorá-los. As moedas compradas NÃO são XP — o ranking
+          continua intacto. */}
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-white flex items-center gap-2">
           <i className="fa-solid fa-coins text-brand"></i> Comprar moedas
@@ -476,7 +476,6 @@ export default function LojaScreen({ onNavigate }) {
           })}
         </div>
       </div>
-      )}
 
       {/* Filtros por tipo */}
       <div className="flex gap-2 flex-wrap">
@@ -519,8 +518,7 @@ export default function LojaScreen({ onNavigate }) {
       )}
 
       {/* Conjuntos combinando: vários itens por menos que a soma.
-          Só aparecem no filtro "Todos", no final da loja. */}
-      {filtro === 'todos' && (
+          Sempre visíveis no final da loja, em qualquer aba. */}
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-white flex items-center gap-2">
           <i className="fa-solid fa-box-open text-brand"></i> Conjuntos
@@ -600,7 +598,6 @@ export default function LojaScreen({ onNavigate }) {
           })}
         </div>
       </div>
-      )}
 
       {/* Modal de prévia: mostra como o perfil ficaria com o item equipado.
           Só estado local — não compra, não equipa e não gasta moedas. */}

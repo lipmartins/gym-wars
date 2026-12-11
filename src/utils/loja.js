@@ -72,6 +72,26 @@ export const ITENS_LOJA = [
     cor: '#a855f7',
   },
 
+  // --- Títulos femininos ---
+  {
+    id: 'titulo-rainha-do-ferro',
+    tipo: 'titulo',
+    nome: 'Rainha do Ferro',
+    descricao: 'O ferro te respeita. A academia inteira sabe quem manda.',
+    preco: 300,
+    icone: 'fa-crown',
+    cor: '#ec4899',
+  },
+  {
+    id: 'titulo-deusa-do-gym',
+    tipo: 'titulo',
+    nome: 'Deusa do Gym',
+    descricao: 'Força, leveza e disciplina — tudo no mesmo treino.',
+    preco: 450,
+    icone: 'fa-star',
+    cor: '#c084fc',
+  },
+
   // --- Molduras de avatar (anel colorido ao redor da foto) ---
   {
     id: 'moldura-bronze',
@@ -108,6 +128,26 @@ export const ITENS_LOJA = [
     preco: 600,
     icone: 'fa-gem',
     cor: '#38bdf8',
+  },
+
+  // --- Molduras femininas ---
+  {
+    id: 'moldura-rosa',
+    tipo: 'moldura',
+    nome: 'Moldura Rosa',
+    descricao: 'Um anel rosa ao redor do seu avatar.',
+    preco: 250,
+    icone: 'fa-circle',
+    cor: '#ec4899',
+  },
+  {
+    id: 'moldura-lilas',
+    tipo: 'moldura',
+    nome: 'Moldura Lilás',
+    descricao: 'Um anel lilás ao redor do seu avatar.',
+    preco: 450,
+    icone: 'fa-circle',
+    cor: '#c084fc',
   },
 
   // --- Temas/cores (cosmético de perfil; aplicação visual futura) ---
@@ -169,6 +209,28 @@ export const ITENS_LOJA = [
     icone: 'fa-bolt',
     cor: '#a855f7',
     gradiente: 'linear-gradient(135deg, #2e1065 0%, #7c3aed 55%, #d946ef 100%)',
+  },
+
+  // --- Banners femininos (só gradiente, sem imagem nova) ---
+  {
+    id: 'banner-rosa-choque',
+    tipo: 'banner',
+    nome: 'Banner Rosa Choque',
+    descricao: 'Rosa choque no topo do seu perfil. Treino com atitude.',
+    preco: 400,
+    icone: 'fa-heart',
+    cor: '#ec4899',
+    gradiente: 'linear-gradient(135deg, #500724 0%, #db2777 55%, #f472b6 100%)',
+  },
+  {
+    id: 'banner-lilas',
+    tipo: 'banner',
+    nome: 'Banner Lilás',
+    descricao: 'Lilás suave no topo do seu perfil. Leve e poderosa.',
+    preco: 500,
+    icone: 'fa-star',
+    cor: '#c084fc',
+    gradiente: 'linear-gradient(135deg, #4c1d95 0%, #a855f7 55%, #f0abfc 100%)',
   },
   {
     id: 'banner-stickman-biceps',
@@ -286,6 +348,26 @@ export const ITENS_LOJA = [
     cor: '#a855f7',
   },
 
+  // --- Cores de nickname femininas ---
+  {
+    id: 'cor-nick-rosa',
+    tipo: 'cor-nick',
+    nome: 'Nick Rosa',
+    descricao: 'Seu @nickname em rosa em todo o app.',
+    preco: 200,
+    icone: 'fa-font',
+    cor: '#ec4899',
+  },
+  {
+    id: 'cor-nick-lilas',
+    tipo: 'cor-nick',
+    nome: 'Nick Lilás',
+    descricao: 'Seu @nickname em lilás em todo o app.',
+    preco: 400,
+    icone: 'fa-font',
+    cor: '#c084fc',
+  },
+
   // --- Figurinhas/emotes para o chat (o `icone` guarda o emoji) ---
   {
     id: 'emote-forca',
@@ -340,6 +422,35 @@ export const ITENS_LOJA = [
     preco: 200,
     icone: '👑',
     cor: '#a855f7',
+  },
+
+  // --- Figurinhas femininas (o `icone` guarda o emoji) ---
+  {
+    id: 'emote-coracao',
+    tipo: 'emote',
+    nome: 'Coração Forte',
+    descricao: 'Amor pelo treino, direto no chat.',
+    preco: 75,
+    icone: '💖',
+    cor: '#ec4899',
+  },
+  {
+    id: 'emote-flor',
+    tipo: 'emote',
+    nome: 'Flor',
+    descricao: 'Leve, forte e sempre florescendo.',
+    preco: 125,
+    icone: '🌸',
+    cor: '#f472b6',
+  },
+  {
+    id: 'emote-brilho',
+    tipo: 'emote',
+    nome: 'Brilho',
+    descricao: 'Brilhe em cada treino, em cada conquista.',
+    preco: 150,
+    icone: '✨',
+    cor: '#c084fc',
   },
 ]
 
