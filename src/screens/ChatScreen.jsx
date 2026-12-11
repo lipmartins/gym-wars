@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, deleteDoc, updateDoc, arrayUnion } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, arrayUnion, limit, writeBatch } from 'firebase/firestore'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { criarNotificacao } from '../utils/notificacoes'
-import { corNickname, emotesComprados } from '../utils/loja'
+import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
+import { ehFotoSegura } from '../utils/photoStorage'
 
 export default function ChatScreen({ context, onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -20,7 +21,12 @@ export default function ChatScreen({ context, onNavigate }) {
   // Carregada sob demanda para os remetentes do histórico.
   const [coresNick, setCoresNick] = useState({})
   const coresCarregadasRef = useRef(new Set())
-  // Seletor de figurinhas (emotes comprados na Loja).
+  // Dados do clã no chat de grupo (para saber se eu sou o admin):
+  // só o admin vê o botão "Apagar conversa", que apaga TODAS as
+  // mensagens do chat do clã (ver apagarConversaGrupo). Derivado abaixo
+  // em souAdminGrupo — sem setState síncrono no efeito (o lint
+  // react-hooks/set-state-in-effect barra isso).
+  const [dadosGrupo, setDadosGrupo] = useState(null)
   const [mostrarEmotes, setMostrarEmotes] = useState(false)
   const meusEmotes = emotesComprados(usuarioDados)
 
@@ -64,7 +70,9 @@ export default function ChatScreen({ context, onNavigate }) {
   }, [chatIdFinal, tipo])
 
   // 1b. Escutar o documento pai do chat privado (só privado) para obter o
-  // apagadoEm de forma reativa. Grupo não tem apagar conversa.
+  // apagadoEm de forma reativa. O "apagar só para mim" (apagadoEm) é
+  // exclusivo do privado: no grupo, apagar a conversa é apagar de verdade
+  // todas as mensagens, e só o admin pode fazer isso (ver 1c e 3c).
   useEffect(() => {
     if (tipo !== 'privado' || !chatIdFinal) {
       setApagadoEm(null)
@@ -83,6 +91,33 @@ export default function ChatScreen({ context, onNavigate }) {
 
     return () => unsub()
   }, [chatIdFinal, tipo])
+
+  // 1c. No chat de grupo, escutar o documento do clã para saber se eu
+  // sou o administrador (criadorUid): só o admin vê o botão "Apagar
+  // conversa". O criadorUid nunca muda (as regras só permitem alterar
+  // `membros`), então um getDoc bastaria; o onSnapshot mantém o botão
+  // correto se o clã for apagado enquanto o chat está aberto. A leitura
+  // do grupo é permitida porque só membros leem o documento do clã.
+  // souAdminGrupo é derivado de dadosGrupo (e não um estado próprio)
+  // para não precisar de setState síncrono no corpo do efeito.
+  useEffect(() => {
+    if (tipo !== 'grupo' || !chatIdFinal) return
+
+    const unsub = onSnapshot(
+      doc(db, 'grupos', chatIdFinal),
+      (snap) => {
+        setDadosGrupo(snap.exists() ? snap.data() : null)
+      },
+      (err) => {
+        console.error('Erro ao escutar clã:', err)
+        setDadosGrupo(null)
+      }
+    )
+
+    return () => unsub()
+  }, [chatIdFinal, tipo])
+
+  const souAdminGrupo = tipo === 'grupo' && dadosGrupo?.criadorUid === user?.uid
 
   // Rolar para o final quando novas mensagens chegarem
   useEffect(() => {
@@ -274,6 +309,45 @@ export default function ChatScreen({ context, onNavigate }) {
     }
   }
 
+  // 3c. Apagar a conversa do clã (só o administrador): apaga TODAS as
+  // mensagens do chat do clã, para todos os membros — não é um "esconder
+  // só para mim" como no privado. O Firestore limita cada batch a 500
+  // escritas, então as mensagens são apagadas em lotes de até 500 por
+  // rodada, repetindo enquanto houver mensagens (também cobre mensagens
+  // que chegarem durante a limpeza). Trava de segurança: no máximo 20
+  // rodadas (10 mil mensagens) para não entrar em loop se alguém estiver
+  // enviando sem parar. A regra de grupos/{id}/mensagens só permite o
+  // delete ao autor ou ao criador do grupo — um membro comum que chamar
+  // esta função direto pelo console recebe 403 em cada delete.
+  const apagarConversaGrupo = async () => {
+    if (tipo !== 'grupo' || !souAdminGrupo) return
+    if (!window.confirm('Apagar TODAS as mensagens deste clã? Isso apaga a conversa para todos os membros e não pode ser desfeito.')) return
+    if (!chatIdFinal) return
+
+    try {
+      const mensagensRef = collection(db, 'grupos', chatIdFinal, 'mensagens')
+      let totalApagadas = 0
+      for (let rodada = 0; rodada < 20; rodada++) {
+        const snap = await getDocs(query(mensagensRef, limit(500)))
+        if (snap.empty) break
+        const batch = writeBatch(db)
+        snap.docs.forEach((d) => batch.delete(d.ref))
+        await batch.commit()
+        totalApagadas += snap.size
+        if (snap.size < 500) break
+      }
+      toast.showToast(
+        totalApagadas === 0
+          ? 'A conversa do clã já estava vazia.'
+          : `Conversa do clã apagada (${totalApagadas} ${totalApagadas === 1 ? 'mensagem' : 'mensagens'}).`,
+        'success'
+      )
+    } catch (e) {
+      console.error('Erro ao apagar conversa do clã:', e)
+      toast.showToast('Não foi possível apagar a conversa do clã.', 'error')
+    }
+  }
+
   // Mensagens a exibir: no chat privado, quem apagou a conversa só vê as
   // mensagens enviadas DEPOIS de apagar. Mensagem com createdAt nulo
   // (pendente, acabou de ser enviada) sempre aparece. Sem apagadoEm, tudo.
@@ -297,6 +371,18 @@ export default function ChatScreen({ context, onNavigate }) {
           <button
             onClick={apagarConversa}
             title="Apagar conversa só para mim"
+            className="w-12 flex justify-end text-red-400/70 hover:text-red-400 text-sm"
+          >
+            <i className="fa-solid fa-trash"></i>
+          </button>
+        ) : souAdminGrupo ? (
+          // Chat de grupo, sou o admin do clã: "Apagar conversa" apaga
+          // TODAS as mensagens para todos os membros (ver 3c). Membro
+          // comum não vê botão nenhum aqui — só apaga as próprias
+          // mensagens, uma a uma, no balão de cada uma.
+          <button
+            onClick={apagarConversaGrupo}
+            title="Apagar conversa (todas as mensagens do clã)"
             className="w-12 flex justify-end text-red-400/70 hover:text-red-400 text-sm"
           >
             <i className="fa-solid fa-trash"></i>
@@ -333,7 +419,7 @@ export default function ChatScreen({ context, onNavigate }) {
                       souEu ? 'bg-brand text-black font-semibold' : 'bg-gray-800 text-white'
                     }`}
                   >
-                    {m.fotoURL && (
+                    {m.fotoURL && ehFotoSegura(m.fotoURL) && (
                       <img src={m.fotoURL} alt="Foto do check-in" className="rounded-lg max-h-48 w-full object-cover mb-1" />
                     )}
                     {m.texto}

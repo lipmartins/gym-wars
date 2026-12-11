@@ -982,9 +982,14 @@ service cloud.firestore {
       // grupos/{grupoId}/mensagens/{id} — chat do grupo
       // -----------------------------------------------------------------------
       // Só membros do grupo leem e escrevem. Quem envia tem que ser o próprio
-      // usuário (senderId == uid). Só o autor apaga a própria mensagem.
-      // Texto limitado a 2000 caracteres; fotoURL aceita Base64 (o fallback
-      // atual) até 50 KB, ou URL https:// até 500 KB (B-5).
+      // usuário (senderId == uid). Apagar: o autor apaga a própria mensagem;
+      // o administrador do clã (criadorUid) pode apagar QUALQUER mensagem —
+      // é o que permite o "Apagar conversa" do admin no ChatScreen, que
+      // apaga todas as mensagens em lotes. O get() do grupo só é avaliado
+      // quando quem apaga não é o autor (curto-circuito do ||).
+      // Se o grupo não existir mais, o get() falha e a escrita é negada
+      // (fail-closed) — mensagens órfãs de clã apagado não são apagáveis
+      // pelo cliente; a limpeza delas é tarefa de backend.
       match /mensagens/{mensagemId} {
         allow read: if isAuth()
           && request.auth.uid in get(/databases/$(database)/documents/grupos/$(grupoId)).data.membros;
@@ -1011,7 +1016,9 @@ service cloud.firestore {
             'senderId', 'user', 'texto', 'createdAt', 'fotoURL', 'tipo', 'emote'
           ]);
         allow update: if false;
-        allow delete: if isAuth() && resource.data.senderId == request.auth.uid;
+        allow delete: if isAuth()
+          && (resource.data.senderId == request.auth.uid
+              || get(/databases/$(database)/documents/grupos/$(grupoId)).data.criadorUid == request.auth.uid);
       }
     }
 

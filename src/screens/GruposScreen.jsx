@@ -176,6 +176,12 @@ export default function GruposScreen({ onNavigate }) {
     if (grupoSelecionado.criadorUid !== user?.uid) {
       return toast.showToast('Só o líder do clã pode remover membros.', 'error')
     }
+    // O líder não pode remover a si mesmo: sem ele o clã ficaria sem
+    // administrador (ninguém mais poderia gerenciar membros nem apagar
+    // o clã pelo app). Para sair, o líder precisa antes apagar o clã.
+    if (membroUid === user?.uid) {
+      return toast.showToast('O líder não pode remover a si mesmo do clã.', 'error')
+    }
     if (!window.confirm('Deseja remover este membro do clã?')) return
 
     try {
@@ -340,28 +346,47 @@ export default function GruposScreen({ onNavigate }) {
                       </form>
                       )}
 
-                      {/* Integrantes Atuais */}
+                      {/* Integrantes Atuais — o selo "Administrador"
+                          deixa claro quem é o líder do clã (criadorUid);
+                          a seção se chama "Gerenciar membros" só para o
+                          admin, que é quem vê as ações de remover. */}
                       <div className="space-y-1">
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">Membros do Clã:</p>
-                        {grupo.membros.map((membroUid) => (
-                          <div
-                            key={membroUid}
-                            className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
-                          >
-                            <span className="text-gray-300">
-                              {membroUid === user?.uid ? 'Você (Líder)' : `ID: ...${membroUid.slice(-6)}`}
-                            </span>
-                            {souCriador && membroUid !== user?.uid && (
-                              <button
-                                onClick={() => handleRemoverMembro(membroUid)}
-                                className="text-red-400 hover:text-red-300 text-[11px]"
-                                title="Remover do Clã"
-                              >
-                                <i className="fa-solid fa-user-minus"></i> Remover
-                              </button>
-                            )}
-                          </div>
-                        ))}
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">
+                          {souCriador ? 'Gerenciar membros:' : 'Membros do Clã:'}
+                        </p>
+                        {grupo.membros.map((membroUid) => {
+                          const ehAdmin = membroUid === grupo.criadorUid
+                          const amigo = meusAmigosDetalhe.find((a) => a.id === membroUid)
+                          const rotulo = membroUid === user?.uid
+                            ? 'Você'
+                            : amigo
+                              ? `@${nomeExibicao(amigo)}`
+                              : `ID: ...${membroUid.slice(-6)}`
+                          return (
+                            <div
+                              key={membroUid}
+                              className="flex items-center justify-between bg-gray-900/60 px-3 py-1.5 rounded text-xs border border-gray-800"
+                            >
+                              <span className="text-gray-300 flex items-center gap-1.5">
+                                {rotulo}
+                                {ehAdmin && (
+                                  <span className="bg-brand/20 text-brand text-[9px] px-1.5 py-0.5 rounded border border-brand/40 font-semibold">
+                                    Administrador
+                                  </span>
+                                )}
+                              </span>
+                              {souCriador && membroUid !== user?.uid && (
+                                <button
+                                  onClick={() => handleRemoverMembro(membroUid)}
+                                  className="text-red-400 hover:text-red-300 text-[11px]"
+                                  title="Remover do Clã"
+                                >
+                                  <i className="fa-solid fa-user-minus"></i> Remover
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
 
                     </div>
