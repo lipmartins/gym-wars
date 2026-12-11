@@ -8,20 +8,19 @@ function traduzirErroAuth(e) {
   // ANTI-ENUMERAÇÃO (segurança): as mensagens de login/cadastro NUNCA
   // revelam se um e-mail tem conta no app. 'user-not-found' e
   // 'wrong-password' viram a mesma mensagem genérica, e
-  // 'email-already-in-use' usa a MESMA mensagem do caso de e-mail novo
-  // (M-9, 10 dez 2026): antes, a mensagem de e-mail já cadastrado era
-  // diferente da do fluxo de confirmação, o que permitia testar uma
-  // lista de e-mails e descobrir quais têm conta. O fluxo de
-  // verificação de e-mail continua igual nos dois casos — e-mail novo
-  // vai para a tela de confirmação; e-mail já cadastrado mostra esta
-  // mensagem e o usuário usa Entrar ou "Esqueci a senha".
+  // 'email-already-in-use' usa uma mensagem que cobre os DOIS casos sem
+  // dizer qual aconteceu (M-9, 10 dez 2026): antes, a mensagem de e-mail
+  // já cadastrado era diferente da do fluxo de confirmação, o que
+  // permitia testar uma lista de e-mails e descobrir quais têm conta.
+  // O texto promete confirmação só para e-mail novo e orienta quem já
+  // tem conta a usar Entrar ou "Esqueci a senha" — sem revelar o caso.
   const map = {
     'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Vá em Authentication → Settings → Authorized domains.',
     'auth/invalid-email': 'E-mail inválido.',
     'auth/user-not-found': 'E-mail ou senha incorretos.',
     'auth/wrong-password': 'E-mail ou senha incorretos.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
-    'auth/email-already-in-use': 'Se este e-mail ainda não tiver conta, enviamos a confirmação; se já tiver, use Entrar ou Esqueci a senha.',
+    'auth/email-already-in-use': 'Se este e-mail já tem conta, use Entrar ou Esqueci a senha. Se é novo, enviamos a confirmação — verifique a caixa de entrada e o spam.',
     'auth/weak-password': 'A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.',
     'auth/popup-closed-by-user': 'A janela do Google foi fechada.',
     'auth/popup-blocked': 'O pop-up do Google foi bloqueado.',
@@ -44,8 +43,9 @@ export default function AuthScreen() {
   const [enviandoRedefinir, setEnviandoRedefinir] = useState(false)
   const [msgRedefinir, setMsgRedefinir] = useState({ tipo: '', texto: '' })
 
-  const [logEmail, setLogEmail] = useState('')
-  const [logSenha, setLogSenha] = useState('')
+  // Mostrar/ocultar senha (login e cadastro).
+  const [mostrarLogSenha, setMostrarLogSenha] = useState(false)
+  const [mostrarRegSenha, setMostrarRegSenha] = useState(false)
   const [regNome, setRegNome] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regSenha, setRegSenha] = useState('')
@@ -80,7 +80,8 @@ export default function AuthScreen() {
     }
   }
 
-  const handleLogin = async () => {
+  const handleLogin = async (e) => {
+    e?.preventDefault()
     if (loading) return
     if (!logEmail || !logSenha) {
       setErroMsg('Preencha todos os campos!')
@@ -106,7 +107,8 @@ export default function AuthScreen() {
     setMostrarRedefinir(true)
   }
 
-  const handleRedefinirSenha = async () => {
+  const handleRedefinirSenha = async (e) => {
+    e?.preventDefault()
     if (enviandoRedefinir) return
     if (!emailRedefinir.trim()) {
       setMsgRedefinir({ tipo: 'erro', texto: 'Digite seu e-mail.' })
@@ -139,7 +141,8 @@ export default function AuthScreen() {
     return senha.length >= 8 && /[A-Za-z]/.test(senha) && /[0-9]/.test(senha) && /[^A-Za-z0-9]/.test(senha)
   }
 
-  const handleCadastro = async () => {
+  const handleCadastro = async (e) => {
+    e?.preventDefault()
     if (loading) return
     if (!regNome || !regEmail || !regSenha) {
       setErroMsg('Preencha todos os campos!')
@@ -196,34 +199,47 @@ export default function AuthScreen() {
 
       {aba === 'login' ? (
         <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
-          <div>
-            <label className="text-xs text-gray-400 block mb-1">E-mail</label>
-            <input
-              type="email"
-              value={logEmail}
-              onChange={(e) => setLogEmail(e.target.value)}
-              placeholder="seu@email.com"
-              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-gray-400 block mb-1">Senha</label>
-            <input
-              type="password"
-              value={logSenha}
-              onChange={(e) => setLogSenha(e.target.value)}
-              placeholder="******"
-              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={handleLogin}
-            disabled={loading}
-            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
-          >
-            {loading ? 'Carregando...' : 'Entrar'}
-          </button>
+          <form onSubmit={handleLogin} className="space-y-3">
+            <div>
+              <label className="text-xs text-gray-400 block mb-1">E-mail</label>
+              <input
+                type="email"
+                autoComplete="email"
+                value={logEmail}
+                onChange={(e) => setLogEmail(e.target.value)}
+                placeholder="seu@email.com"
+                className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-gray-400 block mb-1">Senha</label>
+              <div className="relative">
+                <input
+                  type={mostrarLogSenha ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={logSenha}
+                  onChange={(e) => setLogSenha(e.target.value)}
+                  placeholder="******"
+                  className="w-full bg-gray-900 border border-gray-700 p-3 pr-11 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarLogSenha((v) => !v)}
+                  aria-label={mostrarLogSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+                >
+                  <i className={`fa-solid ${mostrarLogSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                </button>
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
+            >
+              {loading ? 'Carregando...' : 'Entrar'}
+            </button>
+          </form>
 
           <button
             type="button"
@@ -234,7 +250,7 @@ export default function AuthScreen() {
           </button>
 
           {mostrarRedefinir && (
-            <div className="space-y-3 bg-gray-900 border border-gray-700 p-3 rounded-lg">
+            <form onSubmit={handleRedefinirSenha} className="space-y-3 bg-gray-900 border border-gray-700 p-3 rounded-lg">
               <p className="text-xs text-gray-400 leading-relaxed">
                 Digite seu e-mail e enviaremos um link para redefinir sua senha.
               </p>
@@ -242,6 +258,7 @@ export default function AuthScreen() {
                 <label className="text-xs text-gray-400 block mb-1">E-mail</label>
                 <input
                   type="email"
+                  autoComplete="email"
                   value={emailRedefinir}
                   onChange={(e) => setEmailRedefinir(e.target.value)}
                   placeholder="seu@email.com"
@@ -254,8 +271,7 @@ export default function AuthScreen() {
                 </div>
               )}
               <button
-                type="button"
-                onClick={handleRedefinirSenha}
+                type="submit"
                 disabled={enviandoRedefinir}
                 className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all text-sm"
               >
@@ -268,15 +284,16 @@ export default function AuthScreen() {
               >
                 Voltar ao login
               </button>
-            </div>
+            </form>
           )}
         </div>
       ) : (
-        <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
+        <form onSubmit={handleCadastro} className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
           <div>
             <label className="text-xs text-gray-400 block mb-1">Nome Completo</label>
             <input
               type="text"
+              autoComplete="name"
               value={regNome}
               onChange={(e) => setRegNome(e.target.value)}
               placeholder="Ex: Carlos Silva"
@@ -287,6 +304,7 @@ export default function AuthScreen() {
             <label className="text-xs text-gray-400 block mb-1">E-mail</label>
             <input
               type="email"
+              autoComplete="email"
               value={regEmail}
               onChange={(e) => setRegEmail(e.target.value)}
               placeholder="seu@email.com"
@@ -295,13 +313,24 @@ export default function AuthScreen() {
           </div>
           <div>
             <label className="text-xs text-gray-400 block mb-1">Senha</label>
-            <input
-              type="password"
-              value={regSenha}
-              onChange={(e) => setRegSenha(e.target.value)}
-              placeholder="******"
-              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
-            />
+            <div className="relative">
+              <input
+                type={mostrarRegSenha ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={regSenha}
+                onChange={(e) => setRegSenha(e.target.value)}
+                placeholder="******"
+                className="w-full bg-gray-900 border border-gray-700 p-3 pr-11 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarRegSenha((v) => !v)}
+                aria-label={mostrarRegSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+              >
+                <i className={`fa-solid ${mostrarRegSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+              </button>
+            </div>
             <p className="text-[11px] text-gray-500 mt-1">Mínimo de 8 caracteres, com pelo menos uma letra, um número e um símbolo.</p>
           </div>
           <div>
@@ -319,8 +348,7 @@ export default function AuthScreen() {
             </select>
           </div>
           <button
-            type="button"
-            onClick={handleCadastro}
+            type="submit"
             disabled={loading}
             className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
           >
@@ -329,7 +357,7 @@ export default function AuthScreen() {
           <p className="text-[11px] text-gray-500 text-center leading-relaxed">
             Ao criar sua conta, enviaremos um e-mail de confirmação. Você só entra no app depois de confirmar seu e-mail.
           </p>
-        </div>
+        </form>
       )}
 
       <div className="relative flex py-2 items-center">
