@@ -512,17 +512,21 @@ export function bannerEquipado(perfil) {
 }
 
 /**
- * Estilo da FAIXA de banner (componente FaixaBanner): o banner aparece
-// Faixa 3:1 do banner equipado no topo do cartão (Perfil, Home e
-// Perfil Público). A imagem é renderizada com <img> + object-fit
-// `contain` (ver FaixaBanner.jsx), então ela aparece INTEIRA, sem
-// corte e sem distorção — mesmo que um banner futuro não tenha exatos
-// 3:1 (ex.: stickman-terra, 2640x864 = 3,06:1). Com imagem, o fundo
-// da faixa é o escuro da própria imagem (#0D0E15), então as laterais
-// do `contain` somem no fundo; sem imagem (banner de gradiente), a
-// faixa é o próprio gradiente. A faixa fica ACIMA do conteúdo do
-// cartão e nunca cobre texto — nunca usar o banner como fundo do
-// cartão inteiro (foi o bug do cartão todo verde).
+ * Estilo da FAIXA de banner (componente FaixaBanner).
+ *
+ * Faixa 3:1 do banner equipado no topo do cartão (Perfil, Home e
+ * Perfil Público). A imagem é renderizada com <img> + object-fit
+ * `contain` (ver FaixaBanner.jsx), então ela aparece INTEIRA, sem
+ * corte e sem distorção — mesmo que um banner futuro não tenha exatos
+ * 3:1 (ex.: stickman-terra, 2640x864 = 3,06:1). Com imagem, o fundo
+ * da faixa é o escuro da própria imagem (#0D0E15), então as laterais
+ * do `contain` somem no fundo; sem imagem (banner de gradiente), a
+ * faixa é o próprio gradiente. A faixa fica ACIMA do conteúdo do
+ * cartão e nunca cobre texto — nunca usar o banner como fundo do
+ * cartão inteiro (foi o bug do cartão todo verde).
+ * @param {Object|null} banner - item de banner do catálogo ou null
+ * @returns {Object|null} estilo inline para a faixa, ou null
+ */
 export function estiloFaixaBanner(banner) {
   if (!banner) return null
   return {
