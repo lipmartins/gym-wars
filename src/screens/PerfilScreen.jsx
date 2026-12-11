@@ -606,15 +606,15 @@ export default function PerfilScreen({ onNavigate }) {
           Loja). Categoria vazia mostra o aviso e um atalho para a Loja. */}
       {menuPersonalizar && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
+          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setMenuPersonalizar(false)}
         >
-          <div className="min-h-full flex items-end sm:items-center justify-center p-4">
+          <div className="min-h-full flex justify-center p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Personalizar perfil"
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md p-4 space-y-4"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-md p-4 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

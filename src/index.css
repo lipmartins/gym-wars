@@ -44,6 +44,13 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Rolagem com momentum no iOS (Safari antigo) para os overlays de modal:
+   o overlay fixo é o container de rolagem, e sem isto o gesto de rolar
+   pode não ter inércia — ou nem rolar — dentro dele. */
+.rolagem-toque {
+  -webkit-overflow-scrolling: touch;
+}
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

@@ -9,12 +9,18 @@ export default function Modal({ open, onClose, title, children }) {
   // um diálogo com overflow próprio dentro de um overlay fixo não rola
   // com o toque — a página de trás é que rola. Com o overlay rolando,
   // o diálogo (filho, sem altura máxima) acompanha o gesto.
+  // O diálogo usa `m-auto` (margem automática) em vez de alinhar com
+  // items-center/items-end: com o diálogo mais alto que a tela, o
+  // alinhamento empurra o conteúdo para fora da área rolável e o topo
+  // (ou o fim, no celular) fica inalcançável no iOS. Com `m-auto`, o
+  // diálogo centraliza quando cabe e começa no topo, rolável, quando
+  // é mais alto que a tela.
   return (
-    <div className="fixed inset-0 z-[90] overflow-y-auto overscroll-contain" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] overflow-y-auto overscroll-contain rolagem-toque" onClick={onClose}>
       <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" aria-hidden="true"></div>
-      <div className="relative min-h-full flex items-end sm:items-center justify-center p-4">
+      <div className="relative min-h-full flex justify-center p-4">
         <div
-          className="relative bg-cardBg border border-gray-800 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 fade-in"
+          className="relative m-auto bg-cardBg border border-gray-800 w-full sm:max-w-md rounded-2xl p-4 fade-in"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-4">

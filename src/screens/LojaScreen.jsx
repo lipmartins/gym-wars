@@ -722,12 +722,12 @@ export default function LojaScreen({ onNavigate }) {
       {/* Modal de presentear: escolhe um amigo para receber o presente */}
       {presenteAlvo && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
+          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setPresenteAlvo(null)}
         >
-          <div className="min-h-full flex items-center justify-center p-4">
+          <div className="min-h-full flex justify-center p-4">
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -803,12 +803,12 @@ export default function LojaScreen({ onNavigate }) {
           confirmar aqui. Mesmo padrão do modal de presentear. */}
       {confirmacaoCompra && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
+          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setConfirmacaoCompra(null)}
         >
-          <div className="min-h-full flex items-center justify-center p-4">
+          <div className="min-h-full flex justify-center p-4">
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm">Confirmar compra</h3>
@@ -864,12 +864,12 @@ export default function LojaScreen({ onNavigate }) {
           auto-equipar falhou, ou para conjuntos. */}
       {compraConcluida && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
+          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
           onClick={() => setCompraConcluida(null)}
         >
-          <div className="min-h-full flex items-center justify-center p-4">
+          <div className="min-h-full flex justify-center p-4">
           <div
-            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
@@ -976,12 +976,12 @@ function PreviaItem({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/70"
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
       onClick={onFechar}
     >
-      <div className="min-h-full flex items-center justify-center p-4">
+      <div className="min-h-full flex justify-center p-4">
       <div
-        className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+        className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
