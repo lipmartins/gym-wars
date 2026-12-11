@@ -51,6 +51,11 @@ export default function LojaScreen({ onNavigate }) {
   // Prévia: item sendo visualizado no modal (só estado local — ver a
   // prévia nunca compra, nunca equipa e nunca gasta moedas).
   const [previaItem, setPreviaItem] = useState(null)
+  // Compra com confirmação: item/conjunto aguardando o "Confirmar".
+  const [confirmacaoCompra, setConfirmacaoCompra] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto }
+  // Compra concluída: modal persistente com "Equipar agora" (nunca
+  // equipa sozinho — só quando o usuário pede).
+  const [compraConcluida, setCompraConcluida] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto }
 
   const moedas = usuarioDados?.moedas || 0
   const comprados = useMemo(
@@ -144,23 +149,60 @@ export default function LojaScreen({ onNavigate }) {
 
   if (!usuarioDados) return null
 
-  const handleComprar = async (item) => {
-    if (!user?.uid || comprandoId) return false
-    setComprandoId(item.id)
+  // Comprar um item: abre o modal de confirmação antes de debitar
+  // (nada é cobrado sem o usuário confirmar). Se faltarem moedas, o
+  // botão continua clicável e avisa quantas faltam. O débito acontece
+  // só em confirmarCompra().
+  const handleComprar = (item) => {
+    if (!user?.uid || comprandoId) return
+    if (moedas < item.preco) {
+      showToast(`Faltam ${item.preco - moedas} moedas para comprar ${item.nome}.`, 'error')
+      return
+    }
+    setConfirmacaoCompra({ tipo: 'item', item })
+  }
+
+  // Confirmação da compra (modal): debita e abre o modal "Você
+  // comprou X!" com a ação de equipar — nunca equipa sozinho.
+  const confirmarCompra = async () => {
+    if (!confirmacaoCompra || !user?.uid || comprandoId) return
+    const alvo = confirmacaoCompra
+    const id = alvo.tipo === 'conjunto' ? alvo.conjunto.id : alvo.item.id
+    setComprandoId(id)
     try {
-      const resultado = await comprarItem(user.uid, item)
+      const resultado = alvo.tipo === 'conjunto'
+        ? await comprarConjunto(user.uid, alvo.conjunto)
+        : await comprarItem(user.uid, alvo.item)
       if (resultado.sucesso) {
-        showToast(`Você comprou: ${item.nome}!`, 'success')
-        return true
+        setConfirmacaoCompra(null)
+        setPreviaItem(null)
+        setCompraConcluida(alvo)
       } else if (resultado.jaComprado) {
-        showToast('Você já comprou este item.', 'error')
+        showToast(
+          alvo.tipo === 'conjunto'
+            ? 'Você já tem todos os itens deste conjunto.'
+            : 'Você já comprou este item.',
+          'error'
+        )
+        setConfirmacaoCompra(null)
       } else {
         showToast(resultado.erro || 'Não foi possível comprar.', 'error')
       }
-      return false
     } finally {
       setComprandoId(null)
     }
+  }
+
+  // "Equipar agora" do modal pós-compra: equipa o item/conjunto
+  // comprado e fecha o modal. Emotes não são equipáveis.
+  const handleEquiparCompraConcluida = async () => {
+    if (!compraConcluida) return
+    if (compraConcluida.tipo === 'conjunto') {
+      await handleEquiparConjunto(compraConcluida.conjunto)
+    } else if (compraConcluida.item.tipo !== 'emote') {
+      await handleEquipar(compraConcluida.item)
+    }
+    setCompraConcluida(null)
   }
 
   // Comprar moedas (Mercado Pago, Pix ou cartão): cria o pagamento no
@@ -204,10 +246,10 @@ export default function LojaScreen({ onNavigate }) {
     }
   }
 
-  // Comprar/equipar a partir da prévia: fecha o modal só quando dá certo.
-  const handleComprarDaPrevia = async (item) => {
-    const ok = await handleComprar(item)
-    if (ok) setPreviaItem(null)
+  // Comprar/equipar a partir da prévia: abre a confirmação; a prévia
+  // só fecha quando a compra é confirmada (em confirmarCompra).
+  const handleComprarDaPrevia = (item) => {
+    handleComprar(item)
   }
 
   const handleEquiparDaPrevia = async (item) => {
@@ -219,21 +261,13 @@ export default function LojaScreen({ onNavigate }) {
   const conjuntoComprado = (conjunto) =>
     Array.isArray(conjunto?.itens) && conjunto.itens.every((id) => comprados.has(id))
 
-  const handleComprarConjunto = async (conjunto) => {
+  const handleComprarConjunto = (conjunto) => {
     if (!user?.uid || comprandoId) return
-    setComprandoId(conjunto.id)
-    try {
-      const resultado = await comprarConjunto(user.uid, conjunto)
-      if (resultado.sucesso) {
-        showToast(`Você comprou o conjunto ${conjunto.nome}!`, 'success')
-      } else if (resultado.jaComprado) {
-        showToast('Você já tem todos os itens deste conjunto.', 'error')
-      } else {
-        showToast(resultado.erro || 'Não foi possível comprar.', 'error')
-      }
-    } finally {
-      setComprandoId(null)
+    if (moedas < conjunto.preco) {
+      showToast(`Faltam ${conjunto.preco - moedas} moedas para comprar o conjunto ${conjunto.nome}.`, 'error')
+      return
     }
+    setConfirmacaoCompra({ tipo: 'conjunto', conjunto })
   }
 
   const handleEquiparConjunto = async (conjunto) => {
@@ -305,11 +339,12 @@ export default function LojaScreen({ onNavigate }) {
       )
     }
 
-    const semMoedas = moedas < item.preco
+    // Sem moedas, o botão continua clicável e avisa quantas faltam
+    // (handleComprar) — nunca fica desabilitado sem explicação.
     return (
       <button
         onClick={() => handleComprar(item)}
-        disabled={semMoedas || comprandoId === item.id}
+        disabled={comprandoId === item.id}
         className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50"
       >
         {comprandoId === item.id
@@ -530,7 +565,6 @@ export default function LojaScreen({ onNavigate }) {
           {CONJUNTOS_LOJA.map((conjunto) => {
             const jaTemTudo = conjuntoComprado(conjunto)
             const economia = economiaConjunto(conjunto)
-            const semMoedas = moedas < conjunto.preco
             return (
               <div key={conjunto.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
                 <div className="flex items-center gap-3">
@@ -579,7 +613,7 @@ export default function LojaScreen({ onNavigate }) {
                   ) : (
                     <button
                       onClick={() => handleComprarConjunto(conjunto)}
-                      disabled={semMoedas || comprandoId === conjunto.id}
+                      disabled={comprandoId === conjunto.id}
                       className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50"
                     >
                       {comprandoId === conjunto.id
@@ -687,6 +721,98 @@ export default function LojaScreen({ onNavigate }) {
           </div>
         </div>
       )}
+
+      {/* Modal de confirmação de compra: nada é debitado sem o usuário
+          confirmar aqui. Mesmo padrão do modal de presentear. */}
+      {confirmacaoCompra && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setConfirmacaoCompra(null)}
+        >
+          <div
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-bold text-white text-sm">Confirmar compra</h3>
+            <p className="text-sm text-gray-200">
+              Comprar{' '}
+              <span className="font-bold text-white">
+                {confirmacaoCompra.tipo === 'conjunto' ? confirmacaoCompra.conjunto.nome : confirmacaoCompra.item.nome}
+              </span>
+              {' '}por{' '}
+              <span className="font-bold text-brand">
+                {(confirmacaoCompra.tipo === 'conjunto' ? confirmacaoCompra.conjunto.preco : confirmacaoCompra.item.preco).toLocaleString('pt-BR')} moedas
+              </span>
+              ?
+            </p>
+            <p className="text-xs text-gray-400">
+              O valor sai das suas moedas. Seu XP não é gasto — o ranking continua intacto.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmacaoCompra(null)}
+                className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarCompra}
+                disabled={comprandoId !== null}
+                className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+              >
+                {comprandoId !== null ? 'Comprando...' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal pós-compra: fica na tela até o usuário escolher — não é
+          só um toast de 3s. Equipar só acontece se ele tocar em
+          "Equipar agora"; nunca é automático. */}
+      {compraConcluida && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setCompraConcluida(null)}
+        >
+          <div
+            className="bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-bold text-white text-sm flex items-center gap-2">
+              <i className="fa-solid fa-check text-brand"></i>
+              Você comprou{' '}
+              {compraConcluida.tipo === 'conjunto' ? compraConcluida.conjunto.nome : compraConcluida.item.nome}!
+            </h3>
+            <p className="text-xs text-gray-400">
+              {compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote'
+                ? 'A figurinha já está na sua coleção — é só usar no chat.'
+                : 'Quer equipar agora ou deixar para depois?'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCompraConcluida(null)}
+                className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
+              >
+                Depois
+              </button>
+              {!(compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote') && (
+                <button
+                  type="button"
+                  onClick={handleEquiparCompraConcluida}
+                  disabled={equipandoId !== null}
+                  className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                >
+                  {equipandoId !== null ? 'Equipando...' : 'Equipar agora'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -740,7 +866,6 @@ function PreviaItem({
   // Cor de destaque do mock: a do tema na prévia de tema, verde padrão no
   // resto (o verde é o `brand` do app).
   const corDestaque = ehTema ? item.cor : '#00FF87'
-  const semMoedas = moedas < item.preco
 
   return (
     <div
@@ -848,7 +973,7 @@ function PreviaItem({
             <button
               type="button"
               onClick={onComprar}
-              disabled={semMoedas || comprando}
+              disabled={comprando}
               className="flex-1 font-bold px-3 py-2.5 rounded-lg text-xs text-black hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: corDestaque }}
             >
