@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { collection, getDocs } from 'firebase/firestore'
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG, diasAtrasISO, isAdminUid } from '../lib/constants'
@@ -47,7 +47,10 @@ export default function AdminScreen({ onNavigate }) {
       setCarregando(true)
       setErro(null)
       try {
-        const snap = await getDocs(collection(db, 'users'))
+        // Só os 50 usuários com mais XP: baixar a coleção inteira não
+        // escala. Os totais abaixo consideram apenas esses 50.
+        const q = query(collection(db, 'users'), orderBy('xp', 'desc'), limit(50))
+        const snap = await getDocs(q)
         if (cancelado) return
         // Copia SÓ os campos exibidos no painel. Nada de e-mail, peso,
         // objetivo ou fotos — mesmo que existam no documento.
@@ -61,13 +64,7 @@ export default function AdminScreen({ onNavigate }) {
             ultimaAtividade: d.dataUltimaAtividade || d.dataUltimoCheckin || '',
           }
         })
-        // Mais recentes primeiro; sem atividade vão para o fim.
-        lista.sort((a, b) => {
-          if (a.ultimaAtividade === b.ultimaAtividade) return a.nickname.localeCompare(b.nickname)
-          if (!a.ultimaAtividade) return 1
-          if (!b.ultimaAtividade) return -1
-          return b.ultimaAtividade.localeCompare(a.ultimaAtividade)
-        })
+        // A ordem vem da query (mais XP primeiro); sem reordenação local.
         setUsuarios(lista)
       } catch (err) {
         console.error('Erro ao carregar painel do admin:', err)
@@ -198,7 +195,7 @@ export default function AdminScreen({ onNavigate }) {
               </div>
             )}
             <p className="text-[11px] text-gray-500 text-center">
-              {filtrados.length} de {usuarios.length} usuários
+              {filtrados.length} de {usuarios.length} usuários · lista limitada aos 50 com mais XP
             </p>
           </div>
         </>
