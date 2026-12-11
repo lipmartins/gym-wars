@@ -85,10 +85,16 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
   // Validação de tipo e tamanho ANTES de processar: o Storage só aceita
   // imagens de até 5 MB (ver storage.rules). Sem validar aqui, o usuário
   // só descobriria o erro depois de esperar o processamento.
-  const TIPOS_IMAGEM_ACEITOS = ['image/jpeg', 'image/png', 'image/webp']
+  // HEIC/HEIF (foto padrão do iPhone): aceito e convertido para JPEG
+  // pelo canvas em comprimirImagem — o canvas só exporta image/jpeg,
+  // então a foto HEIC vira JPEG antes do upload. Se o navegador não
+  // souber decodificar HEIC, a conversão falha e o erro amigável é
+  // lançado abaixo (sem cair no fallback com o arquivo HEIC original,
+  // que o Storage/Feed não exibiria).
+  const TIPOS_IMAGEM_ACEITOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
   const TAMANHO_MAXIMO_IMAGEM = 5 * 1024 * 1024 // 5 MB
   if (!TIPOS_IMAGEM_ACEITOS.includes(file.type)) {
-    throw new Error('Envie uma imagem nos formatos JPG, PNG ou WebP.')
+    throw new Error('Envie uma imagem nos formatos JPG, PNG, WebP ou HEIC.')
   }
   if (file.size > TAMANHO_MAXIMO_IMAGEM) {
     throw new Error('A imagem é muito grande. Envie uma imagem de até 5 MB.')
@@ -99,6 +105,12 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
   try {
     imagemOtimizada = await comprimirImagem(file, 800, 0.8)
   } catch (errCompress) {
+    // HEIC que o navegador não decodifica: não há como aproveitar o
+    // arquivo original (o app só exibe JPEG/PNG/WebP) — erro amigável
+    // em pt-BR em vez de subir um arquivo que ninguém veria.
+    if (file.type === 'image/heic' || file.type === 'image/heif') {
+      throw new Error('Não foi possível converter sua foto HEIC para JPEG neste navegador. Tente tirar a foto em JPG (Ajustes > Câmera > Formatos > Mais Compatível) ou escolha outra imagem.')
+    }
     console.warn('Aviso: Não foi possível comprimir a imagem, utilizando o arquivo original.', errCompress)
     imagemOtimizada = file
   }

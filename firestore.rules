@@ -963,6 +963,11 @@ service cloud.firestore {
     // colocava gente no grupo (e no chat dele) sem convite nem aceite.
     // A remoção continua como estava (só o criador remove); a lista
     // nunca pode ficar vazia.
+    // EXCEÇÃO (sair do clã): um membro comum pode remover O PRÓPRIO uid
+    // — e só ele: a lista nova tem exatamente 1 item a menos, não
+    // contém o uid de quem escreve e não ganha nenhum uid novo
+    // (hasAll). O criador NÃO pode usar essa exceção para sair sozinho:
+    // sem ele o clã ficaria sem administrador.
     // EXCLUSÃO: só o criador.
     match /grupos/{grupoId} {
       allow read: if isAuth() && request.auth.uid in resource.data.membros;
@@ -975,11 +980,20 @@ service cloud.firestore {
         && request.resource.data.criadoEm is string
         && request.resource.data.keys().hasOnly(['nome', 'criadorUid', 'membros', 'criadoEm']);
       allow update: if isAuth()
-        && resource.data.criadorUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
         && request.resource.data.membros is list
         && request.resource.data.membros.size() >= 1
-        && request.resource.data.membros.size() <= 200;
+        && request.resource.data.membros.size() <= 200
+        && (
+          resource.data.criadorUid == request.auth.uid
+          || (
+            resource.data.criadorUid != request.auth.uid
+            && request.auth.uid in resource.data.membros
+            && !(request.auth.uid in request.resource.data.membros)
+            && request.resource.data.membros.size() == resource.data.membros.size() - 1
+            && resource.data.membros.hasAll(request.resource.data.membros)
+          )
+        );
       allow delete: if isAuth() && resource.data.criadorUid == request.auth.uid;
 
       // -----------------------------------------------------------------------

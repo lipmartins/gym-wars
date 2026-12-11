@@ -169,6 +169,33 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
+  // Sair do clã (membro comum): remove o PRÓPRIO uid de `membros`.
+  // O líder NÃO pode sair por aqui — sem ele o clã ficaria sem
+  // administrador (ninguém mais poderia gerenciar membros nem apagar
+  // o clã pelo app). A transferência de liderança ainda não existe no
+  // app, então o líder só sai apagando o clã. A regra do Firestore
+  // permite que um membro remova só o próprio uid (ver firestore.rules).
+  const handleSairDoCla = async (grupo) => {
+    if (!grupo || !user?.uid) return
+    if (grupo.criadorUid === user.uid) {
+      return toast.showToast(
+        'Você é o líder do clã. Para sair, transfira a liderança ou apague o clã.',
+        'error'
+      )
+    }
+    if (!window.confirm(`Sair do clã "${grupo.nome}"? Você deixará de ver o chat do clã.`)) return
+
+    try {
+      await updateDoc(doc(db, 'grupos', grupo.id), {
+        membros: arrayRemove(user.uid)
+      })
+      setGrupoSelecionado(null)
+      toast.showToast('Você saiu do clã.', 'info')
+    } catch (err) {
+      toast.showToast('Erro ao sair do clã.', 'error')
+    }
+  }
+
   // Remover Membro do Clã
   // M-5: só o criador (líder) do clã remove membros.
   const handleRemoverMembro = async (membroUid) => {
@@ -388,6 +415,16 @@ export default function GruposScreen({ onNavigate }) {
                           )
                         })}
                       </div>
+
+                      {/* Sair do clã: membro comum remove o próprio uid;
+                          o líder é bloqueado com explicação (ver
+                          handleSairDoCla) — ele precisa apagar o clã. */}
+                      <button
+                        onClick={() => handleSairDoCla(grupo)}
+                        className="w-full bg-red-500/10 text-red-400 border border-red-500/30 font-bold text-xs px-3 py-2.5 rounded-lg hover:bg-red-500/20 flex items-center justify-center gap-1.5"
+                      >
+                        <i className="fa-solid fa-right-from-bracket"></i> Sair do clã
+                      </button>
 
                     </div>
                   )}
