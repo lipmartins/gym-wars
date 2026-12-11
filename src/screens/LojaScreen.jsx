@@ -1010,36 +1010,45 @@ function PreviaItem({
         ) : (
           // Mock do cabeçalho do Perfil — faixa do banner no topo,
           // igual ao Perfil real, e conteúdo abaixo em fundo sólido.
+          // Espelha o cartão real do Perfil: avatar alinhado ao topo
+          // junto ao nome, e Nível/XP em largura total abaixo (antes,
+          // a barra de XP ficava presa dentro da coluna do texto e o
+          // avatar flutuava no meio dela, desalinhado).
           <div
             className="rounded-xl border overflow-hidden"
             style={{ borderColor: `${corDestaque}66` }}
           >
             <FaixaBanner banner={bannerPrevia} />
-            <div className="bg-cardBg p-4 flex items-center gap-3">
-            <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />
-            <div className="flex-1 min-w-0">
-              <p
-                className="font-bold text-lg truncate"
-                style={corNickPrevia ? { color: corNickPrevia } : { color: '#fff' }}
-              >@{nomeExibicao(usuarioDados)}</p>
-              <span
-                className={`text-xs font-semibold ${corTituloPrevia ? '' : rpg.titleColor}`}
-                style={corTituloPrevia ? { color: corTituloPrevia } : undefined}
-              >
-                {tituloPrevia}
-              </span>
-              <p className="text-[11px] text-gray-400 mt-0.5">Nível {rpg.nivel}</p>
-              <div className="flex justify-between text-[10px] text-gray-500 mt-2">
-                <span>XP no nível</span>
-                <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+            <div className="bg-cardBg p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="shrink-0">
+                  <Avatar photoURL={usuarioDados?.photoURL} nome={nomeExibicao(usuarioDados)} size="lg" frame={molduraPrevia} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p
+                    className="font-bold text-lg truncate"
+                    style={corNickPrevia ? { color: corNickPrevia } : { color: '#fff' }}
+                  >@{nomeExibicao(usuarioDados)}</p>
+                  <span
+                    className={`text-xs font-semibold ${corTituloPrevia ? '' : rpg.titleColor}`}
+                    style={corTituloPrevia ? { color: corTituloPrevia } : undefined}
+                  >
+                    {tituloPrevia}
+                  </span>
+                </div>
               </div>
-              <div className="w-full bg-gray-800 rounded-full h-2 mt-1 overflow-hidden">
-                <div
-                  className="h-full transition-all"
-                  style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
-                ></div>
+              <div>
+                <div className="flex justify-between text-xs text-gray-400 mb-1">
+                  <span className="font-bold text-white">Nível {rpg.nivel}</span>
+                  <span>{rpg.xpAtualNivel || 0}/100 XP</span>
+                </div>
+                <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
+                  <div
+                    className="h-full transition-all"
+                    style={{ width: `${Math.min(100, rpg.xpAtualNivel || 0)}%`, backgroundColor: corDestaque }}
+                  ></div>
+                </div>
               </div>
-            </div>
             </div>
           </div>
         )}
