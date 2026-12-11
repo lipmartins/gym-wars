@@ -312,7 +312,7 @@ export default function LojaScreen({ onNavigate }) {
 
     if (estaEquipado) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2">
+        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
           <i className="fa-solid fa-check"></i> Equipado
         </span>
       )
@@ -321,7 +321,7 @@ export default function LojaScreen({ onNavigate }) {
     // Figurinha não é equipável: depois de comprada, é só usar no chat.
     if (jaComprado && ehEmote) {
       return (
-        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2">
+        <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
           <i className="fa-solid fa-check"></i> Na sua coleção
         </span>
       )
@@ -332,7 +332,7 @@ export default function LojaScreen({ onNavigate }) {
         <button
           onClick={() => handleEquipar(item)}
           disabled={equipandoId === item.id}
-          className="flex-1 bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+          className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
         >
           {equipandoId === item.id ? 'Equipando...' : 'Equipar'}
         </button>
@@ -345,13 +345,13 @@ export default function LojaScreen({ onNavigate }) {
       <button
         onClick={() => handleComprar(item)}
         disabled={comprandoId === item.id}
-        className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50"
+        className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {comprandoId === item.id
           ? 'Comprando...'
           : (
             <>
-              <i className="fa-solid fa-coins text-brand"></i> Comprar • {item.preco} moedas
+              <i className="fa-solid fa-coins text-brand"></i> Comprar • {item.preco.toLocaleString('pt-BR')}
             </>
           )}
       </button>
@@ -363,7 +363,7 @@ export default function LojaScreen({ onNavigate }) {
     <button
       type="button"
       onClick={() => setPresenteAlvo(alvo)}
-      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-2 rounded-lg text-xs hover:bg-pink-500/20 transition-colors`}
+      className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors`}
       title="Presentear um amigo"
     >
       <i className="fa-solid fa-gift"></i> Presentear
@@ -417,7 +417,7 @@ export default function LojaScreen({ onNavigate }) {
           type="button"
           onClick={() => setPreviaItem(item)}
           aria-label={`Ver prévia de ${item.nome}`}
-          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2 rounded-lg text-xs hover:border-brand transition-colors"
+          className="shrink-0 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-brand transition-colors"
         >
           <i className="fa-solid fa-eye"></i> Prévia
         </button>
@@ -437,7 +437,7 @@ export default function LojaScreen({ onNavigate }) {
           {onNavigate && (
             <button
               onClick={() => onNavigate('perfil')}
-              className="text-xs text-gray-400 underline hover:text-white"
+              className="text-xs text-gray-400 underline hover:text-white py-2 px-1"
             >
               Voltar ao Perfil
             </button>
@@ -507,7 +507,7 @@ export default function LojaScreen({ onNavigate }) {
                 <button
                   onClick={() => handleComprarMoedas(pacote)}
                   disabled={comprandoPacoteId !== null}
-                  className="w-full bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                  className="w-full bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
                 >
                   {comprandoPacoteId === pacote.id ? 'Abrindo...' : 'Comprar'}
                 </button>
@@ -523,7 +523,7 @@ export default function LojaScreen({ onNavigate }) {
           <button
             key={f.id}
             onClick={() => setFiltro(f.id)}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+            className={`px-3 py-2.5 min-h-[40px] rounded-full text-xs font-bold border transition-colors ${
               filtro === f.id
                 ? 'bg-brand text-black border-brand'
                 : 'bg-cardBg text-gray-300 border-gray-800 hover:border-brand'
@@ -611,7 +611,7 @@ export default function LojaScreen({ onNavigate }) {
                     <button
                       onClick={() => handleEquiparConjunto(conjunto)}
                       disabled={equipandoId === conjunto.id}
-                      className="flex-1 bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                      className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
                     >
                       {equipandoId === conjunto.id ? 'Equipando...' : 'Equipar conjunto'}
                     </button>
@@ -619,13 +619,13 @@ export default function LojaScreen({ onNavigate }) {
                     <button
                       onClick={() => handleComprarConjunto(conjunto)}
                       disabled={comprandoId === conjunto.id}
-                      className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-2 rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50"
+                      className="flex-1 bg-gray-900 border border-gray-700 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
                     >
                       {comprandoId === conjunto.id
                         ? 'Comprando...'
                         : (
                           <>
-                            <i className="fa-solid fa-coins text-brand"></i> Comprar conjunto • {conjunto.preco} moedas
+                            <i className="fa-solid fa-coins text-brand"></i> Comprar conjunto • {conjunto.preco.toLocaleString('pt-BR')}
                           </>
                         )}
                     </button>
@@ -719,7 +719,7 @@ export default function LojaScreen({ onNavigate }) {
             <button
               type="button"
               onClick={() => setPresenteAlvo(null)}
-              className="w-full bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2.5 rounded-lg text-xs hover:border-gray-500"
+              className="w-full bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
             >
               Cancelar
             </button>
@@ -962,16 +962,16 @@ function PreviaItem({
           <button
             type="button"
             onClick={onFechar}
-            className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2.5 rounded-lg text-xs hover:border-gray-500"
+            className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
           >
             Fechar
           </button>
           {estaEquipado ? (
-            <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2.5 rounded-lg text-xs flex items-center justify-center gap-2">
+            <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
               <i className="fa-solid fa-check"></i> Equipado
             </span>
           ) : jaComprado && ehEmote ? (
-            <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-2.5 rounded-lg text-xs flex items-center justify-center gap-2">
+            <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
               <i className="fa-solid fa-check"></i> Na sua coleção
             </span>
           ) : jaComprado ? (
@@ -979,7 +979,7 @@ function PreviaItem({
               type="button"
               onClick={onEquipar}
               disabled={equipando}
-              className="flex-1 font-bold px-3 py-2.5 rounded-lg text-xs text-black hover:opacity-90 disabled:opacity-50"
+              className="flex-1 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-black hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: corDestaque }}
             >
               {equipando ? 'Equipando...' : 'Equipar'}
@@ -989,14 +989,14 @@ function PreviaItem({
               type="button"
               onClick={onComprar}
               disabled={comprando}
-              className="flex-1 font-bold px-3 py-2.5 rounded-lg text-xs text-black hover:opacity-90 disabled:opacity-50"
+              className="flex-1 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs text-black hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
               style={{ backgroundColor: corDestaque }}
             >
               {comprando
                 ? 'Comprando...'
                 : (
                   <>
-                    <i className="fa-solid fa-coins"></i> Comprar • {item.preco} moedas
+                    <i className="fa-solid fa-coins"></i> Comprar • {item.preco.toLocaleString('pt-BR')}
                   </>
                 )}
             </button>
