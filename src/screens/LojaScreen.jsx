@@ -428,7 +428,7 @@ export default function LojaScreen({ onNavigate }) {
           </span>
         )}
         <div className="min-w-0">
-          <p className="font-bold text-white text-sm leading-tight">{item.nome}</p>
+          <p className="font-bold text-white text-xs leading-tight line-clamp-2">{item.nome}</p>
         </div>
       </div>
       <p className="text-xs text-gray-400 flex-1">{item.descricao}</p>
