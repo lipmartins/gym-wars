@@ -89,6 +89,12 @@ export default function LojaScreen({ onNavigate }) {
   const [configLoja, setConfigLoja] = useState(SEM_PROMO)
   const [comprandoPacoteId, setComprandoPacoteId] = useState(null)
   const promoMoedas = promoVigenteCliente(configLoja)
+  // FUNC-7: caixa misteriosa — item sorteado a revelar no modal.
+  // Declarado aqui em cima (junto dos outros estados): o
+  // useTravarRolagemFundo abaixo lê caixaRevelada, e um estado
+  // declarado depois dele quebraria a Loja com erro de inicialização.
+  const [abrindoCaixa, setAbrindoCaixa] = useState(false)
+  const [caixaRevelada, setCaixaRevelada] = useState(null) // { item, jaEquipado }
 
   // Trava a rolagem da página de fundo enquanto qualquer modal da Loja
   // está aberto (prévia, confirmar compra, compra concluída, presentear):
@@ -282,10 +288,6 @@ export default function LojaScreen({ onNavigate }) {
     return `${h}h ${m}min`
   }
   const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
-  // FUNC-7: caixa misteriosa — item sorteado a revelar no modal.
-  const [abrindoCaixa, setAbrindoCaixa] = useState(false)
-  const [caixaRevelada, setCaixaRevelada] = useState(null) // { item, jaEquipado }
-
   // FUNC-7: abrir a caixa misteriosa — sorteia um item que você ainda
   // não tem e abre o modal de revelação.
   const handleAbrirCaixa = async () => {

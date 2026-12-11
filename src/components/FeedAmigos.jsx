@@ -26,10 +26,12 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
   const [textoComentario, setTextoComentario] = useState({})
   const [enviandoComentario, setEnviandoComentario] = useState({})
 
-  // Um check-in por amigo: só quem tem foto e data de último check-in.
+  // Um check-in por amigo: só quem tem data de último check-in.
+  // A foto aparece quando o check-in tem foto; sem foto, o card mostra
+  // só o amigo e a data — o check-in nunca some por falta de foto.
   // Ordenado por data desc (o mais recente primeiro).
   const entradas = amigos
-    .filter((a) => a && a.dataUltimoCheckin && a.photoCheckinURL)
+    .filter((a) => a && a.dataUltimoCheckin)
     .map((a) => ({ amigo: a, data: a.dataUltimoCheckin }))
     .sort((x, y) => String(y.data).localeCompare(String(x.data)))
 
@@ -149,12 +151,14 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
                   </p>
                 </div>
               </div>
-              <img
-                src={amigo.photoCheckinURL}
-                alt={`Check-in de @${nomeExibicao(amigo)}`}
-                className="w-full object-cover max-h-64"
-                loading="lazy"
-              />
+              {amigo.photoCheckinURL ? (
+                <img
+                  src={amigo.photoCheckinURL}
+                  alt={`Check-in de @${nomeExibicao(amigo)}`}
+                  className="w-full object-cover max-h-64"
+                  loading="lazy"
+                />
+              ) : null}
               <div className="px-3 py-2 space-y-2">
                 <div className="flex items-center gap-3">
                   <button
