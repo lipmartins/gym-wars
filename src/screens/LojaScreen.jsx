@@ -403,6 +403,11 @@ export default function LojaScreen({ onNavigate }) {
         </div>
       </div>
       <p className="text-xs text-gray-400 flex-1">{item.descricao}</p>
+      {item.tipo === 'tema' && (
+        <p className="text-[11px] font-bold text-amber-300">
+          Ainda não altera o visual do app — prévia apenas.
+        </p>
+      )}
       <p className="text-xs font-bold text-brand">
         <i className="fa-solid fa-coins"></i> {item.preco} moedas
       </p>
@@ -748,6 +753,16 @@ export default function LojaScreen({ onNavigate }) {
             <p className="text-xs text-gray-400">
               O valor sai das suas moedas. Seu XP não é gasto — o ranking continua intacto.
             </p>
+            {confirmacaoCompra.tipo === 'item' && confirmacaoCompra.item.tipo === 'tema' && (
+              <p className="text-[11px] font-bold text-amber-300">
+                Atenção: este tema ainda não altera o visual do app — a compra vale só pela prévia.
+              </p>
+            )}
+            {confirmacaoCompra.tipo === 'conjunto' && confirmacaoCompra.conjunto.itens.some((id) => buscarItemPorId(id)?.tipo === 'tema') && (
+              <p className="text-[11px] font-bold text-amber-300">
+                Atenção: o tema incluído neste conjunto ainda não altera o visual do app — prévia apenas.
+              </p>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
