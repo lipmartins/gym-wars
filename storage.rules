@@ -38,8 +38,11 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Sessão anônima não conta como autenticada (mesma decisão do
+    // firestore.rules, 11 dez 2026).
     function isAuth() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
     }
 
     function isOwner(uid) {

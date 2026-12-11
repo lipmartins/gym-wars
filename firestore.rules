@@ -46,8 +46,16 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+    // Conta REAL: sessão anônima (login de visitante) NÃO conta como
+    // autenticada em nenhuma regra. O provedor anônimo está desativado
+    // no console (decisão de 11 dez 2026: perfil compartilhável só para
+    // quem tem conta), mas as regras não dependem disso — se um dia ele
+    // for ativado, visitante continua sem ler nem escrever nada até as
+    // regras serem revistas de propósito. O .get com padrão evita erro
+    // se a claim faltar (aí vale o comportamento antigo).
     function isAuth() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
     }
 
     function isOwner(uid) {
