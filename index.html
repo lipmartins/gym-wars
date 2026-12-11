@@ -6,7 +6,13 @@
     <meta name="theme-color" content="#0D0E15" />
     <meta name="description" content="Gym Wars - Transforme seus treinos, metas e nutrição em um jogo RPG competitivo em grupo." />
     
-    <!-- PWA & iOS Safari Settings -->
+    <!-- PWA: instalável na tela inicial (Android e iPhone), sem loja.
+         Sem service worker de cache de propósito: o único SW do app é o
+         do Firebase Messaging (push) e cache de app já causou versão
+         velha presa no celular; o manifesto + ícones bastam para
+         instalar e o app sempre carrega a versão nova da rede. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Gym Wars" />
@@ -21,7 +27,7 @@
 
     <!-- Favicon & Touch Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- Performance: Preconnect Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

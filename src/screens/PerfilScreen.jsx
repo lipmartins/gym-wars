@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG, NOMES_MESES, isAdminUid } from '../lib/constants'
@@ -15,6 +15,7 @@ import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corN
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { compartilharPerfil } from '../utils/perfilPublico'
+import { podeInstalar, aoMudarInstalacao, instalarApp, ehIOS } from '../utils/instalarApp'
 
 // Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
 // curtos são os gravados no documento privado; os rótulos são os exibidos
@@ -55,6 +56,25 @@ export default function PerfilScreen({ onNavigate }) {
 
   // Tutorial "Como funciona": reabre o onboarding mesmo para quem já viu
   const [mostrarTutorial, setMostrarTutorial] = useState(false)
+
+  // Instalar o app na tela inicial (PWA): o item do menu só aparece
+  // quando dá para instalar (Android com prompt pronto ou iPhone) e
+  // some depois de instalado.
+  const [mostrarInstalar, setMostrarInstalar] = useState(() => podeInstalar())
+  useEffect(() => aoMudarInstalacao(() => setMostrarInstalar(podeInstalar())), [])
+
+  const handleInstalarApp = async () => {
+    if (ehIOS()) {
+      toast.showToast('No iPhone: toque em Compartilhar e depois em "Adicionar à Tela de Início".', 'success')
+      return
+    }
+    const { resultado } = await instalarApp()
+    if (resultado === 'aceito') {
+      toast.showToast('Gym Wars instalado! Procure o ícone na tela inicial.', 'success')
+    } else if (resultado === 'indisponivel') {
+      toast.showToast('Abra o menu do navegador e toque em "Instalar aplicativo".', 'success')
+    }
+  }
 
   // Menu "Personalizar perfil" (botão ⋯ no cartão do usuário): edita os
   // itens comprados na Loja sem precisar ir até lá — banner, título,
@@ -583,6 +603,11 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
             { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
             { id: 'como-funciona', label: 'Como funciona', icon: 'fa-circle-question' },
+            // Instalar na tela inicial (PWA): só aparece quando dá para
+            // instalar e some depois de instalado.
+            ...(mostrarInstalar
+              ? [{ id: 'instalar-app', label: 'Instalar aplicativo', icon: 'fa-download' }]
+              : []),
             // Painel do admin: entrada discreta, SÓ para o dono do app.
             // Para qualquer outro usuário este item nem existe no menu.
             ...(isAdminUid(user?.uid)
@@ -591,7 +616,7 @@ export default function PerfilScreen({ onNavigate }) {
           ].map((item) => (
             <button
               key={item.id}
-              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : onNavigate && onNavigate(item.id)}
+              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : item.id === 'instalar-app' ? handleInstalarApp() : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
               <i className={`fa-solid ${item.icon} text-brand`}></i> {item.label}
