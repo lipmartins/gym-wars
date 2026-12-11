@@ -678,7 +678,7 @@ export default function HomeScreen({ onNavigate }) {
         {/* Minha Academia: cadastro da academia para verificar o check-in */}
         <button
           onClick={abrirModalAcademia}
-          className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand/50 transition-all cursor-pointer"
+          className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-3 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand/50 transition-all cursor-pointer"
         >
           <i className="fa-solid fa-location-dot text-brand"></i>
           {academia?.nome ? `Minha Academia: ${academia.nome}` : 'Minha Academia — cadastrar para verificar o check-in'}
@@ -695,7 +695,7 @@ export default function HomeScreen({ onNavigate }) {
           <p className="text-xs text-gray-400 font-bold mb-1">
             <i className="fa-solid fa-dumbbell text-brand"></i> Treino Hoje:
           </p>
-          <div className="text-xs text-gray-300 leading-relaxed max-h-20 overflow-y-auto">
+          <div className="text-xs text-gray-300 leading-relaxed">
             {exerciciosHoje.length === 0 ? (
               'Nenhum treino definido.'
             ) : (
@@ -719,7 +719,7 @@ export default function HomeScreen({ onNavigate }) {
                     key={m.id || m.nome}
                     onClick={() => handleCumprirMeta(m)}
                     title={feito ? 'Meta já concluída' : `Concluir: +${m.xp} XP`}
-                    className="w-full flex items-center gap-1.5 text-left rounded px-1 py-0.5 hover:bg-gray-800/70 transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-1.5 text-left rounded px-1 py-2.5 hover:bg-gray-800/70 transition-colors cursor-pointer"
                   >
                     <i className={`fa-solid ${feito ? 'fa-check text-brand' : 'fa-xmark text-red-500'}`}></i>
                     <span className={feito ? 'line-through text-gray-500' : ''}>{m.nome}</span>
@@ -782,7 +782,7 @@ export default function HomeScreen({ onNavigate }) {
         </div>
         <button
           onClick={() => onNavigate && onNavigate('ranking')}
-          className="w-full text-center text-xs text-brand font-bold hover:underline pt-1 cursor-pointer"
+          className="w-full text-center text-xs text-brand font-bold hover:underline pt-1 py-2.5 cursor-pointer"
         >
           Ver ranking completo →
         </button>
