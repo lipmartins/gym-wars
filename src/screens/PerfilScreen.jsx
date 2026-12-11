@@ -122,9 +122,16 @@ export default function PerfilScreen({ onNavigate }) {
   const corNick = corNickname(usuarioDados)
 
   // Itens comprados por tipo (só o que o usuário já tem aparece no menu
-  // "Personalizar perfil"). A lista vem do catálogo, nunca inventada.
+  // "Personalizar perfil"). A lista vem do catálogo fixo + os exclusivos
+  // de domingo já comprados (reconstruídos pelo ID — sem isso, quem
+  // desequipar um exclusivo não conseguiria equipar de novo por aqui).
   const idsComprados = new Set(Array.isArray(usuarioDados?.itensComprados) ? usuarioDados.itensComprados : [])
-  const compradosPorTipo = (tipo) => ITENS_LOJA.filter((item) => item.tipo === tipo && idsComprados.has(item.id))
+  const compradosPorTipo = (tipo) => [
+    ...ITENS_LOJA.filter((item) => item.tipo === tipo && idsComprados.has(item.id)),
+    ...[...idsComprados]
+      .map((id) => buscarItemPorId(id))
+      .filter((item) => item && item.exclusivoDomingo && item.tipo === tipo),
+  ]
 
   // Equipar pelo menu: mesmo caminho da Loja (equiparItem valida no
   // catálogo e exige que o item já tenha sido comprado). O onSnapshot do

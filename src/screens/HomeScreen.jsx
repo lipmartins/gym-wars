@@ -5,7 +5,7 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner } from '../utils/loja'
+import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, domingoSP } from '../utils/loja'
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
 import { executarCheckinDiario } from '../utils/xp'
@@ -512,6 +512,22 @@ export default function HomeScreen({ onNavigate }) {
   const listaMetas = Array.isArray(METAS) ? METAS : []
   const exerciciosHoje = treinoHoje()
 
+  // Exclusivos de Domingo: card chamativo na Home SOMENTE no domingo
+  // (horário de Brasília), com contagem até meia-noite. Nos outros
+  // dias nada aparece — a Home fica limpa. O relógio atualiza a cada
+  // minuto para o card entrar/sair sozinho na virada do dia.
+  const [agoraDomingo, setAgoraDomingo] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setAgoraDomingo(new Date()), 60000)
+    return () => clearInterval(t)
+  }, [])
+  const domingo = domingoSP(agoraDomingo)
+  const tempoAteFimDoDomingo = () => {
+    const h = Math.floor(domingo.msAteMeiaNoite / 3600000)
+    const m = Math.floor((domingo.msAteMeiaNoite % 3600000) / 60000)
+    return `${h}h ${m}min`
+  }
+
   // Enquanto o perfil real não chegou, mostra carregamento em vez de
   // renderizar os valores padrão ("Atleta", "Saúde", "Novato", 0 XP) — eles
   // piscavam na tela a cada abertura do app antes do snapshot chegar.
@@ -590,6 +606,30 @@ export default function HomeScreen({ onNavigate }) {
         </div>
         </div>
       </div>
+
+      {/* Exclusivos de Domingo — só no domingo (ver domingoSP acima).
+          Toque leva direto à Loja, onde a vitrine fica no topo. */}
+      {domingo.ehDomingo && (
+        <button
+          type="button"
+          onClick={() => onNavigate && onNavigate('loja')}
+          className="w-full text-left rounded-xl border border-amber-400/70 p-4 space-y-1 transition-opacity hover:opacity-90"
+          style={{ background: 'linear-gradient(135deg, #451a03 0%, #92400e 55%, #f59e0b 130%)' }}
+        >
+          <span className="flex items-center justify-between gap-3">
+            <span className="font-bold text-white text-sm">
+              🔥 Exclusivos de Domingo — só hoje!
+            </span>
+            <span className="text-[11px] font-bold text-amber-200 whitespace-nowrap">
+              Termina em {tempoAteFimDoDomingo()}
+            </span>
+          </span>
+          <span className="block text-xs text-amber-100/90">
+            12 itens novos na loja, só até meia-noite. Quem compra fica com o
+            item para sempre. Toque para ver.
+          </span>
+        </button>
+      )}
 
       {/* Check-in Diário */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
