@@ -16,7 +16,8 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy
+  orderBy,
+  writeBatch
 } from 'firebase/firestore'
 import { buscarUsuarioPorNick, buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
@@ -205,15 +206,31 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
-  // Apagar Clã
+  // Apagar Clã (só o criador — verificado aqui e nas regras).
+  // Apaga primeiro as mensagens do chat em lotes (o criador pode
+  // apagar qualquer mensagem do clã) e só depois o documento do clã:
+  // se o documento fosse apagado antes, as mensagens ficariam órfãs
+  // e sem permissão de exclusão pelo cliente.
   const handleApagarGrupo = async (grupo) => {
     if (grupo.criadorUid !== user.uid) {
       return toast.showToast('Apenas o líder pode apagar o clã.', 'error')
     }
 
-    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"?`)) return
+    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"? O chat e os membros serão apagados juntos.`)) return
 
     try {
+      // Mensagens em lotes de 400 (o teto do lote é 500 escritas).
+      let restam = true
+      while (restam) {
+        const snap = await getDocs(query(collection(db, 'grupos', grupo.id, 'mensagens'), limit(400)))
+        if (snap.empty) {
+          restam = false
+          break
+        }
+        const lote = writeBatch(db)
+        snap.docs.forEach((d) => lote.delete(d.ref))
+        await lote.commit()
+      }
       await deleteDoc(doc(db, 'grupos', grupo.id))
       setGrupoSelecionado(null)
       toast.showToast('Clã apagado com sucesso.', 'info')
@@ -278,7 +295,7 @@ export default function GruposScreen({ onNavigate }) {
     if (!grupo || !user?.uid) return
     if (grupo.criadorUid === user.uid) {
       return toast.showToast(
-        'Você é o líder do clã. Para sair, transfira a liderança ou apague o clã.',
+        'Você é o líder do clã. Para sair, apague o clã.',
         'error'
       )
     }
