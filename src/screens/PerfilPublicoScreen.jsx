@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { doc, getDoc } from 'firebase/firestore'
+import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
+import { notificarConviteAmizade } from '../utils/notificacoes'
 import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado } from '../utils/loja'
 import FaixaBanner from '../components/FaixaBanner'
 import Avatar from '../components/Avatar'
@@ -18,13 +20,20 @@ import LigaBadge from '../components/LigaBadge'
 // ('ranking' | 'home' | 'amigos'); o botão Voltar retorna para ela.
 // Se o uid for o do próprio usuário logado, redireciona para o Perfil.
 export default function PerfilPublicoScreen({ context, onNavigate }) {
-  const { user } = useAuth()
+  const { user, usuarioDados } = useAuth()
+  const toast = useToast()
   const uid = context?.id
   const origem = context?.origem || 'ranking'
 
   const [perfil, setPerfil] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [naoEncontrado, setNaoEncontrado] = useState(false)
+  // Solicitação de amizade já enviada para este usuário (id
+  // determinístico deUid_paraUid, igual ao de AmigosScreen).
+  const [solicitacaoEnviada, setSolicitacaoEnviada] = useState(false)
+  const [enviandoSolicitacao, setEnviandoSolicitacao] = useState(false)
+
+  const ehAmigo = Array.isArray(usuarioDados?.amigos) && usuarioDados.amigos.includes(uid)
 
   // Ver o próprio perfil: vai para a tela de Perfil (editável), não
   // para a versão pública.
@@ -66,6 +75,65 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
 
   const voltar = () => {
     if (onNavigate) onNavigate(origem)
+  }
+
+  // Verifica se já há uma solicitação de amizade pendente enviada para
+  // este usuário (para mostrar "Solicitação enviada" em vez do botão).
+  useEffect(() => {
+    if (!user?.uid || !uid || uid === user.uid) return
+    let cancelado = false
+    getDoc(doc(db, 'solicitacoes_amizade', `${user.uid}_${uid}`))
+      .then((snap) => {
+        if (!cancelado) setSolicitacaoEnviada(snap.exists() && snap.data()?.status === 'pendente')
+      })
+      .catch((err) => console.error('Erro ao verificar solicitação de amizade:', err))
+    return () => { cancelado = true }
+  }, [user?.uid, uid])
+
+  // Adicionar amigo: mesmo fluxo de AmigosScreen (id determinístico,
+  // sem duplicar pedido pendente, com notificação para quem recebe).
+  const handleAdicionarAmigo = async () => {
+    if (!user?.uid || !uid || ehAmigo || enviandoSolicitacao) return
+    setEnviandoSolicitacao(true)
+    try {
+      const solicitacaoId = `${user.uid}_${uid}`
+      const existente = await getDoc(doc(db, 'solicitacoes_amizade', solicitacaoId))
+      if (existente.exists()) {
+        setSolicitacaoEnviada(true)
+        toast.showToast('Solicitação já enviada — aguardando resposta.', 'info')
+        return
+      }
+      await setDoc(doc(db, 'solicitacoes_amizade', solicitacaoId), {
+        deUid: user.uid,
+        paraUid: uid,
+        status: 'pendente',
+        criadoEm: new Date().toISOString()
+      })
+      notificarConviteAmizade(
+        uid,
+        nomeExibicao(usuarioDados),
+        solicitacaoId
+      ).catch((err) => console.error('Erro ao notificar convite de amizade:', err))
+      setSolicitacaoEnviada(true)
+      toast.showToast('Solicitação enviada!', 'success')
+    } catch (err) {
+      console.error('Erro ao enviar solicitação de amizade:', err)
+      toast.showToast('Erro ao enviar solicitação.', 'error')
+    } finally {
+      setEnviandoSolicitacao(false)
+    }
+  }
+
+  // Enviar mensagem: abre o chat privado com este usuário. As regras de
+  // chats_privados não exigem amizade mútua — só que o destinatário
+  // exista — então funciona mesmo antes de aceitar o convite.
+  const handleEnviarMensagem = () => {
+    if (!uid || !perfil) return
+    onNavigate && onNavigate('chat', {
+      tipo: 'privado',
+      id: uid,
+      nome: nomeExibicao(perfil)
+    })
   }
 
   if (carregando) {
@@ -178,6 +246,35 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
           ))}
         </div>
         </div>
+      </div>
+
+      {/* Ações: adicionar amigo e enviar mensagem (antes o perfil
+          público não tinha nenhuma ação). */}
+      <div className="flex gap-2">
+        {ehAmigo ? (
+          <span className="flex-1 bg-gray-900/50 border border-gray-800 rounded-xl px-3 py-3 text-center text-xs font-bold text-gray-400 flex items-center justify-center gap-1.5">
+            <i className="fa-solid fa-user-check text-brand"></i> Vocês já são amigos
+          </span>
+        ) : (
+          <button
+            onClick={handleAdicionarAmigo}
+            disabled={solicitacaoEnviada || enviandoSolicitacao}
+            className={`flex-1 font-bold px-3 py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 ${
+              solicitacaoEnviada
+                ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 cursor-not-allowed'
+                : 'bg-brand text-black hover:opacity-90'
+            }`}
+          >
+            <i className="fa-solid fa-user-plus"></i>
+            {enviandoSolicitacao ? 'Enviando...' : solicitacaoEnviada ? 'Solicitação enviada' : 'Adicionar amigo'}
+          </button>
+        )}
+        <button
+          onClick={handleEnviarMensagem}
+          className="flex-1 bg-brand/20 text-brand border border-brand/40 font-bold px-3 py-3 rounded-xl text-xs hover:bg-brand/30 flex items-center justify-center gap-1.5"
+        >
+          <i className="fa-solid fa-comment"></i> Enviar mensagem
+        </button>
       </div>
 
       {/* Estatísticas — somente leitura */}
