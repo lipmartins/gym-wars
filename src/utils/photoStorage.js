@@ -135,6 +135,25 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
 // caber. URLs https:// (Storage) passam direto, sem tocar.
 export const LIMITE_FOTO_CHAT_CHARS = 45000
 
+// SEGURANÇA (FUNC-5, auditoria XSS 10/12/2026): URL segura para <img>.
+// Só `https://` ou `data:image/` — nunca `javascript:`, `data:text/html`
+// ou `data:image/svg+xml` com script embutido. O <img> moderno não
+// executa `javascript:` nem script de SVG em contexto de imagem, mas a
+// regra do Firestore de mensagens (fotoChatValida) aceita qualquer
+// `data:` e qualquer string não-`data:` — então a validação é feita
+// AQUI, na renderização, que é o que decide se algo executa. Usado no
+// ChatScreen (foto do check-in) e no Avatar (foto de perfil de outro
+// usuário). Nunca lança exceção.
+/**
+ * @param {unknown} url
+ * @returns {boolean}
+ */
+export function ehFotoSegura(url) {
+  if (!url || typeof url !== 'string') return false
+  const u = url.trim()
+  return u.startsWith('https://') || u.startsWith('data:image/')
+}
+
 /**
  * Prepara uma foto para ir numa mensagem de chat: se for URL https://
  * (Storage), devolve como está; se for Base64 e couber no teto,
@@ -146,6 +165,10 @@ export const LIMITE_FOTO_CHAT_CHARS = 45000
  */
 export async function prepararFotoParaChat(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') return null
+  // SEGURANÇA (FUNC-5): só https:// ou data:image/ entram na mensagem —
+  // qualquer outro esquema (javascript:, data:text/html, ...) é descartado
+  // em vez de ser gravado no Firestore e entregue aos outros membros.
+  if (!ehFotoSegura(dataUrl)) return null
   if (!dataUrl.startsWith('data:image/')) return dataUrl
   if (dataUrl.length <= LIMITE_FOTO_CHAT_CHARS) return dataUrl
   try {

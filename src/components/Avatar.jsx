@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { buscarItemPorId } from '../utils/loja'
+import { ehFotoSegura } from '../utils/photoStorage'
 
 // Avatar com suporte opcional a moldura da loja (item 7).
 // `frame`: item de moldura do catálogo (objeto) ou o id dele (string);
@@ -27,7 +28,12 @@ export default function Avatar({ photoURL, nome, size = 'md', frame = null }) {
   // (em vez de um booleano) faz uma foto nova voltar a ser exibida.
   const [urlComErro, setUrlComErro] = useState(null)
 
-  const temFotoValida = photoURL && typeof photoURL === 'string' && photoURL.trim() !== '' && photoURL !== urlComErro
+  // SEGURANÇA (FUNC-5): a regra de users/{uid}.photoURL só exige string
+  // (urlValida) — qualquer usuário podia gravar `javascript:`, `data:`
+  // arbitrário etc. no próprio perfil e ele chegaria ao <img> de todo
+  // mundo. Só https:// ou data:image/ viram imagem; o resto mostra a
+  // inicial (fotos legítimas são https do Storage/Google ou data:image/).
+  const temFotoValida = ehFotoSegura(photoURL) && photoURL !== urlComErro
 
   return (
     <div

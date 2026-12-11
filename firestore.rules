@@ -159,10 +159,14 @@ service cloud.firestore {
     // Foto em mensagem de chat/grupo (B-5): data: (Base64) tem teto bem
     // menor que URL https://, para não inflar o banco com foto gigante
     // por mensagem.
+    // B-5 + FUNC-5: foto em mensagem de chat — só https:// (Storage) ou
+    // data:image/ (Base64 do check-in); nada de javascript:, data:text/html
+    // ou data:image/svg+xml com script. Base64 tem teto de 50 KB, URL
+    // https:// de 500 KB. Mesmo padrão de entradaTopValida.
     function fotoChatValida(u) {
       return u is string
-        && ((u.matches('^data:.*') && u.size() <= 50000)
-            || (!u.matches('^data:.*') && u.size() <= 500000));
+        && ((u.matches('^data:image/.*') && u.size() <= 50000)
+            || (u.matches('^https://.*') && u.size() <= 500000));
     }
 
     // Outro participante de um chat privado (M-4): participantes tem

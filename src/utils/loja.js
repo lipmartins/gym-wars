@@ -660,6 +660,25 @@ export function emotesComprados(perfil) {
   return ITENS_LOJA.filter((item) => item.tipo === 'emote' && set.has(item.id))
 }
 
+// SEGURANÇA (FUNC-5, auditoria XSS 10/12/2026): figurinhas válidas do
+// catálogo. A regra do Firestore aceita QUALQUER string de 1–20 chars
+// no campo `emote` da mensagem — um atacante podia enviar `emote` com
+// texto arbitrário e ele seria renderizado GRANDE (text-5xl) no chat da
+// vítima, como se fosse figurinha. O ChatScreen só renderiza o balão de
+// figurinha quando o valor está nesta allowlist; qualquer outro valor
+// cai no balão de texto normal (que é escapado pelo JSX).
+const EMOTES_CATALOGO = new Set(
+  ITENS_LOJA.filter((item) => item.tipo === 'emote').map((item) => item.icone)
+)
+
+/**
+ * @param {unknown} icone - valor do campo `emote` da mensagem
+ * @returns {boolean} true só se for uma figurinha do catálogo
+ */
+export function ehEmoteValido(icone) {
+  return typeof icone === 'string' && EMOTES_CATALOGO.has(icone)
+}
+
 /**
  * Equipa um item já comprado: grava `itensEquipados.<tipo> = id` no
  * documento do usuário. Equipar é POR TIPO: título, moldura, tema,

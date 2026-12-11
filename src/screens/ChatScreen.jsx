@@ -410,7 +410,15 @@ export default function ChatScreen({ context, onNavigate }) {
                 {m.tipo === 'checkin' && (
                   <span className="text-[9px] text-brand font-bold mb-0.5">🏋️ Check-in</span>
                 )}
-                {m.emote ? (
+                {/* SEGURANÇA (FUNC-5): conteúdo do remetente NUNCA é
+                    interpretado como HTML/JS — o JSX escapa texto por
+                    padrão e aqui não há dangerouslySetInnerHTML em lugar
+                    nenhum. `m.user` e `m.texto` são texto; `m.emote` só
+                    vira figurinha grande se for do catálogo (ver
+                    ehEmoteValido) — valor arbitrário cai no balão de
+                    texto normal; `m.fotoURL` só vira <img> se for
+                    https:// ou data:image/ (ver ehFotoSegura). */}
+                {m.emote && ehEmoteValido(m.emote) ? (
                   // Figurinha: emoji grande, sem o balão de texto normal.
                   <span className="text-5xl leading-none select-none" title={m.texto}>{m.emote}</span>
                 ) : (
