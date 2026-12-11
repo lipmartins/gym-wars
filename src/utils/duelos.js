@@ -9,6 +9,7 @@ import {
   where,
   updateDoc,
   orderBy,
+  limit,
   runTransaction,
 } from 'firebase/firestore'
 import { lerDesafioSemana, semanaId, registrarAcaoSemanal } from './desafios'
@@ -395,7 +396,8 @@ export async function encerrarDuelo(dueloId, uid) {
 }
 
 // Lista todos os duelos do usuário (como desafiador ou como desafiado),
-// do mais recente para o mais antigo.
+// do mais recente para o mais antigo. Limitado a 20 por lado: o app só
+// usa os duelos ativos da semana e o histórico recente.
 export async function listarDuelosDoUsuario(uid) {
   if (!uid) return []
   try {
@@ -404,14 +406,16 @@ export async function listarDuelosDoUsuario(uid) {
         query(
           collection(db, 'duelos'),
           where('desafiadorUid', '==', uid),
-          orderBy('criadoEm', 'desc')
+          orderBy('criadoEm', 'desc'),
+          limit(20)
         )
       ),
       getDocs(
         query(
           collection(db, 'duelos'),
           where('desafiadoUid', '==', uid),
-          orderBy('criadoEm', 'desc')
+          orderBy('criadoEm', 'desc'),
+          limit(20)
         )
       ),
     ])

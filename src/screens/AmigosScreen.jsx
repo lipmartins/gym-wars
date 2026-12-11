@@ -202,18 +202,20 @@ export default function AmigosScreen({ onNavigate }) {
     )
 
     const unsubRecebidas = onSnapshot(qRecebidas, async (snapshot) => {
-      const solics = []
-      for (const docSnap of snapshot.docs) {
-        const data = docSnap.data()
-        const deUserSnap = await getDoc(doc(db, 'users', data.deUid))
-        if (deUserSnap.exists()) {
-          solics.push({
+      // Promise.all em vez de for/await sequencial (N+1): busca os
+      // perfis de todos os remetentes em paralelo.
+      const solics = (await Promise.all(
+        snapshot.docs.map(async (docSnap) => {
+          const data = docSnap.data()
+          const deUserSnap = await getDoc(doc(db, 'users', data.deUid))
+          if (!deUserSnap.exists()) return null
+          return {
             id: docSnap.id,
             ...data,
             usuarioRelacionado: { id: deUserSnap.id, ...deUserSnap.data() }
-          })
-        }
-      }
+          }
+        })
+      )).filter(Boolean)
       setSolicitacoesRecebidas(solics)
     })
 
@@ -224,18 +226,19 @@ export default function AmigosScreen({ onNavigate }) {
     )
 
     const unsubEnviadas = onSnapshot(qEnviadas, async (snapshot) => {
-      const solics = []
-      for (const docSnap of snapshot.docs) {
-        const data = docSnap.data()
-        const paraUserSnap = await getDoc(doc(db, 'users', data.paraUid))
-        if (paraUserSnap.exists()) {
-          solics.push({
+      // Promise.all em vez de for/await sequencial (N+1).
+      const solics = (await Promise.all(
+        snapshot.docs.map(async (docSnap) => {
+          const data = docSnap.data()
+          const paraUserSnap = await getDoc(doc(db, 'users', data.paraUid))
+          if (!paraUserSnap.exists()) return null
+          return {
             id: docSnap.id,
             ...data,
             usuarioRelacionado: { id: paraUserSnap.id, ...paraUserSnap.data() }
-          })
-        }
-      }
+          }
+        })
+      )).filter(Boolean)
       setSolicitacoesEnviadas(solics)
     })
 
