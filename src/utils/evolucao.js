@@ -10,6 +10,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  limit,
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore'
@@ -43,8 +44,8 @@ export function formatarDataEvolucao(dataISO) {
  * @param {(registros: Array)} onDados Callback com a lista de registros
  * @param {(erro: Error) => void} [onErro] Callback opcional de erro
  */
-export function ouvirRegistrosEvolucao(uid, onDados, onErro) {
-  const q = query(evolucaoCollectionRef(uid), orderBy('data', 'desc'))
+export function ouvirRegistrosEvolucao(uid, onDados, onErro, limite = 100) {
+  const q = query(evolucaoCollectionRef(uid), orderBy('data', 'desc'), limit(limite))
   return onSnapshot(
     q,
     (snap) => {
