@@ -1088,7 +1088,7 @@ export default function LojaScreen({ onNavigate }) {
               {compraConcluida.tipo === 'conjunto' ? compraConcluida.conjunto.nome : compraConcluida.item.nome}!
             </h3>
             <p className="text-xs text-gray-400">
-              {compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote'
+              {(compraConcluida.tipo === 'item' || compraConcluida.tipo === 'itemDesconto') && compraConcluida.item.tipo === 'emote'
                 ? 'A figurinha já está na sua coleção — é só usar no chat.'
                 : compraConcluida.jaEquipado
                   ? 'Já está equipado no seu perfil!'
@@ -1112,7 +1112,7 @@ export default function LojaScreen({ onNavigate }) {
                   >
                     Depois
                   </button>
-                  {!(compraConcluida.tipo === 'item' && compraConcluida.item.tipo === 'emote') && (
+                  {!((compraConcluida.tipo === 'item' || compraConcluida.tipo === 'itemDesconto') && compraConcluida.item.tipo === 'emote') && (
                     <button
                       type="button"
                       onClick={handleEquiparCompraConcluida}
