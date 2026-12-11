@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
 import { QrCode, ScanLine, Copy, Check, X, Image } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
-import { notificarConviteAmizade } from '../utils/notificacoes'
+import { notificarConviteAmizade, assinarNotificacoes, marcarTodasComoLidas } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
 import FeedAmigos from '../components/FeedAmigos'
@@ -27,11 +27,34 @@ import {
   setDoc
 } from 'firebase/firestore'
 
-export default function AmigosScreen({ onNavigate }) {
+// Tela de Amigos em três abas internas (decisão do Filipe, 11 dez 2026):
+// Feed (check-ins dos amigos) | Amigos (lista, busca, QR, pedidos) |
+// Mensagens (conversas privadas). Antes o feed ficava espremido no topo
+// da aba Amigos e atrapalhava a visibilidade. Abre no Feed; quem chega
+// por notificação cai na aba certa via context.abaAmigos ('amigos' para
+// convite de amizade, 'chats' para mensagem/volta de conversa).
+const ABAS_INTERNAS = ['feed', 'amigos', 'chats']
+
+export default function AmigosScreen({ onNavigate, context }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
 
-  const [abaAtiva, setAbaAtiva] = useState('amigos')
+  const [abaAtiva, setAbaAtiva] = useState(
+    ABAS_INTERNAS.includes(context?.abaAmigos) ? context.abaAmigos : 'feed'
+  )
+
+  // Se uma notificação abrir esta tela já montada pedindo outra aba,
+  // troca para ela. O ref evita reaplicar o mesmo contexto depois que o
+  // usuário trocar de aba manualmente.
+  const contextoAplicadoRef = useRef(context)
+  useEffect(() => {
+    if (context !== contextoAplicadoRef.current) {
+      contextoAplicadoRef.current = context
+      if (ABAS_INTERNAS.includes(context?.abaAmigos)) {
+        setAbaAtiva(context.abaAmigos)
+      }
+    }
+  }, [context])
   const [nickBusca, setNickBusca] = useState('')
   const [loading, setLoading] = useState(false)
     
@@ -49,6 +72,9 @@ export default function AmigosScreen({ onNavigate }) {
   // Ids dos chats privados que o usuário logado apagou só para si
   // (campo ocultoPor no documento chats_privados/{chatId})
   const [chatsOcultos, setChatsOcultos] = useState(new Set())
+  // Notificações de mensagem não lidas (badge da aba Mensagens). Reusa a
+  // mesma escuta do sininho — os chats não guardam contador de não lidas.
+  const [notificacoesMensagem, setNotificacoesMensagem] = useState([])
 
   // QR Code: exibir o próprio QR e ler o QR de outro usuário
   const [mostrarMeuQr, setMostrarMeuQr] = useState(false)
@@ -203,6 +229,26 @@ export default function AmigosScreen({ onNavigate }) {
 
     return () => unsub()
   }, [user?.uid])
+
+  // 2d. Badge da aba Mensagens: notificações do tipo 'mensagem' não
+  // lidas. Ao abrir a aba, marca essas notificações como lidas (o
+  // usuário já viu que tem mensagem; o sininho acompanha).
+  useEffect(() => {
+    if (!user?.uid) return
+    return assinarNotificacoes(user.uid, (lista) => {
+      setNotificacoesMensagem(lista.filter((n) => n.tipo === 'mensagem' && !n.lida))
+    })
+  }, [user?.uid])
+
+  useEffect(() => {
+    if (abaAtiva === 'chats' && user?.uid && notificacoesMensagem.length > 0) {
+      marcarTodasComoLidas(user.uid, notificacoesMensagem).catch(() => {})
+    }
+    // Inclui o tamanho da lista para cobrir a chegada das notificações
+    // depois de entrar na aba; ao marcar como lidas, o snapshot volta
+    // com a lista vazia e o efeito não redispara.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abaAtiva, user?.uid, notificacoesMensagem.length])
 
   // 3. Carregar Solicitações Recebidas e Enviadas em Tempo Real
   useEffect(() => {
@@ -601,6 +647,17 @@ export default function AmigosScreen({ onNavigate }) {
     <section className="space-y-4">
       <div className="flex bg-cardBg p-1 rounded-xl border border-gray-800">
         <button
+          onClick={() => setAbaAtiva('feed')}
+          className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
+            abaAtiva === 'feed'
+              ? 'bg-brand text-black shadow-lg'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <i className="fa-solid fa-heart"></i> Feed
+        </button>
+
+        <button
           onClick={() => setAbaAtiva('amigos')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
             abaAtiva === 'amigos'
@@ -625,8 +682,30 @@ export default function AmigosScreen({ onNavigate }) {
           }`}
         >
           <i className="fa-solid fa-comments"></i> Mensagens
+          {(notificacoesMensagem.length > 0) && (
+            <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
+              {notificacoesMensagem.length}
+            </span>
+          )}
         </button>
       </div>
+
+      {abaAtiva === 'feed' && (
+        <div className="space-y-4">
+          {carregandoAmigos ? (
+            <p className="text-xs text-gray-500 italic">Carregando feed...</p>
+          ) : (
+            <FeedAmigos
+              amigos={amigosDetalhes}
+              meuUid={user?.uid}
+              meuNickname={usuarioDados?.nickname}
+              onNavigate={onNavigate}
+              onConvidar={() => onNavigate && onNavigate('convite')}
+              onVerAmigos={() => setAbaAtiva('amigos')}
+            />
+          )}
+        </div>
+      )}
 
       {abaAtiva === 'amigos' && (
         <div className="space-y-4">
@@ -636,15 +715,6 @@ export default function AmigosScreen({ onNavigate }) {
           >
             <i className="fa-solid fa-user-plus"></i> Convidar amigos — ganhe 100 moedas por indicação
           </button>
-
-          {/* Feed dos amigos: o check-in mais recente de cada amigo, com
-              curtidas e comentários (só amigos interagem). */}
-          <FeedAmigos
-            amigos={amigosDetalhes}
-            meuUid={user?.uid}
-            meuNickname={usuarioDados?.nickname}
-            onNavigate={onNavigate}
-          />
 
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
@@ -917,7 +987,7 @@ export default function AmigosScreen({ onNavigate }) {
           {carregandoAmigos ? (
             <p className="text-xs text-gray-500 italic">Carregando conversas...</p>
           ) : amigosDetalhes.length === 0 ? (
-            <p className="text-xs text-gray-500 italic">Adicione amigos na aba ao lado para iniciar conversas.</p>
+            <p className="text-xs text-gray-500 italic">Adicione amigos na aba Amigos para iniciar conversas.</p>
           ) : conversasVisiveis.length === 0 ? (
             <p className="text-xs text-gray-500 italic">Nenhuma conversa ativa. As conversas apagadas voltam a aparecer quando chegar uma mensagem nova.</p>
           ) : (

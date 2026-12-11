@@ -785,7 +785,7 @@ export default function HomeScreen({ onNavigate }) {
               <p className="text-sm text-gray-400 font-bold">Você ainda não tem amigos no ranking.</p>
               <p className="text-xs text-gray-500">Adicione amigos para disputar com eles!</p>
               <button
-                onClick={() => onNavigate && onNavigate('amigos')}
+                onClick={() => onNavigate && onNavigate('amigos', { abaAmigos: 'amigos' })}
                 className="mt-1 bg-brand text-black text-xs font-bold px-4 py-2 rounded-xl"
               >
                 Adicionar amigos

@@ -101,7 +101,15 @@ export default function CentroNotificacoes({ onNavigate }) {
     const rota = notificacao.rota || meta.rota
     if (rota && onNavigate) {
       setAberto(false)
-      onNavigate(rota)
+      // A tela Amigos tem abas internas (Feed/Amigos/Mensagens): convite
+      // de amizade cai na aba Amigos, mensagem na aba Mensagens.
+      if (rota === 'amigos') {
+        onNavigate('amigos', {
+          abaAmigos: notificacao.tipo === 'mensagem' ? 'chats' : 'amigos',
+        })
+      } else {
+        onNavigate(rota)
+      }
     }
   }
 

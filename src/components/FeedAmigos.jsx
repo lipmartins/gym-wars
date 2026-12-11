@@ -10,7 +10,8 @@ import {
   tempoDesdeCheckin,
 } from '../utils/feed'
 
-// Feed dos amigos — seção compacta no topo da tela Amigos.
+// Feed dos amigos — aba Feed da tela Amigos (antes era uma seção
+// compacta no topo da aba Amigos; ganhou aba própria em 11 dez 2026).
 //
 // Dados derivados SÓ dos documentos públicos dos amigos (o `amigos` já
 // carregado por AmigosScreen): cada amigo contribui com no máximo o
@@ -18,7 +19,7 @@ import {
 // evolução — esses campos nem são lidos aqui.
 const POR_PAGINA = 10
 
-export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigate }) {
+export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigate, onConvidar, onVerAmigos }) {
   const toast = useToast()
   const [visiveis, setVisiveis] = useState(POR_PAGINA)
   // Ações por check-in: chave `${uid}_${data}` -> { curtidas, comentarios }
@@ -115,20 +116,40 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
     recarregarAcoes(amigo.id, data)
   }
 
-  // Sem check-ins de amigos ainda: mostra um estado vazio explicando
-  // (em vez de sumir) para a seção não parecer quebrada — ela enche
-  // sozinha quando um amigo fizer check-in. Sem amigos, some mesmo:
-  // a tela já mostra "Você ainda não possui amigos adicionados".
+  // Sem check-ins de amigos ainda: estado vazio amigável (a aba Feed é
+  // a primeira da tela, não pode abrir em branco) — enche sozinho
+  // quando um amigo fizer check-in.
   if (entradas.length === 0) {
-    if (amigos.length === 0) return null
     return (
-      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-white text-xs flex items-center gap-2">
           <i className="fa-solid fa-heart text-brand"></i> Atividade dos amigos
         </h3>
         <p className="text-[11px] text-gray-500">
-          Nenhum amigo fez check-in ainda — quando treinarem, aparece aqui.
+          {amigos.length === 0
+            ? 'Você ainda não tem amigos por aqui. Convide alguém para treinar junto — quando fizerem check-in, aparece neste feed.'
+            : 'Nenhum amigo fez check-in ainda — quando treinarem, aparece aqui. Que tal chamar a galera para treinar hoje?'}
         </p>
+        <div className="flex gap-2">
+          {onConvidar && (
+            <button
+              type="button"
+              onClick={onConvidar}
+              className="flex-1 bg-brand text-black font-bold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+            >
+              <i className="fa-solid fa-user-plus"></i> Convidar amigos
+            </button>
+          )}
+          {onVerAmigos && (
+            <button
+              type="button"
+              onClick={onVerAmigos}
+              className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand transition-colors"
+            >
+              <i className="fa-solid fa-user-group"></i> Ver amigos
+            </button>
+          )}
+        </div>
       </div>
     )
   }

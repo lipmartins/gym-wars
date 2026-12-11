@@ -428,7 +428,7 @@ export default function ChatScreen({ context, onNavigate }) {
         ocultoPor: arrayUnion(user.uid)
       })
       toast.showToast('Conversa apagada só para você.', 'success')
-      onNavigate('amigos')
+      onNavigate('amigos', { abaAmigos: 'chats' })
     } catch (e) {
       console.error('Erro ao apagar conversa:', e)
       toast.showToast('Não foi possível apagar a conversa.', 'error')
@@ -490,7 +490,7 @@ export default function ChatScreen({ context, onNavigate }) {
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center gap-2 border-b border-gray-800 pb-2">
-        <button onClick={() => onNavigate(tipo === 'grupo' ? 'grupos' : 'amigos')} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
+        <button onClick={() => (tipo === 'grupo' ? onNavigate('grupos') : onNavigate('amigos', { abaAmigos: 'chats' }))} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
         <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>

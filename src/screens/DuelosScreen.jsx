@@ -327,7 +327,7 @@ export default function DuelosScreen({ onNavigate }) {
               <p className="text-sm text-gray-400 font-bold">Você ainda não tem duelos.</p>
               <p className="text-xs text-gray-500">Vá até a aba Amigos, toque em Desafiar e dispute quem ganha mais XP na semana!</p>
               <button
-                onClick={() => onNavigate('amigos')}
+                onClick={() => onNavigate('amigos', { abaAmigos: 'amigos' })}
                 className="mt-1 bg-brand text-black font-bold text-xs px-4 py-2 rounded-lg hover:opacity-90"
               >
                 Ver meus amigos

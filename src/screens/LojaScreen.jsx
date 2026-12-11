@@ -1045,7 +1045,7 @@ export default function LojaScreen({ onNavigate }) {
                   type="button"
                   onClick={() => {
                     setPresenteAlvo(null)
-                    if (onNavigate) onNavigate('amigos')
+                    if (onNavigate) onNavigate('amigos', { abaAmigos: 'amigos' })
                   }}
                   className="bg-brand text-black font-bold px-4 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
                 >
