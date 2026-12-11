@@ -278,6 +278,7 @@ service cloud.firestore {
             'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
             'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
             'itensEquipados', 'ultimaPosicaoRanking', 'escudos',
+            'caixasAbertas',
             'notificacoesConquistasSincronizadas',
             'notificacoesDispensadas',
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
@@ -311,6 +312,8 @@ service cloud.firestore {
           // FUNC-2: escudos de sequência — inteiro 0..3, delta -1..+1
           // por escrita (compra +1, consumo no check-in -1).
           && (!chaves.hasAny(['escudos']) || escudosValido())
+          // FUNC-7: caixas misteriosas abertas — inteiro >= 0, delta 0 ou +1.
+          && (!chaves.hasAny(['caixasAbertas']) || caixasAbertasValido())
           && (!chaves.hasAny(['dataUltimoCheckin']) || dataUltimoCheckinValida())
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
           && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
@@ -415,6 +418,16 @@ service cloud.firestore {
         return lista is list
           && lista.size() <= 8
           && lista.toSet().difference(idsConquistas().toSet()).size() == 0;
+      }
+
+      // FUNC-7 — caixas misteriosas abertas: inteiro >= 0, delta 0 ou +1
+      // por escrita. A abertura (+1, -300 moedas, +1 item) passa em
+      // moedasValido (queda de até 1.500) e no ramo da caixa em
+      // compraValida().
+      function caixasAbertasValido() {
+        let novo = request.resource.data.get('caixasAbertas', 0);
+        return novo >= 0
+          && (deltaNum('caixasAbertas') == 0 || deltaNum('caixasAbertas') == 1);
       }
 
       // FUNC-2 — escudos de sequência: valor novo 0..3 e delta -1..+1
@@ -599,6 +612,15 @@ service cloud.firestore {
               ))
               || (cobranca == 750 && adicionados.difference(['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'].toSet()).size() == 0)
               || (cobranca == 1300 && adicionados.difference(['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'].toSet()).size() == 0)
+              // FUNC-7: caixa misteriosa — 1 item qualquer do catálogo
+              // (já validado como id do catálogo por
+              // itensCompradosValidos), cobrado 300, com caixasAbertas
+              // +1. RISCO RESIDUAL: a regra não distingue qual item a
+              // caixa sorteou — um usuário avançado poderia comprar
+              // QUALQUER item único por 300 escrevendo caixasAbertas+1
+              // direto. A proteção real exigiria Cloud Function.
+              || (adicionados.size() == 1 && cobranca == 300
+                  && deltaNum('caixasAbertas') == 1)
               // FUNC-6: oferta do dia — 1 item, cobrado a 80% do preço
               // do catálogo, para o item do dia UTC de hoje ou de ontem.
               || (adicionados.size() == 1 && (

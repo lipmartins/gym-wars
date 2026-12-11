@@ -10,6 +10,7 @@ import {
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
   somaConjunto, economiaConjunto, comprarEscudo, PRECO_ESCUDO, MAX_ESCUDOS,
   itemDoDia, precoComDesconto, comprarItemComDesconto,
+  abrirCaixaMisteriosa, PRECO_CAIXA_MISTERIOSA,
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -93,7 +94,7 @@ export default function LojaScreen({ onNavigate }) {
   // está aberto (prévia, confirmar compra, compra concluída, presentear):
   // sem isso, no iOS o gesto de rolar dentro do modal rola a Loja de
   // trás e o modal fica parado.
-  useTravarRolagemFundo(Boolean(previaItem || confirmacaoCompra || compraConcluida || presenteAlvo))
+  useTravarRolagemFundo(Boolean(previaItem || confirmacaoCompra || compraConcluida || presenteAlvo || caixaRevelada))
 
   // Carrega a config da loja (promoção mensal) e trata o retorno do
   // pagamento: o Mercado Pago devolve o usuário com ?pagamento=sucesso |
@@ -281,6 +282,30 @@ export default function LojaScreen({ onNavigate }) {
     return `${h}h ${m}min`
   }
   const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
+  // FUNC-7: caixa misteriosa — item sorteado a revelar no modal.
+  const [abrindoCaixa, setAbrindoCaixa] = useState(false)
+  const [caixaRevelada, setCaixaRevelada] = useState(null) // { item, jaEquipado }
+
+  // FUNC-7: abrir a caixa misteriosa — sorteia um item que você ainda
+  // não tem e abre o modal de revelação.
+  const handleAbrirCaixa = async () => {
+    if (!user?.uid || abrindoCaixa) return
+    if (moedas < PRECO_CAIXA_MISTERIOSA) {
+      showToast(`Faltam ${PRECO_CAIXA_MISTERIOSA - moedas} moedas para abrir a caixa.`, 'error')
+      return
+    }
+    setAbrindoCaixa(true)
+    try {
+      const resultado = await abrirCaixaMisteriosa(user.uid)
+      if (resultado.sucesso) {
+        setCaixaRevelada({ item: resultado.item, jaEquipado: resultado.jaEquipado })
+      } else {
+        showToast(resultado.erro || 'Não foi possível abrir a caixa.', 'error')
+      }
+    } finally {
+      setAbrindoCaixa(false)
+    }
+  }
 
   // FUNC-2: compra de escudo — protege a sequência se você perder um
   // dia (o escudo é consumido no próximo check-in após o gap).
@@ -623,6 +648,32 @@ export default function LojaScreen({ onNavigate }) {
           )}
         </div>
       )}
+
+      {/* FUNC-7: Caixa Misteriosa — card compacto no topo da Loja. */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
+        <div className="flex items-center gap-3">
+          <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 bg-purple-500/15 text-purple-400">
+            <i className="fa-solid fa-gift"></i>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-white text-sm leading-tight">Caixa Misteriosa</p>
+            <p className="text-[11px] text-gray-400">Ganhe um item aleatório que você ainda não tem.</p>
+          </div>
+        </div>
+        <button
+          onClick={handleAbrirCaixa}
+          disabled={abrindoCaixa}
+          className="w-full bg-gray-900 border border-gray-700 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
+        >
+          {abrindoCaixa
+            ? 'Abrindo...'
+            : (
+              <>
+                <i className="fa-solid fa-coins text-brand"></i> Abrir caixa • {PRECO_CAIXA_MISTERIOSA} moedas
+              </>
+            )}
+        </button>
+      </div>
 
       {/* FUNC-2: Escudo de sequência — card compacto no topo da Loja. */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
@@ -1072,6 +1123,71 @@ export default function LojaScreen({ onNavigate }) {
                     </button>
                   )}
                 </>
+              )}
+            </div>
+          </div>
+          </div>
+        </div>
+      )}
+      {/* FUNC-7: Modal de revelação da caixa misteriosa — mesmo padrão
+          visual dos outros modais da Loja. */}
+      {caixaRevelada && (
+        <div
+          className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          onClick={() => setCaixaRevelada(null)}
+        >
+          <div className="min-h-full flex justify-center p-4 pb-6">
+          <div
+            className="m-auto bg-cardBg border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-bold text-white text-sm flex items-center justify-center gap-2">
+              <i className="fa-solid fa-gift text-purple-400"></i>
+              Você ganhou!
+            </h3>
+            {caixaRevelada.item.tipo === 'emote' ? (
+              <span className="mx-auto w-20 h-20 rounded-full flex items-center justify-center text-5xl bg-gray-800/80">
+                {caixaRevelada.item.icone}
+              </span>
+            ) : caixaRevelada.item.tipo === 'banner' && caixaRevelada.item.gradiente ? (
+              <span
+                className="mx-auto block w-full h-20 rounded-xl border border-gray-700"
+                style={{ background: caixaRevelada.item.gradiente }}
+                aria-hidden="true"
+              />
+            ) : (
+              <span
+                className="mx-auto w-20 h-20 rounded-full flex items-center justify-center text-3xl"
+                style={{ backgroundColor: `${caixaRevelada.item.cor}22`, color: caixaRevelada.item.cor }}
+              >
+                <i className={`fa-solid ${caixaRevelada.item.icone}`}></i>
+              </span>
+            )}
+            <p className="font-bold text-white">{caixaRevelada.item.nome}</p>
+            <p className="text-xs text-gray-400">{caixaRevelada.item.descricao}</p>
+            <p className="text-xs font-bold text-brand">
+              {caixaRevelada.item.tipo === 'emote'
+                ? 'A figurinha já está na sua coleção — é só usar no chat.'
+                : caixaRevelada.jaEquipado
+                  ? 'Já está equipado!'
+                  : 'O item já está na sua coleção.'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCaixaRevelada(null)}
+                className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:border-gray-500"
+              >
+                Fechar
+              </button>
+              {caixaRevelada.jaEquipado && (
+                <button
+                  type="button"
+                  onClick={() => { setCaixaRevelada(null); onNavigate && onNavigate('perfil') }}
+                  className="flex-1 bg-brand text-black font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs hover:opacity-90"
+                >
+                  Ver no perfil
+                </button>
               )}
             </div>
           </div>

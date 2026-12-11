@@ -759,6 +759,75 @@ export async function comprarItemComDesconto(uid, itemId) {
   }
 }
 
+// --- Caixa Misteriosa (FUNC-7) ---
+// Sorteia um item aleatório do catálogo (os 43 itens) que o usuário
+// ainda NÃO tem. Não é item de ITENS_LOJA nem pode ser presenteada.
+// O sorteio é no cliente (a proteção real exigiria Cloud Function —
+// ver o ramo da caixa em compraValida() nas regras).
+export const PRECO_CAIXA_MISTERIOSA = 300
+
+/**
+ * Abre uma caixa misteriosa: desconta 300 moedas, sorteia um item
+ * aleatório entre os que o usuário ainda não tem e o adiciona em
+ * itensComprados. Se o usuário já tem todos os itens, NÃO cobra nada.
+ * Depois, se o item for equipável, equipa automaticamente (como o
+ * fluxo de compra normal). NUNCA mexe em xp/xpTemporada.
+ * @param {string} uid
+ * @returns {Promise<{ sucesso: boolean, item?: Object, jaEquipado?: boolean, erro?: string }>}
+ */
+export async function abrirCaixaMisteriosa(uid) {
+  if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const userRef = doc(db, 'users', uid)
+      const snap = await txn.get(userRef)
+
+      if (!snap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const dados = snap.data()
+      const moedas = dados.moedas || 0
+      if (moedas < PRECO_CAIXA_MISTERIOSA) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
+      const elegiveis = ITENS_LOJA.filter((item) => !comprados.includes(item.id))
+      if (elegiveis.length === 0) {
+        return { sucesso: false, erro: 'Você já tem todos os itens!' }
+      }
+
+      const sorteado = elegiveis[Math.floor(Math.random() * elegiveis.length)]
+
+      txn.update(userRef, {
+        moedas: increment(-PRECO_CAIXA_MISTERIOSA),
+        itensComprados: arrayUnion(sorteado.id),
+        caixasAbertas: increment(1),
+      })
+
+      return { sucesso: true, item: sorteado }
+    })
+
+    if (!resultado.sucesso) return resultado
+
+    // Auto-equipa o item sorteado quando ele for equipável (como na
+    // compra normal). Se falhar, o item continua comprado — só não
+    // foi equipado.
+    let jaEquipado = false
+    if (TIPOS_EQUIPAVEIS.includes(resultado.item.tipo)) {
+      const eq = await equiparItem(uid, resultado.item)
+      jaEquipado = eq.sucesso
+    }
+
+    return { sucesso: true, item: resultado.item, jaEquipado }
+  } catch (err) {
+    console.error('Erro ao abrir caixa misteriosa:', err)
+    return { sucesso: false, erro: 'Erro ao abrir a caixa. Tente novamente.' }
+  }
+}
+
 /**
  * Item equipado de um tipo para um perfil (doc users/{uid}).
  * Lê `itensEquipados[tipo]`; se o tipo não estiver lá, cai para o
