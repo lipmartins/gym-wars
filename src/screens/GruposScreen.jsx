@@ -21,6 +21,11 @@ import {
 } from 'firebase/firestore'
 import { buscarUsuarioPorNick, buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
+import {
+  cancelarConviteCla,
+  convidarParaCla,
+  responderConviteCla,
+} from '../utils/convitesCla'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -45,6 +50,10 @@ export default function GruposScreen({ onNavigate }) {
   // Sugestões de nickname enquanto digita (busca por prefixo).
   const [sugestoesNick, setSugestoesNick] = useState([])
   const [buscandoNick, setBuscandoNick] = useState(false)
+  // Convites de clã recebidos (para mim) e enviados (do clã selecionado).
+  const [convitesRecebidos, setConvitesRecebidos] = useState([])
+  const [convitesEnviados, setConvitesEnviados] = useState([])
+  const [respondendoConvite, setRespondendoConvite] = useState(null)
 
   // Espelho de grupoSelecionado para uso dentro do onSnapshot sem
   // incluí-lo nas dependências (evitaria recriar a escuta em loop)
@@ -115,6 +124,45 @@ export default function GruposScreen({ onNavigate }) {
 
     return () => unsub()
   }, [user?.uid, tentativaGrupos])
+
+  // Convites de clã recebidos (pendentes ou aceitos sem entrar): escuta
+  // só por convidadoUid (1 where — sem índice composto); o filtro de
+  // status é no cliente. A lista some sozinha quando entro no clã.
+  useEffect(() => {
+    if (!user?.uid) return
+    const q = query(
+      collection(db, 'convites_cla'),
+      where('convidadoUid', '==', user.uid)
+    )
+    const unsub = onSnapshot(q, (snapshot) => {
+      setConvitesRecebidos(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
+    }, (err) => {
+      console.error('Erro ao carregar convites de clã:', err)
+    })
+    return () => unsub()
+  }, [user?.uid])
+
+  // Convites enviados do clã selecionado (só o líder vê): escuta por
+  // convidadoPor (1 where — sem índice composto); o filtro por clã e
+  // por status pendente é no cliente.
+  useEffect(() => {
+    if (!grupoSelecionado?.id || grupoSelecionado.criadorUid !== user?.uid) {
+      setConvitesEnviados([])
+      return
+    }
+    const q = query(
+      collection(db, 'convites_cla'),
+      where('convidadoPor', '==', user.uid)
+    )
+    const unsub = onSnapshot(q, (snapshot) => {
+      setConvitesEnviados(snapshot.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((c) => c.grupoId === grupoSelecionado.id && c.status === 'pendente'))
+    }, (err) => {
+      console.error('Erro ao carregar convites enviados:', err)
+    })
+    return () => unsub()
+  }, [grupoSelecionado?.id, user?.uid])
 
   // Carregar os perfis de TODOS os membros do clã selecionado (amigos
   // ou não), para exibir o nickname em vez de "ID: ...abc123".
@@ -239,32 +287,26 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
-  // Adicionar Membro pelo UID (Clique direto da Lista)
-  // M-5: só o criador (líder) do clã adiciona membros — as regras do
-  // Firestore negam a escrita de qualquer outro membro.
-  const handleAdicionarMembroPorUid = async (amigoUid) => {
-    if (!grupoSelecionado) return
-    if (grupoSelecionado.criadorUid !== user?.uid) {
-      return toast.showToast('Só o líder do clã pode adicionar membros.', 'error')
+  // Convidar Membro pelo UID (Clique direto da Lista)
+  // M-5: só o criador (líder) do clã convida — as regras do Firestore
+  // negam o convite de qualquer outro membro. O convidado entra só
+  // depois de aceitar (ver utils/convitesCla.js).
+  const handleConvidarParaCla = async (grupo, amigoUid) => {
+    if (!grupo) return
+    if (grupo.criadorUid !== user?.uid) {
+      return toast.showToast('Só o líder do clã pode convidar membros.', 'error')
     }
 
-    try {
-      if (grupoSelecionado.membros.includes(amigoUid)) {
-        return toast.showToast('Usuário já faz parte deste clã!', 'error')
-      }
-
-      await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
-        membros: arrayUnion(amigoUid)
-      })
-
-      toast.showToast('Amigo adicionado ao Clã!', 'success')
-    } catch (err) {
-      toast.showToast('Erro ao adicionar amigo.', 'error')
+    const res = await convidarParaCla({ grupo, convidadoUid: amigoUid, convidadoPorUid: user.uid, convidadoPorNome: nomeExibicao(usuarioDados) })
+    if (res.sucesso) {
+      toast.showToast('Convite enviado! A pessoa entra no clã ao aceitar.', 'success')
+    } else {
+      toast.showToast(res.erro || 'Erro ao enviar convite.', 'error')
     }
   }
 
-  // Adicionar Membro por Nickname
-  const handleAdicionarMembroPorNick = async (e) => {
+  // Convidar Membro por Nickname
+  const handleConvidarMembroPorNick = async (e) => {
     e.preventDefault()
     if (!nickParaConvidar.trim() || !grupoSelecionado) return
 
@@ -277,11 +319,37 @@ export default function GruposScreen({ onNavigate }) {
         )
       }
 
-      await handleAdicionarMembroPorUid(usuarioEncontrado.id)
+      await handleConvidarParaCla(grupoSelecionado, usuarioEncontrado.id)
       setNickParaConvidar('')
       setSugestoesNick([])
     } catch (err) {
       toast.showToast('Erro ao buscar usuário.', 'error')
+    }
+  }
+
+  // Responder convite recebido: aceitar entra no clã; recusar só marca.
+  const handleResponderConvite = async (convite, aceitar) => {
+    if (!user?.uid || respondendoConvite) return
+    setRespondendoConvite(convite.id)
+    const res = await responderConviteCla({ convite, aceitar, uid: user.uid })
+    setRespondendoConvite(null)
+    if (res.sucesso) {
+      toast.showToast(
+        aceitar ? `Bem-vindo ao clã ${convite.grupoNome}!` : 'Convite recusado.',
+        aceitar ? 'success' : 'info'
+      )
+    } else {
+      toast.showToast(res.erro || 'Não foi possível responder.', 'error')
+    }
+  }
+
+  // Cancelar convite enviado (só quem convidou, enquanto pendente).
+  const handleCancelarConvite = async (convite) => {
+    const res = await cancelarConviteCla({ convite, uid: user?.uid })
+    if (res.sucesso) {
+      toast.showToast('Convite cancelado.', 'info')
+    } else {
+      toast.showToast(res.erro || 'Não foi possível cancelar.', 'error')
     }
   }
 
@@ -337,11 +405,60 @@ export default function GruposScreen({ onNavigate }) {
     }
   }
 
+  // Convites recebidos que ainda pedem ação: pendentes, ou aceitos
+  // cuja entrada no clã falhou (mostram "Entrar no clã" de novo). Já
+  // some quando entro no clã (o grupo passa a estar em `grupos`).
+  const convitesVisiveis = convitesRecebidos.filter(
+    (c) => (c.status === 'pendente' || c.status === 'aceito') && !grupos.some((g) => g.id === c.grupoId)
+  )
+
   return (
     <section className="space-y-4">
       <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
         <i className="fa-solid fa-shield-cat"></i> Clãs & Grupos
       </h2>
+
+      {/* Convites recebidos para entrar em clãs */}
+      {convitesVisiveis.length > 0 && (
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
+          <h3 className="font-bold text-white text-sm flex items-center gap-2">
+            <i className="fa-solid fa-envelope-open-text text-brand"></i> Convites para clãs
+          </h3>
+          <div className="space-y-2">
+            {convitesVisiveis.map((convite) => {
+              const aceitoSemEntrar = convite.status === 'aceito'
+              return (
+                <div key={convite.id} className="bg-gray-900 p-3 rounded-lg border border-gray-800 space-y-2">
+                  <p className="text-xs text-gray-200">
+                    Você foi convidado para o clã <span className="font-bold text-white">{convite.grupoNome}</span>.
+                  </p>
+                  {aceitoSemEntrar && (
+                    <p className="text-[11px] text-gray-500">Convite aceito — toque para entrar no clã.</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleResponderConvite(convite, true)}
+                      disabled={respondendoConvite === convite.id}
+                      className="flex-1 bg-brand text-black font-bold px-3 py-2.5 rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+                    >
+                      {respondendoConvite === convite.id ? 'Entrando...' : aceitoSemEntrar ? 'Entrar no clã' : 'Aceitar e entrar'}
+                    </button>
+                    {!aceitoSemEntrar && (
+                      <button
+                        onClick={() => handleResponderConvite(convite, false)}
+                        disabled={respondendoConvite === convite.id}
+                        className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2.5 rounded-lg text-xs hover:border-red-400 disabled:opacity-50"
+                      >
+                        Recusar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Form Criar Clã */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
@@ -431,9 +548,9 @@ export default function GruposScreen({ onNavigate }) {
                   {isSelected && (
                     <div className="pt-3 border-t border-gray-800 space-y-4">
                       
-                      {/* Seleção Rápida da Lista de Amigos — só o líder adiciona (M-5) */}
+                      {/* Seleção Rápida da Lista de Amigos — só o líder convida (M-5) */}
                       {!souCriador && (
-                        <p className="text-[11px] text-gray-500 italic">Só o líder do clã pode adicionar membros.</p>
+                        <p className="text-[11px] text-gray-500 italic">Só o líder do clã pode convidar membros.</p>
                       )}
                       {souCriador && (
                       <div className="space-y-2">
@@ -446,6 +563,7 @@ export default function GruposScreen({ onNavigate }) {
                           <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
                             {meusAmigosDetalhe.map((amigo) => {
                               const jáEhMembro = grupo.membros.includes(amigo.id)
+                              const jáConvidado = convitesEnviados.some((c) => c.convidadoUid === amigo.id)
                               return (
                                 <div
                                   key={amigo.id}
@@ -456,12 +574,14 @@ export default function GruposScreen({ onNavigate }) {
                                   </div>
                                   {jáEhMembro ? (
                                     <span className="text-[10px] text-gray-500 italic">No Clã</span>
+                                  ) : jáConvidado ? (
+                                    <span className="text-[10px] text-gray-500 italic">Convidado</span>
                                   ) : (
                                     <button
-                                      onClick={() => handleAdicionarMembroPorUid(amigo.id)}
+                                      onClick={() => handleConvidarParaCla(grupo, amigo.id)}
                                       className="bg-brand text-black font-bold px-2.5 py-1 rounded text-[11px] hover:opacity-90"
                                     >
-                                      + Adicionar
+                                      + Convidar
                                     </button>
                                   )}
                                 </div>
@@ -472,10 +592,36 @@ export default function GruposScreen({ onNavigate }) {
                       </div>
                       )}
 
-                      {/* Busca Manual por Nickname — só o líder adiciona (M-5) */}
+                      {/* Convites enviados aguardando resposta — só o líder vê; pode cancelar. */}
+                      {souCriador && convitesEnviados.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-xs font-bold text-brand flex items-center gap-1">
+                            <i className="fa-solid fa-envelope"></i> Convites enviados:
+                          </p>
+                          <div className="space-y-1.5">
+                            {convitesEnviados.map((convite) => {
+                              const perfil = meusAmigosDetalhe.find((a) => a.id === convite.convidadoUid)
+                              const rotulo = perfil ? `@${nomeExibicao(perfil)}` : `ID: ...${convite.convidadoUid.slice(-6)}`
+                              return (
+                                <div key={convite.id} className="flex items-center justify-between bg-gray-900 p-2 rounded border border-gray-800">
+                                  <p className="text-xs text-gray-300">{rotulo} <span className="text-gray-500 italic">— aguardando</span></p>
+                                  <button
+                                    onClick={() => handleCancelarConvite(convite)}
+                                    className="text-red-400 hover:text-red-300 text-[11px]"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Busca Manual por Nickname — só o líder convida (M-5) */}
                       {souCriador && (
                       <div className="space-y-2">
-                        <form onSubmit={handleAdicionarMembroPorNick} className="flex gap-2">
+                        <form onSubmit={handleConvidarMembroPorNick} className="flex gap-2">
                           <input
                             type="text"
                             placeholder="Ou busque por nickname"

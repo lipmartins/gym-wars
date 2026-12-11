@@ -1198,6 +1198,17 @@ service cloud.firestore {
             && request.resource.data.membros.size() == resource.data.membros.size() - 1
             && resource.data.membros.hasAll(request.resource.data.membros)
           )
+          || (
+            // Convite de clã aceito: o próprio convidado se adiciona
+            // (só o próprio uid, +1 membro, convite com status aceito).
+            resource.data.criadorUid != request.auth.uid
+            && !(request.auth.uid in resource.data.membros)
+            && request.auth.uid in request.resource.data.membros
+            && request.resource.data.membros.size() == resource.data.membros.size() + 1
+            && request.resource.data.membros.hasAll(resource.data.membros)
+            && exists(/databases/$(database)/documents/convites_cla/$(grupoId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/convites_cla/$(grupoId + '_' + request.auth.uid)).data.status == 'aceito'
+          )
         );
       allow delete: if isAuth() && resource.data.criadorUid == request.auth.uid;
 
@@ -1243,6 +1254,47 @@ service cloud.firestore {
           && (resource.data.senderId == request.auth.uid
               || get(/databases/$(database)/documents/grupos/$(grupoId)).data.criadorUid == request.auth.uid);
       }
+    }
+
+    // =========================================================================
+    // convites_cla/{id} — convites de clã (id determinístico {grupoId}_{uid})
+    // =========================================================================
+    // Criar: só o criador do clã, para quem ainda não é membro e ainda não
+    // tem convite pendente (o id determinístico impede duplicata: um
+    // setDoc sobre doc existente cai em update, que não permite voltar
+    // para 'pendente'). Atualizar: só o convidado (aceitar/recusar) ou o
+    // criador (cancelar). Sem delete: o status guarda o histórico.
+    match /convites_cla/{id} {
+      allow get: if isAuth()
+        && (resource.data.convidadoUid == request.auth.uid
+            || resource.data.convidadoPor == request.auth.uid);
+      allow list: if isAuth()
+        && (resource.data.convidadoUid == request.auth.uid
+            || resource.data.convidadoPor == request.auth.uid);
+      allow create: if isAuth()
+        && id == request.resource.data.grupoId + '_' + request.resource.data.convidadoUid
+        && request.resource.data.convidadoPor == request.auth.uid
+        && request.resource.data.grupoId is string
+        && request.resource.data.grupoNome is string
+        && request.resource.data.grupoNome.size() >= 1
+        && request.resource.data.grupoNome.size() <= 60
+        && request.resource.data.convidadoUid is string
+        && request.resource.data.convidadoUid != request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.criadoEm is string
+        && request.resource.data.keys().hasOnly(['grupoId', 'grupoNome', 'convidadoUid', 'convidadoPor', 'criadoEm', 'status'])
+        && get(/databases/$(database)/documents/grupos/$(request.resource.data.grupoId)).data.criadorUid == request.auth.uid
+        && !(request.resource.data.convidadoUid in get(/databases/$(database)/documents/grupos/$(request.resource.data.grupoId)).data.membros);
+      allow update: if isAuth()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && resource.data.status == 'pendente'
+        && (
+          (resource.data.convidadoUid == request.auth.uid
+            && request.resource.data.status in ['aceito', 'recusado'])
+          || (resource.data.convidadoPor == request.auth.uid
+            && request.resource.data.status == 'cancelado')
+        );
+      allow delete: if false;
     }
 
     // =========================================================================

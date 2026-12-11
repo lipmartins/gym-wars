@@ -542,16 +542,10 @@ export function notificarDuelo(uidDestino, { titulo, texto, origemId = null, cha
 //    (Hoje a notificação já chega por derivação ao abrir o app, com um
 //    pequeno atraso; este ponto a tornaria instantânea.)
 //
-// 2. Convite para grupo / entrada em clã
-//    Arquivo: src/screens/GruposScreen.jsx
-//    Função: handleAdicionarMembroPorUid(amigoUid)
-//    Hoje o membro entra direto no clã, sem fluxo de convite pendente —
-//    por isso não há nada para derivar. Se um fluxo de convite for
-//    criado, chamar notificarConviteGrupo(uidDestino, grupo.nome,
-//    grupo.id, nomeExibicao(usuarioDados)) no momento do convite. Como
-//    alternativa imediata, chamar notificarConviteGrupo() dentro de
-//    handleAdicionarMembroPorUid para avisar "você entrou no clã X"
-//    (o texto do helper cobre os dois casos).
+// 2. Convite para grupo / entrada em clã — FEITO (convite com aceite):
+//    o líder convida em src/utils/convitesCla.js (convidarParaCla), que
+//    chama notificarConviteGrupo() no momento do convite; o convidado
+//    aceita/recusa na tela Clãs (seção "Convites para clãs").
 //
 // 3. Conquista desbloqueada (inclui 'Dia Perfeito')
 //    Arquivo: src/screens/ConquistasScreen.jsx
