@@ -9,6 +9,7 @@ import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import FeedAmigos from '../components/FeedAmigos'
+import { ModalDesafiarDuelo } from '../components/ModalDuelo'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
   collection, 
@@ -70,6 +71,8 @@ export default function AmigosScreen({ onNavigate, context }) {
   // Uids de amigos com quem já existe um duelo ativo nesta semana
   const [duelosAtivosUids, setDuelosAtivosUids] = useState(new Set())
   const [desafiandoUid, setDesafiandoUid] = useState(null)
+  // Amigo aguardando confirmação no pop-up de duelo (null = fechado)
+  const [amigoParaDesafiar, setAmigoParaDesafiar] = useState(null)
   // Ids dos chats privados que o usuário logado apagou só para si
   // (campo ocultoPor no documento chats_privados/{chatId})
   const [chatsOcultos, setChatsOcultos] = useState(new Set())
@@ -425,7 +428,9 @@ export default function AmigosScreen({ onNavigate, context }) {
     }
   }
 
-  // 8b. Desafiar amigo para um duelo 1x1 na semana atual
+  // 8b. Desafiar amigo para um duelo 1x1 na semana atual. O botão só
+  // abre o pop-up de benefícios (ModalDesafiarDuelo); o envio de verdade
+  // acontece aqui, ao confirmar no pop-up.
   const handleDesafiarAmigo = async (amigo) => {
     if (!user?.uid || amigo.id === user.uid) return
     if (duelosAtivosUids.has(amigo.id)) {
@@ -440,6 +445,7 @@ export default function AmigosScreen({ onNavigate, context }) {
       return
     }
     await recarregarDuelosAtivos()
+    setAmigoParaDesafiar(null)
     toast.showToast(`Desafio enviado para ${nomeExibicao(amigo)}!`, 'success')
   }
 
@@ -956,7 +962,7 @@ export default function AmigosScreen({ onNavigate, context }) {
 
                     <div className="flex items-center gap-2 shrink-0">
                       <button
-                        onClick={() => handleDesafiarAmigo(amigo)}
+                        onClick={() => setAmigoParaDesafiar(amigo)}
                         disabled={duelosAtivosUids.has(amigo.id) || desafiandoUid === amigo.id}
                         className={`font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1 border whitespace-nowrap shrink-0 ${
                           duelosAtivosUids.has(amigo.id)
@@ -1020,6 +1026,14 @@ export default function AmigosScreen({ onNavigate, context }) {
           )}
         </div>
       )}
+
+      {/* Pop-up de benefícios antes de enviar o desafio de duelo */}
+      <ModalDesafiarDuelo
+        amigo={amigoParaDesafiar}
+        enviando={Boolean(amigoParaDesafiar) && desafiandoUid === amigoParaDesafiar.id}
+        onDesafiar={() => amigoParaDesafiar && handleDesafiarAmigo(amigoParaDesafiar)}
+        onCancelar={() => setAmigoParaDesafiar(null)}
+      />
     </section>
   )
 }

@@ -27,6 +27,7 @@ const ConviteScreen = lazy(() => import('./screens/ConviteScreen'));
 const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import CentroNotificacoes from './components/CentroNotificacoes';
+import { PopupConviteDuelo } from './components/ModalDuelo';
 import Tutorial from './components/Tutorial';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
@@ -344,6 +345,9 @@ export default function App() {
 
       {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
       <Tutorial />
+
+      {/* Pop-up de convite de duelo recebido (aceitar/recusar) */}
+      <PopupConviteDuelo />
 
       {/* Barra de menu fixa na parte inferior */}
       <BottomNav abaAtiva={abaAtiva === 'chat' ? (navContext?.tipo === 'grupo' ? 'grupos' : 'amigos') : (ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home')} onNavigate={handleNavigate} />
