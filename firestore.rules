@@ -273,27 +273,26 @@ service cloud.firestore {
       function updateProprio(uid) {
         let chaves = request.resource.data.diff(resource.data).affectedKeys();
         let novo = request.resource.data;
-        return chaves.hasOnly([
-            'nome', 'nickname', 'photoURL', 'photoCheckinURL', 'fcmTokens',
-            'xp', 'xpTemporada', 'moedas', 'forca', 'resistencia', 'disciplina',
-            'checkinsTotal', 'streak', 'dataUltimoCheckin', 'dataUltimaAtividade',
-            'metasConcluidasHoje', 'historicoDias', 'treinoAtual', 'treinoMensal',
-            'planoAlimentar', 'conquistas', 'amigos', 'tutorialVisto',
-            'exigeVerificacaoEmail', 'emailVerificado', 'mesXp',
-            'xpMensal', 'mesTemporada', 'passosHoje', 'missaoConcluidaEm',
-            'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
-            'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
-            'itensEquipados', 'ultimaPosicaoRanking', 'escudos',
-            'caixasAbertas',
-            'notificacoesConquistasSincronizadas',
-            'notificacoesDispensadas',
-            // FUNC-4: resgates de convite (nunca `indicadoPor` — ele só
-            // nasce na criação e nunca muda).
-            'bonusConviteRecebido', 'convitesResgatados',
-            'ultimoConviteResgatado',
-            'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
-            'pesoSemanaRegistro', 'objetivo'
-          ])
+        // A allowlist vai como string com split(','): uma lista literal
+        // de ~50 elementos conta ~50 expressões no orçamento de
+        // avaliação das regras (limite 1000) em TODA escrita; a string
+        // conta como uma. Mesmo truque em idsCatalogo/poolItemDoDia.
+        // (Bug da caixa misteriosa, 11 dez 2026: o caminho de compra
+        // estourava o orçamento e negava compras legítimas.)
+        return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
+            + 'fcmTokens,xp,xpTemporada,moedas,forca,resistencia,disciplina,'
+            + 'checkinsTotal,streak,dataUltimoCheckin,dataUltimaAtividade,'
+            + 'metasConcluidasHoje,historicoDias,treinoAtual,treinoMensal,'
+            + 'planoAlimentar,conquistas,amigos,tutorialVisto,'
+            + 'exigeVerificacaoEmail,emailVerificado,mesXp,xpMensal,'
+            + 'mesTemporada,passosHoje,missaoConcluidaEm,bonusDiaPerfeitoEm,'
+            + 'ligaMesAnterior,academia,ultimoCheckinLocalizacao,'
+            + 'itensComprados,itemEquipado,itensEquipados,'
+            + 'ultimaPosicaoRanking,escudos,caixasAbertas,'
+            + 'notificacoesConquistasSincronizadas,notificacoesDispensadas,'
+            + 'bonusConviteRecebido,convitesResgatados,'
+            + 'ultimoConviteResgatado,email,historicoPeso,historicoFotos,'
+            + 'evolucaoCorporal,pesoSemanaRegistro,objetivo').split(','))
           && !chaves.hasAny(['uid', 'criadoEm'])
           && (!chaves.hasAny(['email']) || !('email' in novo))
           && (!chaves.hasAny(['historicoPeso']) || !('historicoPeso' in novo))
@@ -341,14 +340,25 @@ service cloud.firestore {
           && (!chaves.hasAny(['ligaMesAnterior']) || !('ligaMesAnterior' in novo))
           && (!chaves.hasAny(['fcmTokens']) || !('fcmTokens' in novo))
           && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
-          // AL-3: itensEquipados é validado também quando itensComprados
-          // muda — sem isso, remover da lista um item ainda equipado
-          // deixava o item equipado sem ter sido comprado. A validação
-          // confere contra a lista NOVA. O legado itemEquipado segue
-          // validado só quando ele mesmo muda, para não travar compras
-          // de contas com o campo legado inconsistente (só leitura hoje).
+          // AL-3: itensEquipados é validado quando ele muda, e também
+          // quando itensComprados ENCOLHE sem ele mudar — sem isso,
+          // remover da lista um item ainda equipado deixava o item
+          // equipado sem ter sido comprado. Numa compra comum
+          // (equipados intacto, lista só cresce) a validação é pulada:
+          // a validade anterior se preserva e o orçamento de avaliação
+          // agradece (bug da caixa, 11 dez 2026). Nuance aceita:
+          // remover um item equipado e adicionar outro na mesma escrita
+          // (tamanho não encolhe) pula a conferência — exige já ter
+          // comprado o item equipado; dano cosmético ao próprio dono.
+          // O legado itemEquipado segue validado só quando ele mesmo
+          // muda, para não travar compras de contas com o campo legado
+          // inconsistente (só leitura hoje).
           && (!chaves.hasAny(['itemEquipado']) || itemEquipadoValido())
-          && (!chaves.hasAny(['itensEquipados', 'itensComprados']) || itensEquipadosValidos())
+          && (!chaves.hasAny(['itensEquipados', 'itensComprados'])
+              || (!chaves.hasAny(['itensEquipados'])
+                  && novo.get('itensComprados', []).size()
+                     >= resource.data.get('itensComprados', []).size())
+              || itensEquipadosValidos())
           && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
           && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
           && (!chaves.hasAny(['treinoAtual']) || novo.get('treinoAtual', null) == null || novo.get('treinoAtual', null) is map)
@@ -432,11 +442,20 @@ service cloud.firestore {
       // máximo 10 indicações premiadas (teto antifraude).
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
+        // Caminho rápido primeiro: compras e ganhos normais nem avaliam
+        // os bônus. Os lets ansiosos (diferença de conquistas etc.)
+        // custavam orçamento de avaliação em toda escrita com moedas e,
+        // somados ao resto do caminho de compra, estouravam o limite de
+        // 1000 expressões das regras (bug da caixa, 11 dez 2026).
+        return (dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp'))
+          || moedasBonusValido(dMoedas);
+      }
+
+      function moedasBonusValido(dMoedas) {
         let nNovas = request.resource.data.get('conquistas', []).toSet()
           .difference(resource.data.get('conquistas', []).toSet()).size();
         let ultimoResgate = request.resource.data.get('ultimoConviteResgatado', '');
-        return (dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp'))
-          || (nNovas >= 1 && nNovas <= 8
+        return (nNovas >= 1 && nNovas <= 8
               && deltaNum('xp') == 0 && dMoedas == 50 * nNovas)
           || (deltaNum('xp') == 0 && dMoedas == 100
               && resource.data.get('indicadoPor', null) is string
@@ -525,24 +544,24 @@ service cloud.firestore {
       // moedas). Se um preço ou item mudar no código, mude aqui também.
       // -----------------------------------------------------------------
       function idsCatalogo() {
-        return ['titulo-novato-ouro', 'titulo-guerreiro-academia',
-          'titulo-lenda-ferro', 'titulo-imortal-gym', 'moldura-bronze',
-          'moldura-prata', 'moldura-ouro', 'moldura-diamante', 'tema-fogo',
-          'tema-oceano', 'tema-neon', 'banner-fogo', 'banner-oceano',
-          'banner-neon', 'banner-stickman-biceps',
-          'banner-stickman-agachamento', 'banner-stickman-supino',
-          'banner-stickman-terra', 'banner-stickwoman-agachamento',
-          'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
-          'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul',
-          'cor-nick-roxo', 'emote-forca', 'emote-fogo', 'emote-raio',
-          'emote-bravo', 'emote-trofeu', 'emote-coroa',
-          // Itens femininos (dez/2026, FUNC-7): estavam no catálogo do
-          // código (ITENS_LOJA, 43 itens) mas faltavam aqui — a compra
-          // deles era negada pelas regras publicadas.
-          'titulo-rainha-do-ferro', 'titulo-deusa-do-gym', 'moldura-rosa',
-          'moldura-lilas', 'banner-rosa-choque', 'banner-lilas',
-          'cor-nick-rosa', 'cor-nick-lilas', 'emote-coracao', 'emote-flor',
-          'emote-brilho'];
+        // String com split(',') pelo orçamento de avaliação (ver
+        // updateProprio). 42 ids: 31 do pool + 11 femininos (dez/2026;
+        // estavam no catálogo do código mas faltavam aqui — a compra
+        // deles era negada pelas regras publicadas).
+        return ('titulo-novato-ouro,titulo-guerreiro-academia,'
+          + 'titulo-lenda-ferro,titulo-imortal-gym,moldura-bronze,'
+          + 'moldura-prata,moldura-ouro,moldura-diamante,tema-fogo,'
+          + 'tema-oceano,tema-neon,banner-fogo,banner-oceano,banner-neon,'
+          + 'banner-stickman-biceps,banner-stickman-agachamento,'
+          + 'banner-stickman-supino,banner-stickman-terra,'
+          + 'banner-stickwoman-agachamento,banner-stickwoman-barra,'
+          + 'banner-stickwoman-desenvolvimento,cor-nick-dourado,'
+          + 'cor-nick-vermelho,cor-nick-azul,cor-nick-roxo,emote-forca,'
+          + 'emote-fogo,emote-raio,emote-bravo,emote-trofeu,emote-coroa,'
+          + 'titulo-rainha-do-ferro,titulo-deusa-do-gym,moldura-rosa,'
+          + 'moldura-lilas,banner-rosa-choque,banner-lilas,cor-nick-rosa,'
+          + 'cor-nick-lilas,emote-coracao,emote-flor,emote-brilho')
+          .split(',');
       }
 
       // -----------------------------------------------------------------
@@ -561,17 +580,20 @@ service cloud.firestore {
       // desconto — baixo impacto).
       // -----------------------------------------------------------------
       function poolItemDoDia() {
-        return ['titulo-novato-ouro', 'titulo-guerreiro-academia',
-          'titulo-lenda-ferro', 'titulo-imortal-gym', 'moldura-bronze',
-          'moldura-prata', 'moldura-ouro', 'moldura-diamante', 'tema-fogo',
-          'tema-oceano', 'tema-neon', 'banner-fogo', 'banner-oceano',
-          'banner-neon', 'banner-stickman-biceps',
-          'banner-stickman-agachamento', 'banner-stickman-supino',
-          'banner-stickman-terra', 'banner-stickwoman-agachamento',
-          'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
-          'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul',
-          'cor-nick-roxo', 'emote-forca', 'emote-fogo', 'emote-raio',
-          'emote-bravo', 'emote-trofeu', 'emote-coroa'];
+        // String com split(',') pelo orçamento de avaliação (ver
+        // updateProprio). A ORDEM importa: é o índice seed % 31, igual
+        // ao pool do cliente (src/utils/loja.js).
+        return ('titulo-novato-ouro,titulo-guerreiro-academia,'
+          + 'titulo-lenda-ferro,titulo-imortal-gym,moldura-bronze,'
+          + 'moldura-prata,moldura-ouro,moldura-diamante,tema-fogo,'
+          + 'tema-oceano,tema-neon,banner-fogo,banner-oceano,banner-neon,'
+          + 'banner-stickman-biceps,banner-stickman-agachamento,'
+          + 'banner-stickman-supino,banner-stickman-terra,'
+          + 'banner-stickwoman-agachamento,banner-stickwoman-barra,'
+          + 'banner-stickwoman-desenvolvimento,cor-nick-dourado,'
+          + 'cor-nick-vermelho,cor-nick-azul,cor-nick-roxo,emote-forca,'
+          + 'emote-fogo,emote-raio,emote-bravo,emote-trofeu,emote-coroa')
+          .split(',');
       }
 
       // Preço de catálogo dos 31 itens do pool (só o pool — a oferta
@@ -633,9 +655,12 @@ service cloud.firestore {
         let adicionados = novos.difference(antigos);
         let cobranca = resource.data.get('moedas', 0)
           - request.resource.data.get('moedas', 0);
-        // FUNC-6: itens do dia (UTC hoje e ontem — ver poolItemDoDia).
-        let itemHoje = itemDoDiaEm(request.time);
-        let itemOntem = itemDoDiaEm(request.time - duration.value(1, 'd'));
+        // FUNC-6 (oferta do dia) fica em ofertaDoDiaValida(), chamada só
+        // quando nenhum ramo abaixo casa: montar o pool de 31 itens em
+        // lets ansiosos aqui estourava o orçamento de avaliação das
+        // regras (1000 expressões) e negava compras legítimas acima dos
+        // itens mais baratos — foi o bug da caixa misteriosa em
+        // 11 dez 2026 (compra de 50 passava; 300/1500/caixa, não).
         return adicionados.size() == 0
           || (adicionados.size() <= 3
             && ((adicionados.size() == 1 && (
@@ -656,37 +681,58 @@ service cloud.firestore {
               ))
               || (cobranca == 750 && adicionados.difference(['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'].toSet()).size() == 0)
               || (cobranca == 1300 && adicionados.difference(['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'].toSet()).size() == 0)
-              // FUNC-7: caixa misteriosa — 1 item qualquer do catálogo
-              // (já validado como id do catálogo por
-              // itensCompradosValidos), cobrado 300, com caixasAbertas
-              // +1. RISCO RESIDUAL: a regra não distingue qual item a
+              // FUNC-7: caixa misteriosa — 1 item qualquer do catálogo,
+              // cobrado 300, com caixasAbertas +1. É o único ramo que
+              // aceita qualquer id, então é aqui que o id é conferido
+              // contra o catálogo (os outros ramos já enumeram os ids).
+              // RISCO RESIDUAL: a regra não distingue qual item a
               // caixa sorteou — um usuário avançado poderia comprar
               // QUALQUER item único por 300 escrevendo caixasAbertas+1
               // direto. A proteção real exigiria Cloud Function.
               || (adicionados.size() == 1 && cobranca == 300
-                  && deltaNum('caixasAbertas') == 1)
-              // FUNC-6: oferta do dia — 1 item, cobrado a 80% do preço
-              // do catálogo, para o item do dia UTC de hoje ou de ontem.
-              || (adicionados.size() == 1 && (
-                (adicionados.difference([itemHoje].toSet()).size() == 0
-                  && precoCatalogo(itemHoje) > 0
-                  && cobranca == (precoCatalogo(itemHoje) / 5) * 4)
-                || (adicionados.difference([itemOntem].toSet()).size() == 0
-                  && precoCatalogo(itemOntem) > 0
-                  && cobranca == (precoCatalogo(itemOntem) / 5) * 4)
-              ))
+                  && deltaNum('caixasAbertas') == 1
+                  && adicionados.hasAny(idsCatalogo()))
+              // FUNC-6: oferta do dia — ver ofertaDoDiaValida().
+              || (adicionados.size() == 1
+                  && ofertaDoDiaValida(adicionados, cobranca))
             ));
       }
 
-      // itensComprados: só ids do catálogo, no máximo 100 itens (o
-      // catálogo tem 43), e qualquer adição tem que ser uma compra válida
-      // (ver compraValida). Remover itens próprios continua permitido
-      // (só prejudica quem remove).
+      // FUNC-6: oferta do dia — 1 item, cobrado a 80% do preço do
+      // catálogo, para o item do dia UTC de hoje ou de ontem (ver
+      // poolItemDoDia). Em função separada para o pool só ser montado
+      // nesta escrita específica (orçamento de avaliação — ver o
+      // comentário em compraValida).
+      function ofertaDoDiaValida(adicionados, cobranca) {
+        let itemHoje = itemDoDiaEm(request.time);
+        let precoHoje = precoCatalogo(itemHoje);
+        return (adicionados.difference([itemHoje].toSet()).size() == 0
+            && precoHoje > 0
+            && cobranca == (precoHoje / 5) * 4)
+          || ofertaDeOntemValida(adicionados, cobranca);
+      }
+
+      function ofertaDeOntemValida(adicionados, cobranca) {
+        let itemOntem = itemDoDiaEm(request.time - duration.value(1, 'd'));
+        let precoOntem = precoCatalogo(itemOntem);
+        return adicionados.difference([itemOntem].toSet()).size() == 0
+          && precoOntem > 0
+          && cobranca == (precoOntem / 5) * 4;
+      }
+
+      // itensComprados: no máximo 100 itens (o catálogo tem 42), e
+      // qualquer adição tem que ser uma compra válida (ver
+      // compraValida — cada ramo já limita os ids adicionados ao
+      // catálogo). A conferência da lista INTEIRA contra o catálogo
+      // saiu daqui: custava orçamento de avaliação em toda compra e
+      // negava a compra de contas com resíduo legado na lista (o
+      // cliente limpa o resíduo na própria escrita — limpezaColecao
+      // em src/utils/loja.js). Remover itens próprios continua
+      // permitido (só prejudica quem remove).
       function itensCompradosValidos() {
         let lista = request.resource.data.get('itensComprados', []);
         return lista is list
           && lista.size() <= 100
-          && lista.toSet().difference(idsCatalogo().toSet()).size() == 0
           && compraValida();
       }
 
