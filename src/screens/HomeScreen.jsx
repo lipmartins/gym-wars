@@ -12,7 +12,7 @@ import { executarCheckinDiario } from '../utils/xp'
 import { notificarIndicadorCheckinsCompletos } from '../utils/convites'
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
-import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
+import { isMetaConcluida } from '../utils/metas'
 import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 
@@ -455,44 +455,6 @@ export default function HomeScreen({ onNavigate }) {
     }
   }
 
-  // Cumprir meta direto no card da Home — mesma função da MetasScreen
-  // (utils/metas.js). Depois de concluída, tocar de novo só mostra o toast;
-  // o XP nunca é duplicado nem devolvido.
-  const handleCumprirMeta = async (meta) => {
-    if (!user?.uid) return
-
-    if (isMetaConcluida(usuarioDados, meta)) {
-      toast.showToast(
-        meta.frequencia === 'semanal'
-          ? `Peso já registrado esta semana! +${meta.xp} XP`
-          : `Meta já concluída hoje! +${meta.xp} XP`,
-        'info'
-      )
-      return
-    }
-
-    let pesoKg
-    if (meta.frequencia === 'semanal') {
-      const resposta = pedirPesoKg()
-      if (resposta.cancelado) return
-      if (!resposta.valido) {
-        toast.showToast('Informe um peso válido em kg (ex.: 82,5).', 'error')
-        return
-      }
-      pesoKg = resposta.pesoKg
-    }
-
-    const res = await cumprirMeta({ uid: user.uid, usuarioDados, meta, pesoKg })
-    if (res.sucesso) {
-      toast.showToast(`Meta concluída! +${res.xpGanho} XP`, 'success')
-      if (res.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
-    } else if (res.jaConcluida) {
-      toast.showToast(`Meta já concluída hoje! +${meta.xp} XP`, 'info')
-    } else if (!res.emAndamento) {
-      toast.showToast(res.erro || 'Erro ao salvar progresso da meta.', 'error')
-    }
-  }
-
   const toggleGrupoSelecionado = (grupoId) => {
     setGruposSelecionados((atuais) =>
       atuais.includes(grupoId)
@@ -747,7 +709,7 @@ export default function HomeScreen({ onNavigate }) {
           <p className="text-xs text-gray-400 font-bold">
             <i className="fa-solid fa-list-check text-brand"></i> Metas do Dia:
           </p>
-          <p className="text-[9px] text-gray-500">Toque numa meta para concluí-la e ganhar XP.</p>
+          <p className="text-[9px] text-gray-500">Conclua na aba Metas para ganhar XP.</p>
           <div className="space-y-1 text-[11px] text-gray-300">
             {listaMetas.length === 0 ? (
               <span className="text-gray-500">Sem metas cadastradas.</span>
@@ -755,16 +717,14 @@ export default function HomeScreen({ onNavigate }) {
               listaMetas.map((m) => {
                 const feito = isMetaConcluida(usuarioDados, m)
                 return (
-                  <button
+                  <div
                     key={m.id || m.nome}
-                    onClick={() => handleCumprirMeta(m)}
-                    title={feito ? 'Meta já concluída' : `Concluir: +${m.xp} XP`}
-                    className="w-full flex items-center gap-1.5 text-left rounded px-1 py-2.5 hover:bg-gray-800/70 transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-1.5 text-left rounded px-1 py-2.5"
                   >
                     <i className={`fa-solid ${feito ? 'fa-check text-brand' : 'fa-xmark text-red-500'}`}></i>
                     <span className={feito ? 'line-through text-gray-500' : ''}>{m.nome}</span>
                     <span className="ml-auto text-[10px] text-brand font-bold shrink-0">+{m.xp} XP</span>
-                  </button>
+                  </div>
                 )
               })
             )}
