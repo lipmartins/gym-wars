@@ -361,8 +361,8 @@ export default function PerfilScreen({ onNavigate }) {
               className="hidden"
               onChange={handleTrocarFoto}
             />
-            <span className="text-[10px] text-gray-500 text-center leading-tight max-w-[96px]">
-              {trocandoFoto ? 'Enviando foto...' : 'Toque para trocar a foto'}
+            <span className="text-[10px] text-gray-300 text-center leading-tight max-w-[96px]">
+              {trocandoFoto ? 'Enviando foto...' : 'Trocar foto'}
             </span>
           </div>
           <div className="flex-1 min-w-0">

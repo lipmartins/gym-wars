@@ -281,14 +281,17 @@ export default function TreinoScreen({ onNavigate }) {
                     lista.map((ex, idx) => (
                       <div key={idx} className="flex justify-between items-center bg-gray-900 p-2 rounded border border-gray-800/50">
                         <span className="text-gray-200 font-medium flex-1 min-w-0">{ex}</span>
-                        <button
-                          onClick={() => abrirModalRecorde(ex)}
-                          title="Registrar carga"
-                          className="text-brand text-xs hover:text-white p-1 cursor-pointer flex items-center gap-1 shrink-0"
-                        >
-                          <i className="fa-solid fa-trophy"></i>
-                          <span className="hidden sm:inline">Registrar carga</span>
-                        </button>
+                        {/* Sem "Registrar carga" em dia de descanso. */}
+                        {!ex.trim().toLowerCase().startsWith('descanso') && (
+                          <button
+                            onClick={() => abrirModalRecorde(ex)}
+                            title="Registrar carga"
+                            className="text-brand text-xs hover:text-white p-1 cursor-pointer flex items-center gap-1 shrink-0"
+                          >
+                            <i className="fa-solid fa-trophy"></i>
+                            <span className="hidden sm:inline">Registrar carga</span>
+                          </button>
+                        )}
                         <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 p-1 cursor-pointer shrink-0">
                           <i className="fa-solid fa-trash"></i>
                         </button>

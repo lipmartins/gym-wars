@@ -115,7 +115,23 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
     recarregarAcoes(amigo.id, data)
   }
 
-  if (entradas.length === 0) return null
+  // Sem check-ins de amigos ainda: mostra um estado vazio explicando
+  // (em vez de sumir) para a seção não parecer quebrada — ela enche
+  // sozinha quando um amigo fizer check-in. Sem amigos, some mesmo:
+  // a tela já mostra "Você ainda não possui amigos adicionados".
+  if (entradas.length === 0) {
+    if (amigos.length === 0) return null
+    return (
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
+        <h3 className="font-bold text-white text-xs flex items-center gap-2">
+          <i className="fa-solid fa-heart text-brand"></i> Atividade dos amigos
+        </h3>
+        <p className="text-[11px] text-gray-500">
+          Nenhum amigo fez check-in ainda — quando treinarem, aparece aqui.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">

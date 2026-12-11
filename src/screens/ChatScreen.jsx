@@ -680,7 +680,7 @@ export default function ChatScreen({ context, onNavigate }) {
           value={texto}
           onChange={(e) => { setTexto(e.target.value); ajustarAlturaTextarea() }}
           onKeyDown={handleKeyTextarea}
-          placeholder="Digite sua mensagem... (Enter envia, Shift+Enter quebra a linha)"
+          placeholder="Digite sua mensagem..."
           className="flex-1 bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand resize-none overflow-y-auto max-h-[120px]"
         />
         <button
@@ -696,6 +696,7 @@ export default function ChatScreen({ context, onNavigate }) {
           )}
         </button>
       </div>
+      <p className="text-[10px] text-gray-600 mt-1.5 pl-1">Enter envia • Shift+Enter quebra a linha</p>
     </section>
   )
 }

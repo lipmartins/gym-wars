@@ -35,6 +35,15 @@ export default function RankingScreen({ onNavigate }) {
 
   const amigosUids = usuarioDados?.amigos || []
 
+  // Mês anterior na aba Amigos: só eu + amigos (o snapshot é geral).
+  // O vencedor já aparece no cartão em destaque, então a lista começa
+  // no 2º colocado, com as posições reais (sem duplicar o vencedor).
+  const topMesAnterior = !mesAnterior || !Array.isArray(mesAnterior.top)
+    ? []
+    : deduplicarUsuarios(mesAnterior.top).filter(
+        (d) => aba !== 'amigos' || d.uid === user?.uid || amigosUids.includes(d.uid)
+      )
+
   useEffect(() => {
     let cancelado = false
 
@@ -311,12 +320,14 @@ export default function RankingScreen({ onNavigate }) {
 
         {carregandoMesAnterior ? (
           <p className="text-gray-500 text-sm text-center py-6 animate-pulse">A carregar mês anterior...</p>
-        ) : !mesAnterior || !Array.isArray(mesAnterior.top) || mesAnterior.top.length === 0 ? (
+        ) : topMesAnterior.length === 0 ? (
           <div className="bg-gray-900/40 p-6 rounded-xl border border-gray-800 text-center space-y-2">
             <i className="fa-solid fa-trophy text-3xl text-gray-600"></i>
-            <p className="text-sm text-gray-400 font-bold">Ainda não há mês anterior registrado.</p>
+            <p className="text-sm text-gray-400 font-bold">{mesAnterior ? 'Nenhum amigo no ranking do mês anterior.' : 'Ainda não há mês anterior registrado.'}</p>
             <p className="text-xs text-gray-500">
-              O ranking de cada mês é arquivado na virada do mês. Quando o mês atual terminar, o vencedor aparecerá aqui.
+              {mesAnterior
+                ? 'Seus amigos não entraram no top do mês passado.'
+                : 'O ranking de cada mês é arquivado na virada do mês. Quando o mês atual terminar, o vencedor aparecerá aqui.'}
             </p>
           </div>
         ) : (
@@ -327,7 +338,7 @@ export default function RankingScreen({ onNavigate }) {
 
             {/* Vencedor em destaque */}
             {(() => {
-              const vencedor = mesAnterior.top[0]
+              const vencedor = topMesAnterior[0]
               const isMe = vencedor.uid === user?.uid
               const corNickVencedor = corNickname(vencedor)
               const abrirPerfilVencedor = () => {
@@ -362,12 +373,12 @@ export default function RankingScreen({ onNavigate }) {
               )
             })()}
 
-            {/* Lista do mês anterior (top 10 do snapshot) */}
+            {/* Lista do mês anterior (top 10 do snapshot, sem o vencedor — ele já está no cartão acima) */}
             <div className="space-y-1">
-              {deduplicarUsuarios(mesAnterior.top).slice(0, LIMITE_EXIBICAO).map((d, i) => {
+              {topMesAnterior.slice(1, LIMITE_EXIBICAO + 1).map((d, i) => {
                 const isMe = d.uid === user?.uid
                 const corNick = corNickname(d)
-                const posicao = i + 1
+                const posicao = i + 2
                 const medalha =
                   posicao === 1 ? 'text-yellow-400' : posicao === 2 ? 'text-gray-300' : posicao === 3 ? 'text-orange-400' : 'text-gray-500'
                 const abrirPerfil = () => {
@@ -401,9 +412,9 @@ export default function RankingScreen({ onNavigate }) {
                   </div>
                 )
               })}
-              {mesAnterior.top.length > LIMITE_EXIBICAO && (
+              {topMesAnterior.length > LIMITE_EXIBICAO + 1 && (
                 <p className="text-[11px] text-gray-500 text-center pt-1">
-                  E mais {mesAnterior.top.length - LIMITE_EXIBICAO} guerreiros no ranking de {mesAnterior.mesLabel || mesAnterior.mes}.
+                  E mais {topMesAnterior.length - LIMITE_EXIBICAO - 1} guerreiros no ranking de {mesAnterior.mesLabel || mesAnterior.mes}.
                 </p>
               )}
             </div>

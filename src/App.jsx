@@ -56,18 +56,19 @@ const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 
 
 // Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
-// chat de grupo acende "Clãs"; ranking e loja, alcançados a partir
-// do Perfil, acendem "Perfil"). Não muda rotas.
+// loja, alcançada a partir do Perfil, acende "Perfil"). Não muda
+// rotas. O Ranking TEM botão próprio, então acende ele mesmo. O chat
+// não está no mapa: resolve pelo contexto (grupo -> "Clãs",
+// privado -> "Amigos") no <BottomNav> abaixo.
 const ABA_PARA_BOTTOM_NAV = {
   home: 'home',
   treinos: 'treinos',
   evolucao: 'evolucao',
   amigos: 'amigos',
   grupos: 'grupos',
-  chat: 'grupos',
   perfil: 'perfil',
   'perfil-publico': 'perfil',
-  ranking: 'perfil',
+  ranking: 'ranking',
   loja: 'perfil',
   admin: 'perfil',
   assistente: 'perfil',
@@ -345,7 +346,7 @@ export default function App() {
       <Tutorial />
 
       {/* Barra de menu fixa na parte inferior */}
-      <BottomNav abaAtiva={ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home'} onNavigate={handleNavigate} />
+      <BottomNav abaAtiva={abaAtiva === 'chat' ? (navContext?.tipo === 'grupo' ? 'grupos' : 'amigos') : (ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home')} onNavigate={handleNavigate} />
     </div>
   );
 }
