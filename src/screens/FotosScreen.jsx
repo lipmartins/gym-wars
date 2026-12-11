@@ -99,7 +99,7 @@ export default function FotosScreen() {
           ) : (
             historico.map((f, i) => (
               <div key={i} className="bg-cardBg p-3 rounded-xl border border-gray-800 flex items-center justify-between">
-                <img src={f.foto} alt={f.posicao} className="w-16 h-16 rounded object-cover border border-gray-700" />
+                <img src={f.foto} alt={f.posicao} loading="lazy" className="w-16 h-16 rounded object-cover border border-gray-700" />
                 <div className="text-right">
                   <span className="text-xs font-bold text-brand uppercase block">{f.posicao}</span>
                   <span className="text-[10px] text-gray-400">{f.data}</span>

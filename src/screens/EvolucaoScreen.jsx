@@ -52,6 +52,12 @@ export default function EvolucaoScreen({ onNavigate }) {
   const [carregando, setCarregando] = useState(true)
   const [expandidoId, setExpandidoId] = useState(null)
   const [excluindoId, setExcluindoId] = useState(null)
+  // O histórico inteiro não é renderizado de uma vez: 20 por vez, com
+  // "carregar mais". (O limite na query exigiria mudar
+  // ouvirRegistrosEvolucao em utils/evolucao.js, fora do escopo aqui.)
+  const LIMITE_PAGINA = 20
+  const [qtdVisivel, setQtdVisivel] = useState(LIMITE_PAGINA)
+  const registrosVisiveis = useMemo(() => registros.slice(0, qtdVisivel), [registros, qtdVisivel])
 
   // Comparação entre 2 registros
   const [modoComparar, setModoComparar] = useState(false)
@@ -383,7 +389,7 @@ export default function EvolucaoScreen({ onNavigate }) {
                 {registrosComparacao.map((reg) => (
                   <div key={reg.id} className="w-full h-56 rounded-xl bg-darkBg border border-gray-800 overflow-hidden flex items-center justify-center">
                     {reg[angulo.id] ? (
-                      <img src={reg[angulo.id]} alt={`${angulo.label} — ${formatarDataEvolucao(reg.data)}`} className="w-full h-full object-cover" />
+                      <img src={reg[angulo.id]} alt={`${angulo.label} — ${formatarDataEvolucao(reg.data)}`} loading="lazy" className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-[10px] text-gray-600">Sem foto</span>
                     )}
@@ -430,7 +436,7 @@ export default function EvolucaoScreen({ onNavigate }) {
           </div>
         ) : (
           <div className="space-y-4">
-            {registros.map((reg) => {
+            {registrosVisiveis.map((reg) => {
               const expandido = expandidoId === reg.id
               const selecionado = selecionados.includes(reg.id)
               return (
@@ -491,6 +497,14 @@ export default function EvolucaoScreen({ onNavigate }) {
                 </div>
               )
             })}
+            {registros.length > qtdVisivel && (
+              <button
+                onClick={() => setQtdVisivel((q) => q + LIMITE_PAGINA)}
+                className="w-full bg-gray-900/60 border border-gray-800 rounded-xl p-3 text-sm font-bold text-gray-200 hover:border-brand transition-colors cursor-pointer"
+              >
+                Carregar mais ({registros.length - qtdVisivel} restantes)
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -509,7 +523,7 @@ function SlotFoto({ titulo, foto, onClicar, onRemover }) {
       >
         {foto ? (
           <>
-            <img src={foto} alt={titulo} className="w-full h-full object-cover" />
+            <img src={foto} alt={titulo} loading="lazy" className="w-full h-full object-cover" />
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -541,7 +555,7 @@ function MiniFoto({ label, src, grande }) {
         }`}
       >
         {src ? (
-          <img src={src} alt={label} className="w-full h-full object-cover" />
+          <img src={src} alt={label} loading="lazy" className="w-full h-full object-cover" />
         ) : (
           <span className="text-[10px] text-gray-600">Sem foto</span>
         )}
