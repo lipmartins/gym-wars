@@ -277,7 +277,7 @@ service cloud.firestore {
             'xpMensal', 'mesTemporada', 'passosHoje', 'missaoConcluidaEm',
             'bonusDiaPerfeitoEm', 'ligaMesAnterior', 'academia',
             'ultimoCheckinLocalizacao', 'itensComprados', 'itemEquipado',
-            'itensEquipados', 'ultimaPosicaoRanking',
+            'itensEquipados', 'ultimaPosicaoRanking', 'escudos',
             'notificacoesConquistasSincronizadas',
             'notificacoesDispensadas',
             'email', 'historicoPeso', 'historicoFotos', 'evolucaoCorporal',
@@ -308,6 +308,9 @@ service cloud.firestore {
           && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 10))
           && (!chaves.hasAny(['checkinsTotal']) || deltaNum('checkinsTotal') == 1 || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
           && (!chaves.hasAny(['streak']) || streakValido())
+          // FUNC-2: escudos de sequência — inteiro 0..3, delta -1..+1
+          // por escrita (compra +1, consumo no check-in -1).
+          && (!chaves.hasAny(['escudos']) || escudosValido())
           && (!chaves.hasAny(['dataUltimoCheckin']) || dataUltimoCheckinValida())
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
           && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
@@ -389,6 +392,16 @@ service cloud.firestore {
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
         return dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp');
+      }
+
+      // FUNC-2 — escudos de sequência: valor novo 0..3 e delta -1..+1
+      // por escrita. A compra (+1, -200 moedas) passa em moedasValido
+      // (queda de até 1.500); o consumo no check-in (-1, junto com
+      // +50 XP/+50 moedas) passa em moedasValido e streakValido (+1).
+      function escudosValido() {
+        let novo = request.resource.data.get('escudos', 0);
+        return novo >= 0 && novo <= 3
+          && deltaNum('escudos') >= -1 && deltaNum('escudos') <= 1;
       }
 
       // Streak: só pode virar 1 (recomeço após falhar um dia) ou crescer

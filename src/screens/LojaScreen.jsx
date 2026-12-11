@@ -8,7 +8,7 @@ import {
   ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
   equiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado,
   comprarConjunto, equiparConjunto, presentearItem, presentearConjunto,
-  somaConjunto, economiaConjunto,
+  somaConjunto, economiaConjunto, comprarEscudo, PRECO_ESCUDO, MAX_ESCUDOS,
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -61,6 +61,9 @@ export default function LojaScreen({ onNavigate }) {
   const [compraConcluida, setCompraConcluida] = useState(null) // { tipo: 'item'|'conjunto', item|conjunto, jaEquipado? }
 
   const moedas = usuarioDados?.moedas || 0
+  const escudos = usuarioDados?.escudos || 0
+  // FUNC-2: compra de escudo de sequência (máx. 3 acumulados).
+  const [comprandoEscudo, setComprandoEscudo] = useState(false)
   const comprados = useMemo(
     () => new Set(Array.isArray(usuarioDados?.itensComprados) ? usuarioDados.itensComprados : []),
     [usuarioDados]
@@ -240,6 +243,28 @@ export default function LojaScreen({ onNavigate }) {
       await handleEquipar(compraConcluida.item)
     }
     setCompraConcluida(null)
+  }
+
+  // FUNC-2: compra de escudo — protege a sequência se você perder um
+  // dia (o escudo é consumido no próximo check-in após o gap).
+  const handleComprarEscudo = async () => {
+    if (!user?.uid || comprandoEscudo) return
+    if (escudos >= MAX_ESCUDOS) return
+    if (moedas < PRECO_ESCUDO) {
+      showToast(`Faltam ${PRECO_ESCUDO - moedas} moedas para comprar o escudo.`, 'error')
+      return
+    }
+    setComprandoEscudo(true)
+    try {
+      const resultado = await comprarEscudo(user.uid)
+      if (resultado.sucesso) {
+        showToast('Escudo comprado! Sua sequência está protegida.', 'success')
+      } else {
+        showToast(resultado.erro || 'Não foi possível comprar o escudo.', 'error')
+      }
+    } finally {
+      setComprandoEscudo(false)
+    }
   }
 
   // Comprar moedas (Mercado Pago, Pix ou cartão): cria o pagamento no
@@ -509,6 +534,41 @@ export default function LojaScreen({ onNavigate }) {
           <i className="fa-solid fa-shield-halved"></i>
           Comprar aqui NÃO gasta o seu XP — o ranking continua intacto. Só as moedas são gastas.
         </p>
+      </div>
+
+      {/* FUNC-2: Escudo de sequência — card compacto no topo da Loja. */}
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
+        <div className="flex items-center gap-3">
+          <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 bg-sky-500/15 text-sky-400">
+            <i className="fa-solid fa-shield-halved"></i>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-white text-sm leading-tight">Escudo de sequência</p>
+            <p className="text-[11px] text-gray-400">Protege sua sequência se você perder um dia.</p>
+          </div>
+          <span className="text-[11px] font-bold text-sky-400 whitespace-nowrap">
+            Você tem {escudos}
+          </span>
+        </div>
+        {escudos >= MAX_ESCUDOS ? (
+          <span className="w-full bg-gray-900 border border-gray-700 text-gray-400 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center">
+            Máximo de {MAX_ESCUDOS} escudos
+          </span>
+        ) : (
+          <button
+            onClick={handleComprarEscudo}
+            disabled={comprandoEscudo}
+            className="w-full bg-gray-900 border border-gray-700 font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs text-white hover:border-brand transition-colors disabled:opacity-50 whitespace-nowrap"
+          >
+            {comprandoEscudo
+              ? 'Comprando...'
+              : (
+                <>
+                  <i className="fa-solid fa-coins text-brand"></i> Comprar • {PRECO_ESCUDO} moedas
+                </>
+              )}
+          </button>
+        )}
       </div>
 
       {/* Comprar moedas (Mercado Pago, Pix ou cartão): pacotes no topo da

@@ -381,6 +381,11 @@ export default function HomeScreen({ onNavigate }) {
         'success'
       )
 
+      // FUNC-2: o escudo salvou a sequência (havia um gap > 1 dia).
+      if (res.escudoUsado) {
+        toast.showToast('🛡️ Seu escudo salvou sua sequência!', 'success')
+      }
+
       // Aviso de localização adiado: só agora, junto ao resultado do
       // check-in, e o selo do card indica que ficou "sem verificação".
       if (!verificada && localizacaoErroRef.current) {
@@ -562,6 +567,11 @@ export default function HomeScreen({ onNavigate }) {
                 <span className="text-xs font-bold text-orange-400 block">
                   <i className="fa-solid fa-fire"></i> {usuarioDados?.streak || 0} dias
                 </span>
+                {(usuarioDados?.escudos || 0) > 0 && (
+                  <span className="text-[11px] font-bold text-sky-400 block">
+                    <i className="fa-solid fa-shield-halved"></i> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
+                  </span>
+                )}
                 <span className="text-[10px] text-gray-500">Sequência Atual</span>
               </div>
             </div>

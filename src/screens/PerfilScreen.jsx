@@ -517,6 +517,11 @@ export default function PerfilScreen({ onNavigate }) {
               <i className="fa-solid fa-fire text-orange-400"></i> Sequência
             </p>
             <p className="text-base font-bold text-white">{usuarioDados?.streak || 0} dias</p>
+            {(usuarioDados?.escudos || 0) > 0 && (
+              <p className="text-[11px] font-bold text-sky-400">
+                <i className="fa-solid fa-shield-halved"></i> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
+              </p>
+            )}
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">

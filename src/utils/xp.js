@@ -120,7 +120,7 @@ export function urlFotoCheckinValida(urlFoto) {
  * @param {string} uid
  * @param {string} urlFoto - URL da foto do check-in (Firebase Storage ou data:image/)
  * @param {{ lat: number|null, lng: number|null, verificada: boolean, distanciaM: number|null, data: string } | null} [localizacao]
- * @returns {Promise<{ sucesso: boolean, jaFeitoHoje?: boolean, erro?: string }>}
+ * @returns {Promise<{ sucesso: boolean, jaFeitoHoje?: boolean, escudoUsado?: boolean, erro?: string }>}
  */
 export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
   if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
@@ -159,8 +159,19 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
       }
 
       // Streak: +1 se o último check-in foi ontem; recomeça em 1 caso contrário.
+      // FUNC-2 (escudo): se o último check-in é MAIS ANTIGO que ontem
+      // (gap > 1 dia) e há escudos, o escudo é consumido e o streak
+      // continua (+1) em vez de recomeçar. No PRIMEIRO check-in (sem
+      // dataUltimoCheckin) nunca há consumo — não há sequência a salvar.
+      const ultimoCheckin = dados.dataUltimoCheckin
+      const temGap = typeof ultimoCheckin === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(ultimoCheckin)
+        && ultimoCheckin < ontem
+      const escudoUsado = temGap && (dados.escudos || 0) > 0
       const novoStreak =
-        dados.dataUltimoCheckin === ontem ? (dados.streak || 0) + 1 : 1
+        dados.dataUltimoCheckin === ontem || escudoUsado
+          ? (dados.streak || 0) + 1
+          : 1
 
       // Primeira ação do dia: descarta o array de metas do dia anterior.
       const primeiraAcaoDoDia = dados.dataUltimaAtividade !== hoje
@@ -177,6 +188,7 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         dataUltimoCheckin: hoje,
         dataUltimaAtividade: hoje,
         ...(primeiraAcaoDoDia ? { metasConcluidasHoje: [] } : {}),
+        ...(escudoUsado ? { escudos: increment(-1) } : {}),
       })
 
       // AL-8/AL-11: localização do check-in dentro da MESMA transação,
@@ -200,7 +212,7 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         )
       }
 
-      return { sucesso: true }
+      return { sucesso: true, escudoUsado }
     })
 
     return resultado

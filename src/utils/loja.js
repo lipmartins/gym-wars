@@ -599,6 +599,58 @@ export async function comprarItem(uid, item) {
   }
 }
 
+// --- Escudo de sequência (FUNC-2) ---
+// Consumível, NÃO é item de ITENS_LOJA nem entra em itensComprados:
+// protege a sequência (streak) quando o usuário perde um dia — o
+// consumo acontece dentro da transação do check-in (src/utils/xp.js).
+export const PRECO_ESCUDO = 200
+export const MAX_ESCUDOS = 3
+
+/**
+ * Compra um escudo de sequência: desconta 200 moedas e soma 1 escudo
+ * (máximo 3 acumulados). Transação com guardas: escudos < 3 e moedas
+ * suficientes. NUNCA mexe em xp/xpTemporada.
+ * @param {string} uid
+ * @returns {Promise<{ sucesso: boolean, erro?: string }>}
+ */
+export async function comprarEscudo(uid) {
+  if (!uid) return { sucesso: false, erro: 'Usuário não autenticado' }
+
+  try {
+    const resultado = await runTransaction(db, async (txn) => {
+      const userRef = doc(db, 'users', uid)
+      const snap = await txn.get(userRef)
+
+      if (!snap.exists()) {
+        return { sucesso: false, erro: 'Perfil não encontrado.' }
+      }
+
+      const dados = snap.data()
+      const escudos = dados.escudos || 0
+      if (escudos >= MAX_ESCUDOS) {
+        return { sucesso: false, erro: `Você já tem o máximo de ${MAX_ESCUDOS} escudos.` }
+      }
+
+      const moedas = dados.moedas || 0
+      if (moedas < PRECO_ESCUDO) {
+        return { sucesso: false, erro: 'Moedas insuficientes. Ganhe mais XP para juntar moedas.' }
+      }
+
+      txn.update(userRef, {
+        moedas: increment(-PRECO_ESCUDO),
+        escudos: increment(1),
+      })
+
+      return { sucesso: true }
+    })
+
+    return resultado
+  } catch (err) {
+    console.error('Erro ao comprar escudo:', err)
+    return { sucesso: false, erro: 'Erro ao comprar o escudo. Tente novamente.' }
+  }
+}
+
 /**
  * Item equipado de um tipo para um perfil (doc users/{uid}).
  * Lê `itensEquipados[tipo]`; se o tipo não estiver lá, cai para o
