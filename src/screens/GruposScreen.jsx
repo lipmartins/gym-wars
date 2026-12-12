@@ -8,10 +8,8 @@ import {
   onSnapshot,
   query,
   where,
-  updateDoc,
   doc,
   deleteDoc,
-  arrayUnion,
   arrayRemove,
   getDoc,
   getDocs,
@@ -24,9 +22,10 @@ import { corNickname } from '../utils/loja'
 import {
   cancelarConviteCla,
   convidarParaCla,
-  invalidarConviteCla,
+  idConviteCla,
   responderConviteCla,
 } from '../utils/convitesCla'
+import Modal from '../components/Modal'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -55,6 +54,12 @@ export default function GruposScreen({ onNavigate }) {
   const [convitesRecebidos, setConvitesRecebidos] = useState([])
   const [convitesEnviados, setConvitesEnviados] = useState([])
   const [respondendoConvite, setRespondendoConvite] = useState(null)
+  // Confirmação dentro do app para sair/remover/apagar clã. Antes era
+  // window.confirm: em alguns ambientes (PWA/automação) o diálogo
+  // nativo é dispensado sem aparecer e o clique morria em silêncio —
+  // sem confirmação, sem toast, sem sair do clã (validação 12 dez).
+  const [confirmacao, setConfirmacao] = useState(null)
+  const [executandoConfirmacao, setExecutandoConfirmacao] = useState(false)
 
   // Espelho de grupoSelecionado para uso dentro do onSnapshot sem
   // incluí-lo nas dependências (evitaria recriar a escuta em loop)
@@ -260,32 +265,29 @@ export default function GruposScreen({ onNavigate }) {
   // apagar qualquer mensagem do clã) e só depois o documento do clã:
   // se o documento fosse apagado antes, as mensagens ficariam órfãs
   // e sem permissão de exclusão pelo cliente.
-  const handleApagarGrupo = async (grupo) => {
+  const handleApagarGrupo = (grupo) => {
     if (grupo.criadorUid !== user.uid) {
       return toast.showToast('Apenas o líder pode apagar o clã.', 'error')
     }
+    setConfirmacao({ tipo: 'apagar', grupo })
+  }
 
-    if (!window.confirm(`Tem certeza que deseja apagar o clã "${grupo.nome}"? O chat e os membros serão apagados juntos.`)) return
-
-    try {
-      // Mensagens em lotes de 400 (o teto do lote é 500 escritas).
-      let restam = true
-      while (restam) {
-        const snap = await getDocs(query(collection(db, 'grupos', grupo.id, 'mensagens'), limit(400)))
-        if (snap.empty) {
-          restam = false
-          break
-        }
-        const lote = writeBatch(db)
-        snap.docs.forEach((d) => lote.delete(d.ref))
-        await lote.commit()
+  const executarApagarGrupo = async (grupo) => {
+    // Mensagens em lotes de 400 (o teto do lote é 500 escritas).
+    let restam = true
+    while (restam) {
+      const snap = await getDocs(query(collection(db, 'grupos', grupo.id, 'mensagens'), limit(400)))
+      if (snap.empty) {
+        restam = false
+        break
       }
-      await deleteDoc(doc(db, 'grupos', grupo.id))
-      setGrupoSelecionado(null)
-      toast.showToast('Clã apagado com sucesso.', 'info')
-    } catch (err) {
-      toast.showToast('Erro ao apagar o clã.', 'error')
+      const lote = writeBatch(db)
+      snap.docs.forEach((d) => lote.delete(d.ref))
+      await lote.commit()
     }
+    await deleteDoc(doc(db, 'grupos', grupo.id))
+    setGrupoSelecionado(null)
+    toast.showToast('Clã apagado com sucesso.', 'info')
   }
 
   // Convidar Membro pelo UID (Clique direto da Lista)
@@ -360,7 +362,7 @@ export default function GruposScreen({ onNavigate }) {
   // o clã pelo app). A transferência de liderança ainda não existe no
   // app, então o líder só sai apagando o clã. A regra do Firestore
   // permite que um membro remova só o próprio uid (ver firestore.rules).
-  const handleSairDoCla = async (grupo) => {
+  const handleSairDoCla = (grupo) => {
     if (!grupo || !user?.uid) return
     if (grupo.criadorUid === user.uid) {
       return toast.showToast(
@@ -368,25 +370,28 @@ export default function GruposScreen({ onNavigate }) {
         'error'
       )
     }
-    if (!window.confirm(`Sair do clã "${grupo.nome}"? Você deixará de ver o chat do clã.`)) return
+    setConfirmacao({ tipo: 'sair', grupo })
+  }
 
-    try {
-      await updateDoc(doc(db, 'grupos', grupo.id), {
-        membros: arrayRemove(user.uid)
-      })
-      // Apaga o convite aceito: sem isso ele continuava válido e dava
-      // para voltar ao clã sozinho pela auto-adição.
-      await invalidarConviteCla({ grupoId: grupo.id, uid: user.uid })
-      setGrupoSelecionado(null)
-      toast.showToast('Você saiu do clã.', 'info')
-    } catch (err) {
-      toast.showToast('Erro ao sair do clã.', 'error')
-    }
+  const executarSairDoCla = async (grupo) => {
+    // Lote atômico: remover-se de `membros` + apagar o convite aceito
+    // (sem apagar, ele continuava válido e dava para voltar ao clã
+    // sozinho pela auto-adição). Se qualquer escrita for negada, nada
+    // muda e o erro aparece — antes o delete do convite era
+    // best-effort silencioso depois da remoção.
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'grupos', grupo.id), {
+      membros: arrayRemove(user.uid)
+    })
+    lote.delete(doc(db, 'convites_cla', idConviteCla(grupo.id, user.uid)))
+    await lote.commit()
+    setGrupoSelecionado(null)
+    toast.showToast('Você saiu do clã.', 'info')
   }
 
   // Remover Membro do Clã
   // M-5: só o criador (líder) do clã remove membros.
-  const handleRemoverMembro = async (membroUid) => {
+  const handleRemoverMembro = (membroUid) => {
     if (!grupoSelecionado) return
     if (grupoSelecionado.criadorUid !== user?.uid) {
       return toast.showToast('Só o líder do clã pode remover membros.', 'error')
@@ -397,18 +402,42 @@ export default function GruposScreen({ onNavigate }) {
     if (membroUid === user?.uid) {
       return toast.showToast('O líder não pode remover a si mesmo do clã.', 'error')
     }
-    if (!window.confirm('Deseja remover este membro do clã?')) return
+    setConfirmacao({ tipo: 'remover', grupo: grupoSelecionado, membroUid })
+  }
 
+  const executarRemoverMembro = async (grupo, membroUid) => {
+    // Mesmo lote atômico da saída: remove de `membros` e apaga o
+    // convite aceito do removido (senão ele se readicionava sozinho).
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'grupos', grupo.id), {
+      membros: arrayRemove(membroUid)
+    })
+    lote.delete(doc(db, 'convites_cla', idConviteCla(grupo.id, membroUid)))
+    await lote.commit()
+    toast.showToast('Membro removido do clã.', 'info')
+  }
+
+  // Executa a ação confirmada no modal; falha vira toast de erro
+  // honesto (nada de clique silencioso) e o modal continua aberto
+  // para tentar de novo.
+  const handleConfirmarAcao = async () => {
+    if (!confirmacao || executandoConfirmacao) return
+    setExecutandoConfirmacao(true)
     try {
-      await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
-        membros: arrayRemove(membroUid)
-      })
-      // Apaga o convite aceito do removido: sem isso ele podia se
-      // readicionar sozinho (auto-adição com convite aceito).
-      await invalidarConviteCla({ grupoId: grupoSelecionado.id, uid: membroUid })
-      toast.showToast('Membro removido do clã.', 'info')
+      if (confirmacao.tipo === 'sair') await executarSairDoCla(confirmacao.grupo)
+      else if (confirmacao.tipo === 'remover') await executarRemoverMembro(confirmacao.grupo, confirmacao.membroUid)
+      else if (confirmacao.tipo === 'apagar') await executarApagarGrupo(confirmacao.grupo)
+      setConfirmacao(null)
     } catch (err) {
-      toast.showToast('Erro ao remover membro.', 'error')
+      console.error('Erro na ação do clã:', err)
+      const mensagens = {
+        sair: 'Não foi possível sair do clã. Tente de novo.',
+        remover: 'Não foi possível remover o membro. Tente de novo.',
+        apagar: 'Não foi possível apagar o clã. Tente de novo.',
+      }
+      toast.showToast(mensagens[confirmacao.tipo] || 'Não foi possível concluir. Tente de novo.', 'error')
+    } finally {
+      setExecutandoConfirmacao(false)
     }
   }
 
@@ -746,6 +775,53 @@ export default function GruposScreen({ onNavigate }) {
           </div>
         )}
       </div>
+
+      {/* Confirmação (sair/remover/apagar) dentro do app — substitui o
+          window.confirm, que podia ser dispensado sem aparecer. */}
+      <Modal
+        open={!!confirmacao}
+        onClose={() => { if (!executandoConfirmacao) setConfirmacao(null) }}
+        title={
+          confirmacao?.tipo === 'sair'
+            ? 'Sair do clã'
+            : confirmacao?.tipo === 'remover'
+              ? 'Remover membro'
+              : 'Apagar clã'
+        }
+      >
+        <p className="text-sm text-gray-300">
+          {confirmacao?.tipo === 'sair' &&
+            `Sair do clã "${confirmacao.grupo.nome}"? Você deixará de ver o chat do clã.`}
+          {confirmacao?.tipo === 'remover' &&
+            'Deseja remover este membro do clã?'}
+          {confirmacao?.tipo === 'apagar' &&
+            `Tem certeza que deseja apagar o clã "${confirmacao.grupo.nome}"? O chat e os membros serão apagados juntos.`}
+        </p>
+        <div className="flex gap-2 mt-4">
+          <button
+            type="button"
+            onClick={() => setConfirmacao(null)}
+            disabled={executandoConfirmacao}
+            className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold px-3 py-2.5 rounded-lg text-xs hover:border-gray-500 disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmarAcao}
+            disabled={executandoConfirmacao}
+            className="flex-1 bg-red-500 text-white font-bold px-3 py-2.5 rounded-lg text-xs hover:bg-red-600 disabled:opacity-50"
+          >
+            {executandoConfirmacao
+              ? 'Aguarde...'
+              : confirmacao?.tipo === 'sair'
+                ? 'Sair do clã'
+                : confirmacao?.tipo === 'remover'
+                  ? 'Remover'
+                  : 'Apagar clã'}
+          </button>
+        </div>
+      </Modal>
     </section>
   )
 }

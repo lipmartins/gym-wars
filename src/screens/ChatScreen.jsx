@@ -64,6 +64,23 @@ export default function ChatScreen({ context, onNavigate }) {
 
   const { tipo, id, nome } = context || {}
 
+  // Nome do título: notificações antigas abriam o chat sem o nickname
+  // do remetente (título "Chat com Conversa"). Sem nome válido no
+  // contexto, busca o perfil do outro participante.
+  const [nomeResolvido, setNomeResolvido] = useState(null)
+  useEffect(() => {
+    setNomeResolvido(null)
+    if (tipo !== 'privado' || !id || (nome && nome !== 'Conversa')) return undefined
+    let ativo = true
+    getDoc(doc(db, 'users', id))
+      .then((snap) => {
+        if (ativo && snap.exists()) setNomeResolvido(nomeExibicao(snap.data()))
+      })
+      .catch((err) => console.error('Erro ao buscar nome do chat:', err))
+    return () => { ativo = false }
+  }, [tipo, id, nome])
+  const nomeExibido = nome && nome !== 'Conversa' ? nome : (nomeResolvido || 'Atleta')
+
   // Gera um ID consistente para o chat privado baseado nos dois UIDs em ordem alfabética
   const obterChatIdPrivado = (uid1, uid2) => {
     if (!uid1 || !uid2) return ''
@@ -516,7 +533,7 @@ export default function ChatScreen({ context, onNavigate }) {
         <button onClick={() => (tipo === 'grupo' ? onNavigate('grupos') : onNavigate('amigos', { abaAmigos: 'chats' }))} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
           <i className="fa-solid fa-arrow-left"></i> Voltar
         </button>
-        <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nome}`}</h2>
+        <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nomeExibido}`}</h2>
         {tipo === 'privado' ? (
           // "Apagar só para mim": esconde a conversa da minha lista; a
           // outra pessoa continua vendo tudo.

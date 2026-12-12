@@ -54,6 +54,10 @@ export default function CentroNotificacoes({ onNavigate }) {
   const [carregando, setCarregando] = useState(true)
   // Lista paginada: mostra só as 10 mais recentes, com "ver todas".
   const [mostrarTodas, setMostrarTodas] = useState(false)
+  // Ids que estavam não lidas quando o painel abriu: já são marcadas
+  // como lidas (badge limpa ao abrir), mas mantêm o destaque visual
+  // enquanto o painel está aberto, para a pessoa ver o que era novo.
+  const [novasNaAbertura, setNovasNaAbertura] = useState(() => new Set())
 
   // Escuta em tempo real as notificações do usuário.
   useEffect(() => {
@@ -76,7 +80,40 @@ export default function CentroNotificacoes({ onNavigate }) {
   const naoLidas = useMemo(() => contarNaoLidas(notificacoes), [notificacoes])
   const temNaoLidas = naoLidas > 0
 
-  const handleAbrirFechar = () => setAberto((v) => !v)
+  // Marca como lidas só as notificações EXIBIDAS (as 10 visíveis, ou
+  // todas se "ver todas" estiver expandido). Notificação que chega
+  // com o painel aberto não entra no conjunto e continua não lida —
+  // não some sem ser vista. Antes, abrir o painel não marcava nada e
+  // o badge só limpava no botão manual "Lidas" (validação 12 dez).
+  const marcarExibidasComoLidas = (exibidas) => {
+    if (!user?.uid) return
+    const naoLidasExibidas = exibidas.filter((n) => !n.lida)
+    if (naoLidasExibidas.length === 0) return
+    const ids = new Set(naoLidasExibidas.map((n) => n.id))
+    setNovasNaAbertura((atual) => new Set([...atual, ...ids]))
+    // Otimista: o badge limpa na hora, sem esperar o snapshot voltar.
+    setNotificacoes((lista) =>
+      lista.map((n) => (ids.has(n.id) ? { ...n, lida: true } : n))
+    )
+    marcarTodasComoLidas(user.uid, naoLidasExibidas).catch((err) =>
+      console.error('Erro ao marcar notificações exibidas como lidas:', err)
+    )
+  }
+
+  const handleAbrirFechar = () => {
+    if (!aberto) {
+      setNovasNaAbertura(new Set())
+      marcarExibidasComoLidas(mostrarTodas ? notificacoes : notificacoes.slice(0, 10))
+    }
+    setAberto((v) => !v)
+  }
+
+  const handleAlternarMostrarTodas = () => {
+    // Expandir exibe o restante: o que passou a ser exibido também
+    // conta como visto.
+    if (!mostrarTodas) marcarExibidasComoLidas(notificacoes)
+    setMostrarTodas((v) => !v)
+  }
 
   const handleTocarNotificacao = async (notificacao) => {
     if (!user?.uid) return
@@ -100,10 +137,12 @@ export default function CentroNotificacoes({ onNavigate }) {
       setAberto(false)
       // Notificações antigas gravavam dados.id = destinatário (a
       // própria pessoa): nesse caso o chat certo é com o remetente
-      // (deUid), não consigo mesmo.
+      // (deUid), não consigo mesmo. O nome vai vazio de propósito —
+      // o ChatScreen busca o nickname do remetente (antes ia o
+      // genérico "Conversa" e o título ficava "Chat com Conversa").
       const contextoChat =
         dados.tipo === 'privado' && dados.id === user.uid && notificacao.deUid
-          ? { tipo: 'privado', id: notificacao.deUid, nome: 'Conversa' }
+          ? { tipo: 'privado', id: notificacao.deUid, nome: null }
           : dados
       onNavigate('chat', contextoChat)
       return
@@ -235,6 +274,10 @@ export default function CentroNotificacoes({ onNavigate }) {
                   {notificacoesVisiveis.map((n) => {
                     const Icone = ICONES_POR_TIPO[n.tipo] || Sparkles
                     const meta = metadadosTipo(n.tipo)
+                    // Destaque de "nova": não lida de verdade ou marcada
+                    // como lida ao abrir este painel (badge já limpou,
+                    // mas a pessoa ainda vê o que era novo).
+                    const ehNova = !n.lida || novasNaAbertura.has(n.id)
                     return (
                       // Dois botões IRMÃOS dentro do <li>: o principal
                       // (abre a notificação) e o de excluir. Antes a
@@ -246,7 +289,7 @@ export default function CentroNotificacoes({ onNavigate }) {
                           type="button"
                           onClick={() => handleTocarNotificacao(n)}
                           className={`flex-1 min-w-0 flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-900/60 ${
-                            n.lida ? 'opacity-70' : 'bg-brand/5'
+                            ehNova ? 'bg-brand/5' : 'opacity-70'
                           }`}
                         >
                           <span
@@ -257,8 +300,8 @@ export default function CentroNotificacoes({ onNavigate }) {
                           <span className="flex-1 min-w-0">
                             <span className="flex items-center gap-2">
                               <span className="text-sm font-bold text-white truncate">{n.titulo}</span>
-                              {!n.lida && (
-                                <span className="shrink-0 w-2 h-2 rounded-full bg-brand" title="Não lida" />
+                              {ehNova && (
+                                <span className="shrink-0 w-2 h-2 rounded-full bg-brand" title="Nova" />
                               )}
                             </span>
                             {n.texto && (
@@ -285,7 +328,7 @@ export default function CentroNotificacoes({ onNavigate }) {
                 {notificacoes.length > 10 && (
                   <button
                     type="button"
-                    onClick={() => setMostrarTodas((v) => !v)}
+                    onClick={handleAlternarMostrarTodas}
                     className="w-full py-2.5 text-xs font-bold text-brand hover:bg-gray-900/60 border-t border-gray-800"
                   >
                     {mostrarTodas ? 'Ver menos' : `Ver todas (${notificacoes.length})`}
