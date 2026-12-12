@@ -73,6 +73,11 @@ service cloud.firestore {
     // logado pode fazer (limitadas e ordenadas — nunca uma varredura):
     // - ranking geral: orderBy xp desc, no máximo 50 docs;
     // - arquivo do mês anterior: orderBy xpTemporada desc, no máximo 50;
+    // - arquivamento do ranking mensal: orderBy xpMensal desc, no
+    //   máximo 50 (rankingMensal.js — sem este ramo a consulta do
+    //   arquivamento era negada a usuário comum e o snapshot nunca
+    //   era criado; o perfil público já é legível por logados via
+    //   get, então isto não abre leitura nova, só a ordenação).
     // - busca por nickname (exata ou por prefixo) e checagem de
     //   disponibilidade: orderBy nickname asc, no máximo 25 docs.
     // Qualquer outra listagem (sem orderBy/limit, ou com outra forma) é
@@ -88,6 +93,7 @@ service cloud.firestore {
         && (
           request.query.orderBy.get('xp', '') == 'DESC'
           || request.query.orderBy.get('xpTemporada', '') == 'DESC'
+          || request.query.orderBy.get('xpMensal', '') == 'DESC'
           || (request.query.orderBy.get('nickname', '') == 'ASC' && request.query.limit <= 25)
         );
     }
@@ -155,6 +161,63 @@ service cloud.firestore {
       let p = m.split('-');
       return mesValido(m)
         && int(p[0]) * 12 + int(p[1]) < request.time.year() * 12 + request.time.month();
+    }
+
+    // Mês como número comparável (ano*12+mes). Só chamar depois de
+    // mesValido() — ou com o resultado guardado por mesValido() no
+    // mesmo && (curto-circuito).
+    function mesNumero(m) {
+      let p = m.split('-');
+      return int(p[0]) * 12 + int(p[1]);
+    }
+
+    function mesNumeroDe(tempo) {
+      return tempo.year() * 12 + tempo.month();
+    }
+
+    // Mês corrente com tolerância de fuso: o cliente calcula o mês em
+    // horário local (currentMonthKey) e a regra avalia em UTC. A janela
+    // UTC-12h..UTC+14h cobre qualquer fuso na virada do mês sem aceitar
+    // mês passado/futuro de verdade (no máximo o mês vizinho, e só nas
+    // horas da virada).
+    function mesAtualValido(m) {
+      return mesValido(m)
+        && mesNumero(m) >= mesNumeroDe(request.time - duration.value(12, 'h'))
+        && mesNumero(m) <= mesNumeroDe(request.time + duration.value(14, 'h'));
+    }
+
+    // Mês imediatamente anterior ao corrente (arquivamento mensal):
+    // aceita o anterior ao mês UTC e o anterior ao mês de São Paulo
+    // (UTC-3) — nas 3 primeiras horas do mês UTC, São Paulo ainda está
+    // no mês passado e o "mês anterior" do cliente é UTC-2.
+    function mesAnteriorValido(m) {
+      return mesValido(m)
+        && (mesNumero(m) == mesNumeroDe(request.time) - 1
+            || mesNumero(m) == mesNumeroDe(request.time - duration.value(3, 'h')) - 1);
+    }
+
+    // Segunda-feira (meia-noite UTC, em millis) da semana do instante
+    // dado, por aritmética — NÃO por dayOfWeek(), cuja convenção de
+    // numeração a documentação não garante (ver compraSabadoValida).
+    // 1970-01-01 foi quinta: dias-desde-epoch % 7 == 4 é segunda
+    // (qui=0, sex=1, sáb=2, dom=3, seg=4, ter=5, qua=6).
+    function segundaMillis(tempo) {
+      let dia = tempo.date().toMillis();
+      let resto = (dia / 86400000) % 7;
+      return dia - (resto >= 4 ? resto - 4 : resto + 3) * 86400000;
+    }
+
+    // Semana corrente (duelos): a segunda-feira da semana de São Paulo
+    // (UTC-3, fuso do app), da semana UTC ou da semana de um fuso bem
+    // adiantado (UTC+14) — tolerância só na virada de domingo/segunda.
+    // Semana passada ou futura de verdade não passa: duelo novo (ou
+    // re-desafio) só na semana em que ele vai ser disputado.
+    function semanaCorrenteValida(semanaId) {
+      let ms = timestampDataISO(semanaId).toMillis();
+      return dataISOValida(semanaId)
+        && (ms == segundaMillis(request.time - duration.value(3, 'h'))
+            || ms == segundaMillis(request.time)
+            || ms == segundaMillis(request.time + duration.value(14, 'h')));
     }
 
     // Foto de evolução (B-4): string vazia (ângulo sem foto) ou URL
@@ -237,6 +300,20 @@ service cloud.firestore {
         // define itensComprados (ver AuthContext.criarPerfilUsuarioSeNaoExiste).
         && (!('itensComprados' in request.resource.data)
             || request.resource.data.itensComprados == [])
+        // Item 25: nasce sem XP mensal e sem nada equipado — como
+        // itensComprados nasce vazio, qualquer item equipado na criação
+        // seria um item não comprado. mesXp, se vier, tem formato válido
+        // (o primeiro ganho de XP reinicia o mês se ele não for o
+        // corrente — ver xpMensalValido).
+        && (!('xpMensal' in request.resource.data)
+            || request.resource.data.xpMensal == 0)
+        && (!('mesXp' in request.resource.data)
+            || mesValido(request.resource.data.mesXp))
+        && (!('itensEquipados' in request.resource.data)
+            || request.resource.data.itensEquipados == null
+            || request.resource.data.itensEquipados == {})
+        && (!('itemEquipado' in request.resource.data)
+            || request.resource.data.itemEquipado == null)
         // FUNC-4: quem entrou por link de convite nasce com o uid do
         // indicador em `indicadoPor` (string, opcional — só na criação).
         && (!('indicadoPor' in request.resource.data)
@@ -319,16 +396,24 @@ service cloud.firestore {
           // pois increment() já está aplicado quando a regra avalia).
           && (!chaves.hasAny(['xp']) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 100))
           && (!chaves.hasAny(['xpTemporada']) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 100))
-          && (!chaves.hasAny(['xpMensal']) || xpMensalValido())
+          && (!chaves.hasAny(['xpMensal']) || xpMensalValido(chaves))
           && (!chaves.hasAny(['moedas']) || moedasValido())
           && (!chaves.hasAny(['forca']) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
           && (!chaves.hasAny(['resistencia']) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 10))
           && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 10))
-          && (!chaves.hasAny(['checkinsTotal']) || deltaNum('checkinsTotal') == 1 || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
-          && (!chaves.hasAny(['streak']) || streakValido())
-          // FUNC-2: escudos de sequência — inteiro 0..3, delta -1..+1
-          // por escrita (compra +1, consumo no check-in -1).
-          && (!chaves.hasAny(['escudos']) || escudosValido())
+          // Check-in de verdade: checkinsTotal +1 só junto com uma
+          // dataUltimoCheckin NOVA (dataUltimoCheckinValida exige data
+          // estritamente maior que a anterior e no máximo amanhã UTC).
+          // Sem isso, repetir a escrita farmava checkinsTotal/streak/
+          // escudo no mesmo dia. O preenchimento inicial 0 (campo
+          // ausente, AuthContext) continua livre.
+          && (!chaves.hasAny(['checkinsTotal'])
+              || (deltaNum('checkinsTotal') == 1 && chaves.hasAny(['dataUltimoCheckin']))
+              || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
+          && (!chaves.hasAny(['streak']) || streakValido(chaves))
+          // FUNC-2: escudos de sequência — 0..3; +1 só com -200 moedas
+          // na mesma escrita, -1 só no check-in (ver escudosValido).
+          && (!chaves.hasAny(['escudos']) || escudosValido(chaves))
           // FUNC-7: caixas misteriosas abertas — inteiro >= 0, delta 0 ou +1.
           && (!chaves.hasAny(['caixasAbertas']) || caixasAbertasValido())
           && (!chaves.hasAny(['dataUltimoCheckin']) || dataUltimoCheckinValida())
@@ -346,7 +431,15 @@ service cloud.firestore {
           && (!chaves.hasAny(['academia']) || !('academia' in novo))
           && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || !('ultimoCheckinLocalizacao' in novo))
           && (!chaves.hasAny(['ligaMesAnterior']) || !('ligaMesAnterior' in novo))
-          && (!chaves.hasAny(['fcmTokens']) || !('fcmTokens' in novo))
+          // fcmTokens: só sai do público — deleteField() (caminho do
+          // cliente) ou lista vazia (limpeza legada da migração). Token
+          // nenhum pode ser (re)adicionado aqui: os tokens vivem na
+          // subcoleção privada users/{uid}/fcmTokens. LIMITAÇÃO: campo
+          // legado ainda presente neste documento é legível por qualquer
+          // logado (get do perfil público) até o dono logar e a migração
+          // removê-lo — regras não mascaram campo de documento.
+          && (!chaves.hasAny(['fcmTokens'])
+              || !('fcmTokens' in novo) || novo.get('fcmTokens', []) == [])
           && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
           // AL-3: itensEquipados é validado quando ele muda, e também
           // quando itensComprados ENCOLHE sem ele mudar — sem isso,
@@ -374,7 +467,10 @@ service cloud.firestore {
           && (!chaves.hasAny(['nome']) || (novo.get('nome', '') is string && novo.get('nome', '').size() <= 80))
           && (!chaves.hasAny(['missaoConcluidaEm']) || (novo.get('missaoConcluidaEm', '') is string && novo.get('missaoConcluidaEm', '').size() <= 10))
           && (!chaves.hasAny(['bonusDiaPerfeitoEm']) || (novo.get('bonusDiaPerfeitoEm', '') is string && novo.get('bonusDiaPerfeitoEm', '').size() <= 10))
-          && (!chaves.hasAny(['mesXp']) || (novo.get('mesXp', '') is string && novo.get('mesXp', '').size() <= 7))
+          // mesXp só vira o mês corrente (com tolerância de fuso) —
+          // virar para mês passado/futuro era o caminho para reiniciar
+          // xpMensal fora de hora (ver xpMensalValido).
+          && (!chaves.hasAny(['mesXp']) || mesAtualValido(novo.get('mesXp', '')))
           && (!chaves.hasAny(['photoURL']) || urlValida(novo.get('photoURL', '')))
           && (!chaves.hasAny(['photoCheckinURL']) || urlValida(novo.get('photoCheckinURL', '')))
           && (!chaves.hasAny(['tutorialVisto']) || novo.get('tutorialVisto', false) is bool)
@@ -390,15 +486,24 @@ service cloud.firestore {
           && (!chaves.hasAny(['notificacoesDispensadas']) || (novo.get('notificacoesDispensadas', []) is list && novo.get('notificacoesDispensadas', []).size() <= 500))
           // FUNC-4: resgates de convite — o bônus do indicado só pode
           // virar true uma vez (false→true); a lista de indicados
-          // resgatados só cresce (teto 500); o último resgatado é uma
-          // string curta (uid, ≤ 60).
+          // resgatados é MONOTÔNICA (nunca encolhe — remover um uid e
+          // resgatar de novo pagava +100 em loop), cresce no máximo 1
+          // por escrita e tem teto REAL de 10 (o limite de indicações
+          // premiadas); o último resgatado é uma string curta (uid,
+          // ≤ 60). Quem já passou de 10 por resíduo/forja antiga não
+          // consegue mais mexer na lista — e nem precisa: o teto de
+          // prêmios já foi atingido.
           && (!chaves.hasAny(['bonusConviteRecebido'])
               || (novo.get('bonusConviteRecebido', false) is bool
                   && novo.get('bonusConviteRecebido', false) == true
                   && resource.data.get('bonusConviteRecebido', false) == false))
           && (!chaves.hasAny(['convitesResgatados'])
               || (novo.get('convitesResgatados', []) is list
-                  && novo.get('convitesResgatados', []).size() <= 500))
+                  && novo.get('convitesResgatados', []).size() <= 10
+                  && resource.data.get('convitesResgatados', []).toSet()
+                       .difference(novo.get('convitesResgatados', []).toSet()).size() == 0
+                  && novo.get('convitesResgatados', []).toSet()
+                       .difference(resource.data.get('convitesResgatados', []).toSet()).size() <= 1))
           && (!chaves.hasAny(['ultimoConviteResgatado'])
               || (novo.get('ultimoConviteResgatado', '') is string
                   && novo.get('ultimoConviteResgatado', '').size() >= 1
@@ -421,14 +526,25 @@ service cloud.firestore {
         return request.resource.data.get(campo, 0) - resource.data.get(campo, 0);
       }
 
-      // xpMensal: dentro do mês só cresce até +100 por escrita; na virada
-      // do mês (mesXp mudou) ele recomeça do ganho, em valor absoluto
-      // (0–100) — é assim que incrementosXp() reinicia o mês.
-      function xpMensalValido() {
+      // xpMensal amarrado ao delta de XP da MESMA escrita (item 25):
+      // dentro do mês, xpMensal sobe exatamente o que o XP subiu; na
+      // virada (mesXp mudou para o mês corrente) ele recomeça valendo
+      // exatamente o ganho — é assim que incrementosXp() reinicia o
+      // mês. Antes o delta de xpMensal era livre até +100 por escrita,
+      // sem XP nenhum: liga e ranking mensal farmáveis repetindo a
+      // escrita. mesXp parado num mês que não é o corrente também não
+      // acumula: ganho novo tem que reiniciar o mês.
+      function xpMensalValido(chaves) {
         let novo = request.resource.data.get('xpMensal', 0);
-        return (request.resource.data.get('mesXp', '') != resource.data.get('mesXp', null)
-                && novo >= 0 && novo <= 100)
-          || (deltaNum('xpMensal') >= 0 && deltaNum('xpMensal') <= 100);
+        let dXp = deltaNum('xp');
+        return dXp >= 0 && dXp <= 100
+          && ((chaves.hasAny(['mesXp'])
+                && mesAtualValido(request.resource.data.get('mesXp', ''))
+                && novo == dXp)
+              || (!chaves.hasAny(['mesXp'])
+                  && deltaNum('xpMensal') == dXp
+                  && (dXp == 0
+                      || mesAtualValido(request.resource.data.get('mesXp', '')))));
       }
 
       // Moedas: só crescem junto com o XP (1:1, mesmo teto de +100) e só
@@ -445,9 +561,13 @@ service cloud.firestore {
       // false→true, indicadoPor setado no documento e checkinsTotal >= 3
       // (3 check-ins em dias diferentes — antifraude); (b) recompensa do
       // indicador: +100 moedas com ultimoConviteResgatado apontando
-      // para um doc resgates_convite/{uid}_{indicado} que existe e
-      // cujo indicado ainda NÃO estava em convitesResgatados, com no
-      // máximo 10 indicações premiadas (teto antifraude).
+      // para um doc resgates_convite/{uid}_{indicado} que existe, cujo
+      // indicado ainda NÃO estava em convitesResgatados e ENTRA na
+      // lista nesta mesma escrita (sem isso, repetir a escrita de
+      // +100 sem mexer na lista pagava em loop — o doc de resgate
+      // existe para sempre), com no máximo 10 indicações premiadas
+      // (teto antifraude). A lista é monotônica (updateProprio), então
+      // depois de entrar ele nunca mais sai para pagar de novo.
       function moedasValido() {
         let dMoedas = deltaNum('moedas');
         // Caminho rápido primeiro: compras e ganhos normais nem avaliam
@@ -474,11 +594,20 @@ service cloud.firestore {
               && ultimoResgate is string && ultimoResgate.size() >= 1
               && exists(/databases/$(database)/documents/resgates_convite/$(uid + '_' + ultimoResgate))
               && resource.data.get('convitesResgatados', []).toSet().hasAny([ultimoResgate]) == false
+              && request.resource.data.get('convitesResgatados', []).toSet().hasAny([ultimoResgate])
               && resource.data.get('convitesResgatados', []).size() < 10);
       }
 
       // FUNC-3: conquistas — lista de no máximo 8 ids, todos no conjunto
       // conhecido (o mesmo de CONQUISTAS_IDS em src/utils/rpg.js).
+      // MONOTÔNICA (item 22): id conhecido já desbloqueado nunca sai da
+      // lista — remover e readicionar pagava os +50 de novo em loop
+      // (moedasBonusValido paga pela diferença de conjuntos). A
+      // monotonicidade vale só para ids conhecidos: resíduo legado/
+      // forjado fora do catálogo pode (e deve) ser limpo pelo cliente
+      // (filtrarConquistasValidas), senão a lista travaria para sempre.
+      // O campo real no código é `conquistas` (não
+      // conquistasDesbloqueadas).
       function idsConquistas() {
         return ['primeiro_checkin', 'streak_3', 'streak_7', 'streak_30',
           'lvl_5', 'fotos_5', 'amigos_3', 'meta_perfeita'];
@@ -488,7 +617,10 @@ service cloud.firestore {
         let lista = request.resource.data.get('conquistas', []);
         return lista is list
           && lista.size() <= 8
-          && lista.toSet().difference(idsConquistas().toSet()).size() == 0;
+          && lista.toSet().difference(idsConquistas().toSet()).size() == 0
+          && resource.data.get('conquistas', []).toSet()
+               .intersection(idsConquistas().toSet())
+               .difference(lista.toSet()).size() == 0;
       }
 
       // FUNC-7 — caixas misteriosas abertas: inteiro >= 0, delta 0 ou +1
@@ -501,35 +633,72 @@ service cloud.firestore {
           && (deltaNum('caixasAbertas') == 0 || deltaNum('caixasAbertas') == 1);
       }
 
-      // FUNC-2 — escudos de sequência: valor novo 0..3 e delta -1..+1
-      // por escrita. A compra (+1, -200 moedas) passa em moedasValido
-      // (queda de até 1.500); o consumo no check-in (-1, junto com
-      // +50 XP/+50 moedas) passa em moedasValido e streakValido (+1).
-      function escudosValido() {
+      // FUNC-2 — escudos de sequência: valor novo 0..3. +1 SÓ com
+      // cobrança de exatamente 200 moedas na mesma escrita (comprarEscudo
+      // — antes +1 era grátis repetindo a escrita); -1 SÓ dentro da
+      // escrita de check-in (checkinsTotal +1 e dataUltimoCheckin nova,
+      // como executarCheckinDiario consome); delta 0 é preenchimento/
+      // reescrita do mesmo valor. A compra passa em moedasValido (queda
+      // de até 1.500); o consumo passa em moedasValido/streakValido.
+      function escudosValido(chaves) {
         let novo = request.resource.data.get('escudos', 0);
+        let d = deltaNum('escudos');
         return novo >= 0 && novo <= 3
-          && deltaNum('escudos') >= -1 && deltaNum('escudos') <= 1;
+          && (d == 0
+              || (d == 1 && deltaNum('moedas') == -200)
+              || (d == -1 && deltaNum('checkinsTotal') == 1
+                  && chaves.hasAny(['dataUltimoCheckin'])));
       }
 
-      // Streak: só pode virar 1 (recomeço após falhar um dia) ou crescer
-      // +1 (check-in em dia consecutivo). Documentos antigos sem o campo
-      // podem recebê-lo com 0 (preenchimento inicial) ou 1.
-      function streakValido() {
+      // Streak só muda dentro da escrita de check-in de verdade
+      // (checkinsTotal +1 e dataUltimoCheckin nova — que
+      // dataUltimoCheckinValida amarra a data real, estritamente maior
+      // que a anterior): +1 quando o check-in anterior foi ontem ou
+      // quando um escudo é consumido na mesma escrita para salvar a
+      // sequência após um gap; senão recomeça em 1. É exatamente a
+      // conta de executarCheckinDiario. Antes streak +1 era livre
+      // repetindo a escrita (farm de streak_3/7/30). Documentos
+      // antigos sem o campo podem recebê-lo com 0 (preenchimento
+      // inicial do AuthContext).
+      function streakValido(chaves) {
         let novo = request.resource.data.get('streak', 0);
-        return novo == 1 || novo == resource.data.get('streak', 0) + 1
-          || (novo == 0 && !('streak' in resource.data));
+        let antigo = resource.data.get('streak', 0);
+        let dataAntiga = resource.data.get('dataUltimoCheckin', '');
+        let antigaValida = dataAntiga is string && dataISOValida(dataAntiga);
+        let gapDias = antigaValida
+          ? (timestampDataISO(request.resource.data.get('dataUltimoCheckin', '')).toMillis()
+             - timestampDataISO(dataAntiga).toMillis()) / 86400000
+          : -1;
+        return (novo == 0 && !('streak' in resource.data))
+          || (deltaNum('checkinsTotal') == 1
+              && chaves.hasAny(['dataUltimoCheckin'])
+              && ((novo == antigo + 1
+                    && (gapDias == 1
+                        || (gapDias > 1 && deltaNum('escudos') == -1)))
+                  || (novo == 1 && gapDias != 1 && deltaNum('escudos') != -1)));
       }
 
-      // Check-in (AL-8): a data do último check-in só avança (comparação
-      // lexicográfica de datas ISO 'AAAA-MM-DD'). Data antiga fora do
-      // formato (lixo legado, que o CR-1 permitia) pode ser corrigida
-      // para qualquer data válida; voltar para '' é negado. Junto com o
-      // checkinsTotal só +1 por escrita, isso trava o vai-e-volta de datas.
+      // Check-in (AL-8): a data do último check-in só avança, e de
+      // verdade: estritamente maior que a anterior e no máximo amanhã
+      // UTC (hoje em qualquer fuso adiantado; São Paulo, UTC-3, nunca
+      // passa de hoje UTC). Data futura forjada não vale mais como
+      // check-in, e repetir check-in no mesmo dia não muda a data —
+      // como checkinsTotal/streak/escudo exigem data nova, o farm de
+      // check-in fica limitado a ~1 escrita por dia real. Data antiga
+      // fora do formato ou futura além do teto (lixo legado/forjado)
+      // pode ser corrigida para uma data válida dentro do teto.
+      // Preenchimento inicial '' (campo ausente) é aceito; voltar para
+      // '' depois de ter data, não.
       function dataUltimoCheckinValida() {
         let novo = request.resource.data.get('dataUltimoCheckin', '');
         let antigo = resource.data.get('dataUltimoCheckin', '');
-        return novo is string && dataISOValida(novo)
-          && (antigo == '' || !(antigo is string) || !dataISOValida(antigo) || novo >= antigo);
+        let limite = request.time.toMillis() + 86400000;
+        return (novo == '' && !('dataUltimoCheckin' in resource.data))
+          || (dataISOValida(novo)
+              && timestampDataISO(novo).toMillis() <= limite
+              && (antigo == '' || !(antigo is string) || !dataISOValida(antigo)
+                  || timestampDataISO(antigo).toMillis() > limite
+                  || novo > antigo));
       }
 
       // Amigos (M-2, lado do dono): a adição é limitada a 1 uid por
@@ -1003,13 +1172,16 @@ service cloud.firestore {
           // de verdade (no máximo 2 leituras por ramo — exists + get — e
           // só no ramo do tipo: os outros ramos nem avaliam o get, por
           // curto-circuito). Tipos derivados de si mesmo (conquista,
-          // ranking, desafio) só podem ser criados para si. 'geral'
-          // (ex.: presente da loja) segue sem verificação de evento —
-          // não há doc de origem para ler.
+          // ranking, desafio) só podem ser criados para si. 'geral' é
+          // verificado em geralValida(): destinatário existe, rota só
+          // 'convite'/'loja' e dados só no formato conhecido (indicação)
+          // com valores limitados — antes era o tipo livre para spam/
+          // phishing com payload de até 1 MB em dados.
           && (request.resource.data.tipo != 'convite_amizade' || conviteAmizadeValido(uid))
           && (request.resource.data.tipo != 'convite_grupo' || conviteGrupoValido(uid))
           && (request.resource.data.tipo != 'duelo' || dueloNotificacaoValida(uid))
           && (request.resource.data.tipo != 'mensagem' || mensagemNotificacaoValida(uid))
+          && (request.resource.data.tipo != 'geral' || geralValida(uid))
           && ((request.resource.data.tipo != 'conquista'
                && request.resource.data.tipo != 'ranking_ultrapassado'
                && request.resource.data.tipo != 'desafio_terminando')
@@ -1070,6 +1242,29 @@ service cloud.firestore {
                && origem.split('_').toSet().hasAll([request.auth.uid, uid])
                && request.auth.uid != uid)
               || (dados.get('tipo', '') == 'grupo' && mensagemGrupoValida(origem, uid)));
+      }
+      // 'geral' (item 26): os dois usos reais são o presente da loja
+      // (sem dados, rota 'loja') e o aviso de indicação ao indicador
+      // (dados {tipo:'indicacao', indicadoUid, indicadoNickname}, rota
+      // 'convite' — convites.js). Destinatário tem que existir (1
+      // exists — notificação não é caminho quente) e, na indicação,
+      // quem envia tem que ser o indicado e o destinatário o
+      // indicadoPor dele (1 get no próprio perfil). Qualquer outro
+      // formato de dados/rota é negado: dados novo em 'geral' precisa
+      // entrar aqui de propósito, com limite de tamanho por valor.
+      function geralValida(uid) {
+        let dados = request.resource.data.get('dados', null);
+        return exists(/databases/$(database)/documents/users/$(uid))
+          && request.resource.data.get('rota', null) in [null, 'convite', 'loja']
+          && (dados == null
+              || (dados is map
+                  && dados.keys().hasOnly(['tipo', 'indicadoUid', 'indicadoNickname'])
+                  && dados.get('tipo', '') == 'indicacao'
+                  && dados.get('indicadoUid', '') == request.auth.uid
+                  && dados.get('indicadoNickname', '') is string
+                  && dados.get('indicadoNickname', '').size() <= 60
+                  && get(/databases/$(database)/documents/users/$(request.auth.uid))
+                       .data.get('indicadoPor', null) == uid));
       }
       function mensagemGrupoValida(grupoId, uid) {
         let caminho = /databases/$(database)/documents/grupos/$(grupoId);
@@ -1157,14 +1352,25 @@ service cloud.firestore {
       }
 
       // -----------------------------------------------------------------------
-      // users/{uid}/fcmTokens/{tokenId} — tokens de push (MIGRAÇÃO RECOMENDADA)
+      // users/{uid}/fcmTokens/{tokenId} — tokens de push (só o dono)
       // -----------------------------------------------------------------------
-      // Hoje os tokens ficam no campo users/{uid}.fcmTokens, que é legível por
-      // todos os usuários autenticados. Quando o código migrar para esta
-      // subcoleção, os tokens passam a ser visíveis só pelo dono. Até lá, este
-      // bloco não é usado pelo app — pode ser aplicado junto sem efeito.
+      // Os tokens vivem nesta subcoleção privada (pushNotificacoes.js);
+      // o campo público legado users/{uid}.fcmTokens só pode ser removido
+      // (deleteField ou [] — ver updateProprio). LIMITAÇÃO: enquanto um
+      // token legado estiver no documento público, qualquer logado o lê
+      // junto com o perfil (regras não mascaram campo); a migração no
+      // login do dono é o que limpa. Aqui, só o dono lê/apaga, e a forma
+      // é a do cliente: {token == id do doc, criadoEm}.
       match /fcmTokens/{tokenId} {
-        allow read, write, delete: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.token == tokenId
+          && request.resource.data.token is string
+          && request.resource.data.token.size() >= 1
+          && request.resource.data.token.size() <= 500
+          && request.resource.data.criadoEm is string
+          && request.resource.data.criadoEm.size() <= 40
+          && request.resource.data.keys().hasOnly(['token', 'criadoEm']);
       }
 
       // -----------------------------------------------------------------------
@@ -1216,9 +1422,14 @@ service cloud.firestore {
           && (!('pesoSemanaRegistro' in request.resource.data)
               || (request.resource.data.pesoSemanaRegistro is string
                   && request.resource.data.pesoSemanaRegistro.size() <= 10))
+          // academia/localização: mapa válido, null (remover a academia
+          // gravando null) ou ausente (deleteField) — documento privado,
+          // só o dono lê, então null aqui não vaza nada.
           && (!('academia' in request.resource.data)
+              || request.resource.data.academia == null
               || academiaPrivadaValida(request.resource.data.academia))
           && (!('ultimoCheckinLocalizacao' in request.resource.data)
+              || request.resource.data.ultimoCheckinLocalizacao == null
               || localizacaoCheckinValida(request.resource.data.ultimoCheckinLocalizacao));
       }
 
@@ -1268,16 +1479,24 @@ service cloud.firestore {
     // LEITURA: só membros (o app consulta com array-contains no próprio uid,
     // o que combina com esta regra).
     // CRIAÇÃO: o criador, já como único membro.
-    // ATUALIZAÇÃO: só a lista de membros — e SÓ O CRIADOR mexe nela
-    // (M-5): qualquer membro podia adicionar uids arbitrários, o que
-    // colocava gente no grupo (e no chat dele) sem convite nem aceite.
-    // A remoção continua como estava (só o criador remove); a lista
-    // nunca pode ficar vazia.
-    // EXCEÇÃO (sair do clã): um membro comum pode remover O PRÓPRIO uid
-    // — e só ele: a lista nova tem exatamente 1 item a menos, não
-    // contém o uid de quem escreve e não ganha nenhum uid novo
-    // (hasAll). O criador NÃO pode usar essa exceção para sair sozinho:
-    // sem ele o clã ficaria sem administrador.
+    // ATUALIZAÇÃO: só a lista de membros, em três movimentos (item 9):
+    // (a) LÍDER só REMOVE — nunca adiciona ninguém (entrada é só pelo
+    // convite aceito + auto-adição do convidado; antes o líder
+    // adicionava uid arbitrário sem convite nem aceite) e nunca remove
+    // a si mesmo (sem ele o clã fica sem administrador; para sair, o
+    // líder apaga o clã).
+    // (b) SAIR: membro comum remove só o próprio uid (conjunto removido
+    // == {uid}, nada adicionado — sem derrubar outro membro disfarçado
+    // de duplicata; duplicata legada do próprio uid sai junto).
+    // (c) ENTRAR: o convidado adiciona só o próprio uid (conjunto
+    // adicionado == {uid}, nada removido, tamanho +1) com convite
+    // 'aceito' para este grupo/uid. O convite aceito NÃO é passe
+    // permanente: sair/remover apaga o convite (cliente) e líder e
+    // convidado podem apagá-lo a qualquer momento (ver convites_cla);
+    // sem o delete na saída, um removido reentraria com o convite
+    // antigo — as regras não têm como distinguir "aceitou agora" de
+    // "aceitou mês passado" sem um carimbo de aceite, então o delete
+    // na saída/remoção é parte obrigatória do fluxo do cliente.
     // EXCLUSÃO: só o criador.
     match /grupos/{grupoId} {
       allow read: if isAuth() && request.auth.uid in resource.data.membros;
@@ -1289,33 +1508,44 @@ service cloud.firestore {
         && request.resource.data.nome.size() <= 60
         && request.resource.data.criadoEm is string
         && request.resource.data.keys().hasOnly(['nome', 'criadorUid', 'membros', 'criadoEm']);
-      allow update: if isAuth()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
-        && request.resource.data.membros is list
-        && request.resource.data.membros.size() >= 1
-        && request.resource.data.membros.size() <= 200
-        && (
-          resource.data.criadorUid == request.auth.uid
-          || (
-            resource.data.criadorUid != request.auth.uid
-            && request.auth.uid in resource.data.membros
-            && !(request.auth.uid in request.resource.data.membros)
-            && request.resource.data.membros.size() == resource.data.membros.size() - 1
-            && resource.data.membros.hasAll(request.resource.data.membros)
-          )
-          || (
-            // Convite de clã aceito: o próprio convidado se adiciona
-            // (só o próprio uid, +1 membro, convite com status aceito).
-            resource.data.criadorUid != request.auth.uid
-            && !(request.auth.uid in resource.data.membros)
-            && request.auth.uid in request.resource.data.membros
-            && request.resource.data.membros.size() == resource.data.membros.size() + 1
-            && request.resource.data.membros.hasAll(resource.data.membros)
-            && exists(/databases/$(database)/documents/convites_cla/$(grupoId + '_' + request.auth.uid))
-            && get(/databases/$(database)/documents/convites_cla/$(grupoId + '_' + request.auth.uid)).data.status == 'aceito'
-          )
-        );
+      allow update: if isAuth() && membrosUpdateValido(grupoId);
       allow delete: if isAuth() && resource.data.criadorUid == request.auth.uid;
+
+      function membrosUpdateValido(grupoId) {
+        let antigos = resource.data.membros;
+        let novos = request.resource.data.membros;
+        let adicionados = novos.toSet().difference(antigos.toSet());
+        let removidos = antigos.toSet().difference(novos.toSet());
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
+          && novos is list
+          && novos.size() >= 1
+          && novos.size() <= 200
+          && (
+            // (a) Líder removendo: nenhum uid novo entra e ele fica.
+            (resource.data.criadorUid == request.auth.uid
+              && adicionados.size() == 0
+              && request.auth.uid in novos)
+            // (b) Sair do clã: só o próprio uid sai.
+            || (resource.data.criadorUid != request.auth.uid
+                && removidos == [request.auth.uid].toSet()
+                && adicionados.size() == 0
+                && !(request.auth.uid in novos))
+            // (c) Entrar com convite aceito: só o próprio uid entra.
+            || (resource.data.criadorUid != request.auth.uid
+                && adicionados == [request.auth.uid].toSet()
+                && removidos.size() == 0
+                && novos.size() == antigos.size() + 1
+                && conviteClaAceitoValido(grupoId))
+          );
+      }
+
+      function conviteClaAceitoValido(grupoId) {
+        let caminho = /databases/$(database)/documents/convites_cla/$(grupoId + '_' + request.auth.uid);
+        return exists(caminho)
+          && get(caminho).data.status == 'aceito'
+          && get(caminho).data.grupoId == grupoId
+          && get(caminho).data.convidadoUid == request.auth.uid;
+      }
 
       // -----------------------------------------------------------------------
       // grupos/{grupoId}/mensagens/{id} — chat do grupo
@@ -1364,11 +1594,21 @@ service cloud.firestore {
     // =========================================================================
     // convites_cla/{id} — convites de clã (id determinístico {grupoId}_{uid})
     // =========================================================================
-    // Criar: só o criador do clã, para quem ainda não é membro e ainda não
-    // tem convite pendente (o id determinístico impede duplicata: um
-    // setDoc sobre doc existente cai em update, que não permite voltar
-    // para 'pendente'). Atualizar: só o convidado (aceitar/recusar) ou o
-    // criador (cancelar). Sem delete: o status guarda o histórico.
+    // Criar: só o criador do clã, para quem ainda não é membro e ainda
+    // não tem convite (o id determinístico impede duplicata: um setDoc
+    // sobre doc existente cai em update). Atualizar: o convidado
+    // aceita/recusa, o convidante cancela — e o convidante pode
+    // RE-CONVIDAR (recusado/cancelado/aceito -> pendente, item 8), só
+    // ele e só mexendo em status, criadoEm (carimbo do novo convite) e
+    // grupoNome (nome atual do clã); nenhum outro campo muda — grupoId,
+    // convidadoUid e convidadoPor são imutáveis. Re-convidar a partir
+    // de 'aceito' (quem saiu/foi removido e o convite não foi apagado)
+    // revoga o passe antigo: volta a exigir aceite novo. Delete (item 9): líder e convidado
+    // podem apagar o convite — é o que invalida o 'aceito' quando o
+    // membro sai ou é removido, para o convite não virar passe
+    // permanente de reentrada. Apagar convite inexistente também é
+    // permitido às partes do id (no-op), para o lote sair/remover +
+    // apagar convite não falhar em membro antigo sem convite.
     match /convites_cla/{id} {
       // Get de documento inexistente (conferência antes de convidar):
       // resource é null; sem o ramo null a conferência era negada e o
@@ -1398,15 +1638,46 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/grupos/$(request.resource.data.grupoId)).data.criadorUid == request.auth.uid
         && !(request.resource.data.convidadoUid in get(/databases/$(database)/documents/grupos/$(request.resource.data.grupoId)).data.membros);
       allow update: if isAuth()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && resource.data.status == 'pendente'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'criadoEm', 'grupoNome'])
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() >= 1
+        && request.resource.data.criadoEm.size() <= 40
+        && request.resource.data.grupoNome is string
+        && request.resource.data.grupoNome.size() >= 1
+        && request.resource.data.grupoNome.size() <= 60
         && (
-          (resource.data.convidadoUid == request.auth.uid
-            && request.resource.data.status in ['aceito', 'recusado'])
-          || (resource.data.convidadoPor == request.auth.uid
-            && request.resource.data.status == 'cancelado')
+          (resource.data.status == 'pendente'
+            && request.resource.data.criadoEm == resource.data.criadoEm
+            && request.resource.data.grupoNome == resource.data.grupoNome
+            && ((resource.data.convidadoUid == request.auth.uid
+                  && request.resource.data.status in ['aceito', 'recusado'])
+                || (resource.data.convidadoPor == request.auth.uid
+                    && request.resource.data.status == 'cancelado')))
+          || ((resource.data.status == 'recusado'
+                || resource.data.status == 'cancelado'
+                || resource.data.status == 'aceito')
+              && request.resource.data.status == 'pendente'
+              && resource.data.convidadoPor == request.auth.uid
+              && reconviteClaValido())
         );
-      allow delete: if false;
+      allow delete: if isAuth()
+        && (resource == null
+          ? (id.split('_').size() == 2
+             && (id.split('_')[1] == request.auth.uid
+                 || get(/databases/$(database)/documents/grupos/$(id.split('_')[0]))
+                      .data.criadorUid == request.auth.uid))
+          : (resource.data.convidadoUid == request.auth.uid
+             || resource.data.convidadoPor == request.auth.uid));
+
+      // Re-convite: o convidante continua sendo o líder do clã e o
+      // convidado continua fora dele (mesmas guardas da criação).
+      function reconviteClaValido() {
+        let caminho = /databases/$(database)/documents/grupos/$(resource.data.grupoId);
+        return exists(caminho)
+          && get(caminho).data.criadorUid == request.auth.uid
+          && !(resource.data.convidadoUid in get(caminho).data.membros);
+      }
     }
 
     // =========================================================================
@@ -1441,22 +1712,41 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(outroParticipanteChat(request.resource.data.participantes)))
         && request.resource.data.keys().hasOnly(['participantes']);
       allow delete: if false;
-      // Apagar conversa só para si: um participante pode alterar SOMENTE os
-      // campos ocultoPor e apagadoEm. ocultoPor lista no máximo os 2 uids
-      // dos participantes; apagadoEm é um mapa uid -> timestamp cujas chaves
-      // são um subconjunto dos participantes. Qualquer outro campo alterado,
-      // adicionado ou removido nega a escrita.
+      // Apagar conversa só para si: um participante pode alterar SOMENTE
+      // os campos ocultoPor e apagadoEm — e, dentro deles, SOMENTE a
+      // própria entrada (item 26): ninguém limpa o ocultoPor do outro
+      // nem mexe no apagadoEm do outro (antes, escrever ocultoPor: []
+      // desocultava a conversa para os dois). Para reexibir a própria
+      // conversa ao mandar mensagem, o cliente usa arrayRemove do
+      // próprio uid. ocultoPor lista no máximo os 2 uids dos
+      // participantes; apagadoEm é um mapa uid -> timestamp cujas
+      // chaves são um subconjunto dos participantes.
       allow update: if isAuth()
         && request.auth.uid in resource.data.participantes
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ocultoPor', 'apagadoEm'])
-        && request.resource.data.ocultoPor is list
-        && request.resource.data.ocultoPor.size() <= 2
-        && request.resource.data.ocultoPor.toSet()
-             .difference(request.resource.data.participantes.toSet()).size() == 0
-        && (!('apagadoEm' in request.resource.data)
-            || (request.resource.data.apagadoEm is map
-                && request.resource.data.apagadoEm.keys().toSet()
-                     .difference(request.resource.data.participantes.toSet()).size() == 0));
+        && ocultoApagadoProprioValido();
+
+      function ocultoApagadoProprioValido() {
+        let ocultoAntigo = resource.data.get('ocultoPor', []);
+        let ocultoNovo = request.resource.data.get('ocultoPor', []);
+        let apagadoAntigo = resource.data.get('apagadoEm', {});
+        let apagadoNovo = request.resource.data.get('apagadoEm', {});
+        return ocultoNovo is list
+          && ocultoNovo.size() <= 2
+          && ocultoNovo.toSet()
+               .difference(request.resource.data.participantes.toSet()).size() == 0
+          && ocultoNovo.toSet().difference(ocultoAntigo.toSet())
+               .difference([request.auth.uid].toSet()).size() == 0
+          && ocultoAntigo.toSet().difference(ocultoNovo.toSet())
+               .difference([request.auth.uid].toSet()).size() == 0
+          && apagadoNovo is map
+          && apagadoNovo.keys().toSet()
+               .difference(request.resource.data.participantes.toSet()).size() == 0
+          && apagadoNovo.diff(apagadoAntigo).affectedKeys()
+               .hasOnly([request.auth.uid])
+          && (!(request.auth.uid in apagadoNovo)
+              || apagadoNovo[request.auth.uid] is timestamp);
+      }
 
       // -----------------------------------------------------------------------
       // chats_privados/{chatId}/mensagens/{id} — mensagens da DM
@@ -1670,8 +1960,13 @@ service cloud.firestore {
     // sem delete) e precisa ter o formato certo. AL-7: o mês tem que ter
     // formato AAAA-MM válido e ser um mês PASSADO (nunca o corrente nem
     // futuro) — antes dava até para arquivar '9999-99', que aparecia como
-    // "mês anterior". Cada entrada do top é validada (uid, nickname ≤ 20,
-    // xp ≥ 0). LIMITAÇÃO: as regras não conseguem conferir se o top 50 é
+    // "mês anterior". Item 28: o mês tem que ser o imediatamente
+    // anterior (o único que o arquivamento preguiçoso cria — mês antigo
+    // qualquer não pode ser envenenado com snapshot falso imutável), o
+    // top não pode ser vazio (snapshot vazio bloquearia o mês para
+    // sempre) e cada entrada tem xp > 0, como o cliente filtra. Cada
+    // entrada do top é validada (uid, nickname ≤ 20). LIMITAÇÃO: as
+    // regras não conseguem conferir se o top 50 é
     // verdadeiro — quem arquivar primeiro define o ranking. Um usuário
     // malicioso pode arquivar um ranking falso. Proteção real só com
     // Cloud Function agendada. O create do cliente NÃO foi bloqueado: o
@@ -1680,15 +1975,14 @@ service cloud.firestore {
       allow read: if isAuth();
       allow create: if isAuth()
         && request.resource.data.mes == mes
-        && mesValido(mes)
-        && mesPassado(mes)
+        && mesAnteriorValido(mes)
         && request.resource.data.mesLabel is string
         && request.resource.data.mesLabel.size() >= 1
         && request.resource.data.mesLabel.size() <= 40
         && request.resource.data.arquivadoEm == request.time
         // M-13: sem `is int`; valida por faixa com `is number`.
         && request.resource.data.total is number
-        && request.resource.data.total >= 0
+        && request.resource.data.total >= 1
         && request.resource.data.total <= 50
         && request.resource.data.total == request.resource.data.top.size()
         && request.resource.data.top is list
@@ -1757,7 +2051,7 @@ service cloud.firestore {
           && e.keys().hasOnly(['uid', 'nickname', 'nome', 'photoURL', 'xp'])
           && e.uid is string && e.uid.size() >= 1 && e.uid.size() <= 120
           && e.nickname is string && e.nickname.size() >= 1 && e.nickname.size() <= 20
-          && e.xp is number && e.xp >= 0
+          && e.xp is number && e.xp > 0
           && (!('nome' in e) || e.nome == null || (e.nome is string && e.nome.size() <= 80))
           && (!('photoURL' in e) || e.photoURL == null
               || (e.photoURL is string && e.photoURL.size() <= 500000
@@ -1769,14 +2063,21 @@ service cloud.firestore {
     // duelos/{dueloId} — duelos 1x1 semanais
     // =========================================================================
     // LEITURA: só os dois participantes. CRIAÇÃO: só o desafiador, contra
-    // outra pessoa, sempre 'pendente' e sem vencedor. ATUALIZAÇÃO: só as
-    // transições válidas — o desafiado responde (pendente → aceito/recusado);
-    // qualquer participante encerra (aceito → encerrado) com o vencedor sendo
-    // um dos dois OU ninguém (empate: vencedorUid == null). EXCLUSÃO: nunca.
-    // ATENÇÃO: o bônus de +30 XP do vencedor é dado por uma escrita separada
-    // no perfil do vencedor (concederXp). Se quem encerrar for o PERDEDOR, as
-    // regras de users/{uid} bloqueiam o bônus e ele se perde — por isso o
-    // código precisa ser corrigido antes (ver relatorio.md, pré-requisito 2).
+    // outra pessoa, sempre 'pendente' e sem vencedor, com id
+    // determinístico semana_uidA_uidB (uids ordenados) e semanaId sendo
+    // a segunda-feira da semana CORRENTE (item 26 — antes id aleatório
+    // e qualquer semana valiam: duelo duplicado/forjado à vontade).
+    // ATUALIZAÇÃO: só as transições válidas — o desafiado responde
+    // (pendente → aceito/recusado); o desafiador original RE-DESAFIA
+    // após recusa (recusado → pendente, mesma semana, item 8); qualquer
+    // participante encerra (aceito → encerrado) com o vencedor
+    // conferido contra o placar de desafios_semanais da semana (quem
+    // tem mais XP semanal, ou null no empate — ninguém se declara
+    // vencedor para colher o bônus de +30). 'encerrado' é terminal:
+    // não reabre, não muda vencedor, não repaga. EXCLUSÃO: nunca.
+    // O bônus de +30 XP é creditado pelo cliente na mesma transação do
+    // encerramento (bonusCreditado registra o crédito); só o vencedor
+    // encerra quando há vencedor, pois só ele escreve no próprio perfil.
     match /duelos/{dueloId} {
       // get com ramo resource == null: desafiarAmigo confere com getDoc se
       // já existe duelo do par/semana antes de criar; sem documento,
@@ -1796,15 +2097,28 @@ service cloud.firestore {
             || resource.data.desafiadoUid == request.auth.uid);
       allow create: if isAuth()
         && request.resource.data.desafiadorUid == request.auth.uid
+        && request.resource.data.desafiadoUid is string
         && request.resource.data.desafiadoUid != request.auth.uid
         // B-7: o desafiado tem que existir (1 get) — antes dava para
         // desafiar um uid inventado e gerar notificação para o vazio.
         && exists(/databases/$(database)/documents/users/$(request.resource.data.desafiadoUid))
         && request.resource.data.semanaId is string
-        && request.resource.data.semanaId.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && semanaCorrenteValida(request.resource.data.semanaId)
+        // Id determinístico semana_uidA_uidB, uids em ordem alfabética
+        // (dueloIdDeterministico em src/utils/duelos.js): um duelo por
+        // par/semana, sem duplicata com id aleatório.
+        && (request.resource.data.desafiadorUid < request.resource.data.desafiadoUid
+            ? dueloId == request.resource.data.semanaId + '_'
+                + request.resource.data.desafiadorUid + '_'
+                + request.resource.data.desafiadoUid
+            : dueloId == request.resource.data.semanaId + '_'
+                + request.resource.data.desafiadoUid + '_'
+                + request.resource.data.desafiadorUid)
         && request.resource.data.status == 'pendente'
         && request.resource.data.vencedorUid == null
         && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() >= 1
+        && request.resource.data.criadoEm.size() <= 40
         && request.resource.data.keys().hasOnly([
           'desafiadorUid', 'desafiadoUid', 'semanaId', 'status',
           'vencedorUid', 'criadoEm'
@@ -1812,18 +2126,58 @@ service cloud.firestore {
       allow update: if isAuth()
         && (resource.data.desafiadorUid == request.auth.uid
             || resource.data.desafiadoUid == request.auth.uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'vencedorUid'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'vencedorUid', 'criadoEm', 'bonusCreditado'])
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() >= 1
+        && request.resource.data.criadoEm.size() <= 40
         && ((resource.data.status == 'pendente'
              && (request.resource.data.status == 'aceito'
                  || request.resource.data.status == 'recusado')
              && request.auth.uid == resource.data.desafiadoUid
-             && request.resource.data.vencedorUid == null)
+             && request.resource.data.vencedorUid == null
+             && request.resource.data.get('bonusCreditado', false)
+                  == resource.data.get('bonusCreditado', false)
+             && request.resource.data.criadoEm == resource.data.criadoEm)
+            // Re-desafio (item 8): só o desafiador original, só na
+            // mesma semana corrente, vencedor continua null; criadoEm
+            // pode ser o carimbo do novo desafio. Semana já passada:
+            // o cliente cria o duelo da semana nova (id novo).
+            || (resource.data.status == 'recusado'
+                && request.resource.data.status == 'pendente'
+                && request.auth.uid == resource.data.desafiadorUid
+                && request.resource.data.vencedorUid == null
+                && request.resource.data.get('bonusCreditado', false) == false
+                && semanaCorrenteValida(resource.data.semanaId))
             || (resource.data.status == 'aceito'
                 && request.resource.data.status == 'encerrado'
-                && (request.resource.data.vencedorUid == resource.data.desafiadorUid
-                    || request.resource.data.vencedorUid == resource.data.desafiadoUid
-                    || request.resource.data.vencedorUid == null)));
+                && request.resource.data.criadoEm == resource.data.criadoEm
+                && request.resource.data.get('bonusCreditado', false) is bool
+                && vencedorDueloValido()));
       allow delete: if false;
+
+      // Vencedor conferido contra o placar semanal (desafios_semanais
+      // da semana do duelo): mais XP semanal vence, empate é null.
+      // Sem documento da semana (ninguém pontuou), só empate. É a
+      // mesma conta de encerrarDuelo no cliente, que lê o placar
+      // dentro da transação — se o placar mudar no meio, a transação
+      // repete e a regra vê o placar novo.
+      function vencedorDueloValido() {
+        let caminho = /databases/$(database)/documents/desafios_semanais/$(resource.data.semanaId);
+        return exists(caminho)
+          ? vencedorDoPlacar(get(caminho).data.get('participantes', {}))
+          : request.resource.data.vencedorUid == null;
+      }
+      function vencedorDoPlacar(participantes) {
+        let xpDesafiador = participantes.get(resource.data.desafiadorUid, {}).get('xp', 0);
+        let xpDesafiado = participantes.get(resource.data.desafiadoUid, {}).get('xp', 0);
+        return (xpDesafiador > xpDesafiado
+                && request.resource.data.vencedorUid == resource.data.desafiadorUid)
+          || (xpDesafiado > xpDesafiador
+              && request.resource.data.vencedorUid == resource.data.desafiadoUid)
+          || (xpDesafiador == xpDesafiado
+              && request.resource.data.vencedorUid == null);
+      }
     }
 
     // -------------------------------------------------------------------------
