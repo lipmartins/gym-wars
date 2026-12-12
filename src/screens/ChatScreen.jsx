@@ -45,6 +45,7 @@ export default function ChatScreen({ context, onNavigate }) {
   const [enviando, setEnviando] = useState(false)
   const textareaRef = useRef(null)
   const fotoInputRef = useRef(null)
+  const cameraInputRef = useRef(null)
   // Mapa uid -> timestamp de quando cada um apagou a conversa (só privado).
   // Mensagens anteriores a esse timestamp não são exibidas para quem apagou.
   const [apagadoEm, setApagadoEm] = useState(null)
@@ -656,21 +657,39 @@ export default function ChatScreen({ context, onNavigate }) {
         >
           <i className="fa-regular fa-face-smile"></i>
         </button>
-        {/* Anexo de foto (câmera/galeria): mesmos limites e validações
-            do check-in (prepararFotoParaChat). */}
+        {/* Anexo de foto: galeria e câmera são botões separados, para
+            tirar a foto na hora sem passar pelo seletor. Mesmos
+            limites e validações do check-in (prepararFotoParaChat). */}
         <button
           onClick={() => !enviando && fotoInputRef.current?.click()}
           disabled={enviando}
-          title="Enviar foto"
-          aria-label="Enviar foto"
+          title="Enviar foto da galeria"
+          aria-label="Enviar foto da galeria"
           className="shrink-0 px-3 py-3 rounded-lg border bg-gray-900 border-gray-700 text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
         >
-          <i className="fa-solid fa-camera"></i>
+          <i className="fa-regular fa-image"></i>
         </button>
         <input
           ref={fotoInputRef}
           type="file"
           accept="image/*"
+          onChange={enviarFoto}
+          className="hidden"
+        />
+        <button
+          onClick={() => !enviando && cameraInputRef.current?.click()}
+          disabled={enviando}
+          title="Tirar foto agora"
+          aria-label="Tirar foto agora"
+          className="shrink-0 px-3 py-3 rounded-lg border bg-gray-900 border-gray-700 text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
+        >
+          <i className="fa-solid fa-camera"></i>
+        </button>
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
           onChange={enviarFoto}
           className="hidden"
         />
