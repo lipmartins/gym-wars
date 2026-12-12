@@ -2,8 +2,9 @@ import React, { useState } from 'react'
 import { Target, Camera } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { METAS } from '../lib/constants'
+import { METAS, todayISO } from '../lib/constants'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
+import { semanaId } from '../utils/desafios'
 import MissaoDiaria from '../components/MissaoDiaria'
 import {
   META_PASSOS_ID,
@@ -14,16 +15,24 @@ import {
 } from '../utils/passos'
 
 // Fonte de verdade das metas concluídas = Firestore (doc users/{uid}).
-// Não há mais cache localStorage: a UI otimista anterior marcava a meta
-// como feita ANTES do write e, se o write falhasse, o usuário ficava com
-// a meta travada sem XP e sem poder tentar de novo. Agora a meta só
-// aparece como feita depois do write bem-sucedido (o snapshot atualiza
-// sozinho) e, em caso de erro, nada fica marcado e dá para tentar de novo.
+// A transação de cumprirMeta não tem compensação de latência: sem
+// otimismo, o botão só virava "Feito" depois da ida e volta ao servidor
+// + snapshot, o que o usuário percebia como demora. Agora a meta é
+// marcada na tela no toque (estado otimista por período) e, se a escrita
+// falhar, o otimismo é revertido com toast de erro — nada fica travado
+// sem XP como no cache localStorage antigo, e dá para tentar de novo.
 export default function MetasScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
 
   const [subAba, setSubAba] = useState('metas') // 'metas' ou 'corporal'
+  // Metas marcadas otimisticamente: { [metaId]: periodo } — periodo é o
+  // dia (diárias) ou a semana (peso), para o otimismo expirar sozinho na
+  // virada sem precisar limpar. O snapshot confirma em seguida.
+  const [otimistas, setOtimistas] = useState({})
+  const periodoMeta = (meta) => (meta.frequencia === 'semanal' ? semanaId() : todayISO())
+  const metaFeita = (meta) =>
+    isMetaConcluida(usuarioDados, meta) || otimistas[meta.id] === periodoMeta(meta)
 
   // Passos de hoje (item 1 da quarta rodada)
   const [passosInput, setPassosInput] = useState('')
@@ -132,6 +141,9 @@ export default function MetasScreen({ onNavigate }) {
       pesoKg = resposta.pesoKg
     }
 
+    // Otimista: marca "Feito" já no toque (também trava o duplo toque,
+    // pois o botão desabilita). Se a escrita falhar, reverte abaixo.
+    setOtimistas((prev) => ({ ...prev, [meta.id]: periodoMeta(meta) }))
     const res = await cumprirMeta({ uid: user.uid, usuarioDados, meta, pesoKg })
     if (res.sucesso) {
       toast.showToast(`Meta concluída! +${res.xpGanho} XP`, 'success')
@@ -139,6 +151,12 @@ export default function MetasScreen({ onNavigate }) {
     } else if (res.jaConcluida) {
       toast.showToast('Meta já concluída hoje!', 'info')
     } else if (!res.emAndamento) {
+      // Reverte o otimismo: a meta volta a "Concluir" para tentar de novo.
+      setOtimistas((prev) => {
+        const next = { ...prev }
+        delete next[meta.id]
+        return next
+      })
       toast.showToast(res.erro || 'Erro ao salvar progresso da meta.', 'error')
     }
   }
@@ -244,7 +262,7 @@ export default function MetasScreen({ onNavigate }) {
 
           <div className="space-y-3">
             {metasLista.map((meta) => {
-              const feito = isMetaConcluida(usuarioDados, meta)
+              const feito = metaFeita(meta)
               return (
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
                   <div>

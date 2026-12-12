@@ -12,15 +12,19 @@ export default function MissaoDiaria() {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
   const [carregando, setCarregando] = useState(false)
+  // Otimista: mostra concluída no toque; reverte se a escrita falhar
+  // (a transação não tem compensação de latência e demorava a refletir).
+  const [otimista, setOtimista] = useState(false)
 
   if (!usuarioDados) return null
 
   const missao = missaoDoDia()
-  const concluida = isMissaoConcluida(usuarioDados)
+  const concluida = isMissaoConcluida(usuarioDados) || otimista
 
   const handleConcluir = async () => {
     if (!user?.uid || concluida || carregando) return
     setCarregando(true)
+    setOtimista(true)
     try {
       const res = await concluirMissao(user.uid, usuarioDados)
       if (res.sucesso) {
@@ -28,6 +32,7 @@ export default function MissaoDiaria() {
       } else if (res.jaConcluida) {
         toast.showToast('Missão já concluída hoje!', 'info')
       } else if (!res.emAndamento) {
+        setOtimista(false)
         toast.showToast(res.erro || 'Erro ao concluir a missão.', 'error')
       }
     } finally {
