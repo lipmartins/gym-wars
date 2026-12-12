@@ -580,7 +580,7 @@ export default function ChatScreen({ context, onNavigate }) {
                     }`}
                   >
                     {m.fotoURL && ehFotoSegura(m.fotoURL) && (
-                      <img src={m.fotoURL} alt="Foto do check-in" className="rounded-lg max-h-48 w-full object-cover mb-1" />
+                      <img src={m.fotoURL} alt="Foto do check-in" loading="lazy" decoding="async" className="rounded-lg max-h-48 w-full object-cover mb-1" />
                     )}
                     {m.texto}
                   </div>

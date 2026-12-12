@@ -2,11 +2,14 @@ import { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react'
 import { onAuthStateChanged, signInAnonymously, signOut } from 'firebase/auth';
 import { auth } from './firebase';
 
-import AuthScreen from './screens/AuthScreen';
 import HomeScreen from './screens/HomeScreen';
-import PerfilScreen from './screens/PerfilScreen';
+// Auth e Perfil também sob demanda: quem já está logado (a maioria das
+// aberturas) não baixa a tela de login, e o Perfil só carrega ao tocar
+// na aba — a pré-carga em tempo ocioso abaixo evita espera nesse toque.
+const AuthScreen = lazy(() => import('./screens/AuthScreen'));
+const PerfilScreen = lazy(() => import('./screens/PerfilScreen'));
 // Telas menos usadas no primeiro acesso: carregadas sob demanda para
-// não inflar o bundle inicial. Home/Perfil/Auth continuam imediatas.
+// não inflar o bundle inicial. Só a Home continua imediata.
 const TreinoScreen = lazy(() => import('./screens/TreinoScreen'));
 const RankingScreen = lazy(() => import('./screens/RankingScreen'));
 const PerfilPublicoScreen = lazy(() => import('./screens/PerfilPublicoScreen'));
@@ -114,6 +117,28 @@ export default function App() {
 
     return () => unsubscribe();
   }, []);
+
+  // Pré-carga em tempo ocioso das telas das abas principais: depois que
+  // a Home já abriu e o celular está livre, baixa os chunks de Perfil,
+  // Evolução, Treino, Ranking, Amigos e Clãs para o toque na aba ser
+  // instantâneo (sem competir com o carregamento inicial).
+  useEffect(() => {
+    if (!user || user.isAnonymous) return undefined;
+    const preCarregar = () => {
+      import('./screens/PerfilScreen');
+      import('./screens/EvolucaoScreen');
+      import('./screens/TreinoScreen');
+      import('./screens/RankingScreen');
+      import('./screens/AmigosScreen');
+      import('./screens/GruposScreen');
+    };
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(preCarregar, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preCarregar, 2500);
+    return () => window.clearTimeout(id);
+  }, [user]);
 
   // Navegação central: aceita tanto onNavigate(aba) — como o BottomNav
   // chama — quanto onNavigate(aba, contexto), como Amigos/Grupos/Chat
@@ -300,7 +325,11 @@ export default function App() {
 
   // Se o utilizador não estiver logado, exibe a tela de login/registo
   if (!user) {
-    return <AuthScreen />;
+    return (
+      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+        <AuthScreen />
+      </Suspense>
+    );
   }
 
   // Se estiver logado, exibe a tela principal com a barra de navegação

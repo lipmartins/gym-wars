@@ -389,7 +389,7 @@ export default function EvolucaoScreen({ onNavigate }) {
                 {registrosComparacao.map((reg) => (
                   <div key={reg.id} className="w-full h-56 rounded-xl bg-darkBg border border-gray-800 overflow-hidden flex items-center justify-center">
                     {reg[angulo.id] ? (
-                      <img src={reg[angulo.id]} alt={`${angulo.label} — ${formatarDataEvolucao(reg.data)}`} loading="lazy" className="w-full h-full object-cover" />
+                      <img src={reg[angulo.id]} alt={`${angulo.label} — ${formatarDataEvolucao(reg.data)}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-[10px] text-gray-600">Sem foto</span>
                     )}
@@ -523,7 +523,7 @@ function SlotFoto({ titulo, foto, onClicar, onRemover }) {
       >
         {foto ? (
           <>
-            <img src={foto} alt={titulo} loading="lazy" className="w-full h-full object-cover" />
+            <img src={foto} alt={titulo} loading="lazy" decoding="async" className="w-full h-full object-cover" />
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -555,7 +555,7 @@ function MiniFoto({ label, src, grande }) {
         }`}
       >
         {src ? (
-          <img src={src} alt={label} loading="lazy" className="w-full h-full object-cover" />
+          <img src={src} alt={label} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         ) : (
           <span className="text-[10px] text-gray-600">Sem foto</span>
         )}

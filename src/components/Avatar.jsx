@@ -44,6 +44,8 @@ export default function Avatar({ photoURL, nome, size = 'md', frame = null }) {
         <img
           src={photoURL}
           alt={nome || 'Avatar'}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover"
           onError={() => setUrlComErro(photoURL)}
         />

@@ -193,7 +193,7 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
                   src={amigo.photoCheckinURL}
                   alt={`Check-in de @${nomeExibicao(amigo)}`}
                   className="w-full object-cover max-h-64"
-                  loading="lazy"
+                  loading="lazy" decoding="async"
                 />
               ) : null}
               <div className="px-3 py-2 space-y-2">

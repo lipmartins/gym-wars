@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import {
+  initializeFirestore,
+  getFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
@@ -67,7 +72,23 @@ if (siteKeyRecaptcha) {
 
 export const auth = getAuth(app)
 export const googleProvider = new GoogleAuthProvider()
-export const db = getFirestore(app)
+// Cache local persistente (IndexedDB): ao reabrir o app, perfil, amigos,
+// ranking e feed aparecem na hora a partir do aparelho e sincronizam em
+// segundo plano, em vez de cada tela esperar a rede. Os listeners
+// continuam recebendo as atualizações normalmente. Se o navegador não
+// suportar (ex.: aba privada antiga), cai para o cache em memória.
+let db
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  })
+} catch (err) {
+  console.warn('Cache persistente do Firestore indisponível; usando memória.', err)
+  db = getFirestore(app)
+}
+export { db }
 export const storage = getStorage(app)
 
 export default app

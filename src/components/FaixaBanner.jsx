@@ -22,7 +22,7 @@ export default function FaixaBanner({ banner }) {
           src={banner.imagem}
           alt=""
           draggable={false}
-          loading="lazy"
+          loading="lazy" decoding="async"
           width={900}
           height={300}
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}

@@ -562,7 +562,7 @@ export default function LojaScreen({ onNavigate }) {
           <img
             src={item.miniatura || item.imagem}
             alt={item.nome}
-            loading="lazy"
+            loading="lazy" decoding="async"
             width={item.miniatura ? 120 : undefined}
             height={item.miniatura ? 40 : undefined}
             className="w-14 h-14 rounded-lg object-cover object-right shrink-0 border border-gray-700"
