@@ -549,14 +549,14 @@ export default function LojaScreen({ onNavigate }) {
   const renderCartaoItem = (item) => (
     <div
       key={item.id}
-      className={`bg-cardBg p-4 rounded-xl border space-y-3 flex flex-col ${item.exclusivoSabado ? 'border-amber-400/60' : 'border-gray-800'}`}
+      className={`bg-cardBg p-4 rounded-xl border space-y-3 flex flex-col overflow-hidden ${item.exclusivoSabado ? 'border-amber-400/60' : 'border-gray-800'}`}
     >
       {item.exclusivoSabado && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-[10px] font-bold text-black bg-amber-400 rounded-full px-2 py-0.5 whitespace-nowrap">
             ⭐ EXCLUSIVO DE SÁBADO
           </span>
-          <span className="text-[10px] font-bold text-amber-300 whitespace-nowrap">
+          <span className="text-[10px] font-bold text-amber-300">
             {TIPOS_ITEM[item.tipo]}
           </span>
         </div>

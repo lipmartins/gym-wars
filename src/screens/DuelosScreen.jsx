@@ -227,7 +227,7 @@ export default function DuelosScreen({ onNavigate }) {
 
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-white flex items-center gap-2">
-          <i className="fa-solid fa-swords text-brand"></i> Duelos 1x1
+          <i className="fa-solid fa-hand-fist text-brand"></i> Duelos 1x1
         </h2>
         <p className="text-xs text-gray-400">
           Semana de {inicioBR} a {fimBR} — quem ganhar mais XP na semana vence o duelo e leva +{BONUS_VENCEDOR_DUELO} XP de bônus.
@@ -386,7 +386,7 @@ export default function DuelosScreen({ onNavigate }) {
 
           {duelos.length === 0 && (
             <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-              <i className="fa-solid fa-swords text-3xl text-gray-600"></i>
+              <i className="fa-solid fa-hand-fist text-3xl text-gray-600"></i>
               <p className="text-sm text-gray-400 font-bold">Você ainda não tem duelos.</p>
               <p className="text-xs text-gray-500">Vá até a aba Amigos, toque em Desafiar e dispute quem ganha mais XP na semana!</p>
               <button

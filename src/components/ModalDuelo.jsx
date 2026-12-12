@@ -34,7 +34,7 @@ function BeneficiosDuelo() {
       texto: 'Placar ao vivo na tela de Duelos, para acompanhar quem está na frente.',
     },
     {
-      icone: 'fa-solid fa-swords',
+      icone: 'fa-solid fa-hand-fist',
       texto: 'Só 1 duelo por amigo a cada semana — escolha bem o oponente!',
     },
   ]
@@ -117,7 +117,7 @@ export function ModalDesafiarDuelo({ amigo, enviando = false, onDesafiar, onCanc
             disabled={enviando}
             className="flex-1 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
-            <i className="fa-solid fa-swords"></i>
+            <i className="fa-solid fa-hand-fist"></i>
             {enviando ? 'Enviando...' : 'Desafiar'}
           </button>
         </div>
@@ -241,7 +241,7 @@ export function PopupConviteDuelo() {
             disabled={respondendo}
             className="flex-1 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
-            <i className="fa-solid fa-swords"></i>
+            <i className="fa-solid fa-hand-fist"></i>
             {respondendo ? 'Respondendo...' : 'Aceitar'}
           </button>
         </div>

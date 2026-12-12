@@ -931,7 +931,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                 onClick={() => onNavigate('duelos')}
                 className="text-[11px] font-bold text-brand flex items-center gap-1 hover:underline"
               >
-                <i className="fa-solid fa-swords"></i> Meus duelos
+                <i className="fa-solid fa-hand-fist"></i> Meus duelos
               </button>
             </div>
             {carregandoAmigos ? (
@@ -970,7 +970,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                             : 'bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30'
                         }`}
                       >
-                        <i className="fa-solid fa-swords"></i>
+                        <i className="fa-solid fa-hand-fist"></i>
                         {desafiandoUid === amigo.id ? 'Enviando...' : duelosAtivosUids.has(amigo.id) ? 'Duelo ativo' : 'Desafiar'}
                       </button>
                       <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1 whitespace-nowrap shrink-0">

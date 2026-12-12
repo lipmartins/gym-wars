@@ -9,7 +9,7 @@ import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
-import { Pencil } from 'lucide-react'
+import { Pencil, Swords } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM, ROTULO_ORIGINAL } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
@@ -356,7 +356,7 @@ export default function PerfilScreen({ onNavigate }) {
             baixo do conteúdo, mas o texto continua legível. */}
         <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(13,14,21,0.45) 0%, rgba(13,14,21,0.72) 100%)' }} />
         <div className="relative p-4 space-y-4">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-5">
           <div className="flex flex-col items-center gap-1 shrink-0">
             <button
               type="button"
@@ -392,13 +392,13 @@ export default function PerfilScreen({ onNavigate }) {
               {trocandoFoto ? 'Enviando foto...' : 'Trocar foto'}
             </span>
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 relative z-10">
             <h2
               className="font-bold text-lg truncate"
               style={corNick ? { color: corNick } : { color: '#fff' }}
             >@{nomeExibicao(usuarioDados)}</h2>
             <p
-              className="text-xs text-gray-500 truncate cursor-pointer hover:text-gray-300"
+              className="text-xs text-gray-400 break-all cursor-pointer hover:text-gray-200"
               title={usuarioDados?.email || user?.email || ''}
               onClick={handleCopiarEmail}
             >
@@ -604,7 +604,7 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'evolucao', label: 'Minha Evolução', icon: 'fa-camera' },
             { id: 'conquistas', label: 'Conquistas', icon: 'fa-medal' },
             { id: 'desafios', label: 'Desafios', icon: 'fa-calendar-week' },
-            { id: 'duelos', label: 'Duelos 1x1', icon: 'fa-swords' },
+            { id: 'duelos', label: 'Duelos 1x1', Icone: Swords },
             { id: 'recordes', label: 'Meus Recordes', icon: 'fa-trophy' },
             { id: 'loja', label: 'Loja', icon: 'fa-store' },
             { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
@@ -626,7 +626,11 @@ export default function PerfilScreen({ onNavigate }) {
               onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : item.id === 'instalar-app' ? handleInstalarApp() : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
-              <i className={`fa-solid ${item.icon} text-brand`}></i> {item.label}
+              {item.Icone ? (
+                <item.Icone className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />
+              ) : (
+                <i className={`fa-solid ${item.icon} text-brand`}></i>
+              )} {item.label}
             </button>
           ))}
         </div>

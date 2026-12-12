@@ -163,11 +163,13 @@ export default function RankingScreen({ onNavigate }) {
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-brand flex items-center gap-2">
-          <i className="fa-solid fa-trophy"></i> Ranking
+          <i className="fa-solid fa-trophy"></i>{' '}
+          {aba === 'amigos' ? 'Ranking da temporada entre amigos' : 'Ranking geral'}
         </h2>
         <p className="text-xs text-gray-400">
-          Aba Todos: XP total acumulado. Aba Amigos: XP da temporada.
-          Complete treinos e check-ins para subir de nível.
+          {aba === 'amigos'
+            ? 'Você e seus amigos pelo XP da temporada. Complete treinos e check-ins para subir de nível.'
+            : 'Todos os atletas pelo XP total acumulado. Complete treinos e check-ins para subir de nível.'}
         </p>
         {/* Liga do mês anterior: derivada do ranking arquivado; cai para
             o campo legado do perfil quando ele existir (M-14). */}
