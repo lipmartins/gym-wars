@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { MailCheck, Send, LogOut, AlertTriangle, X, CheckCircle2, Loader2 } from 'lucide-react'
+import { MailCheck, Send, LogOut, AlertTriangle, X, CheckCircle2, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -51,6 +51,11 @@ export function AuthProvider({ children }) {
   // (login/cadastro). Enquanto isso o app não renderiza, para uma conta
   // nova não verificada nunca ver as telas principais, nem por um instante.
   const [verificandoAcesso, setVerificandoAcesso] = useState(false)
+  // Falha ao carregar o perfil DEPOIS do login (rede, App Check, regras):
+  // a sessão continua viva e o app mostra a tela de erro com "Tentar de
+  // novo" em vez de deslogar em silêncio — deslogar fazia uma falha
+  // transitória parecer "login não funciona".
+  const [erroCarregamento, setErroCarregamento] = useState(false)
   // Tema equipado na Loja vira a cor de destaque do app: o efeito abaixo
   // escreve a cor do tema na variável --cor-tema-rgb (lida pelo `brand`
   // do Tailwind), então equipar o Tema Fogo deixa os verdes do app
@@ -166,10 +171,12 @@ export function AuthProvider({ children }) {
     }
 
     // Documento existente: preencher apenas os campos que faltam.
+    // Sem `nivel`: o nível é calculado do XP (calcularProgressoRPG) e o
+    // campo está fora da allowlist de update das regras — gravá-lo aqui
+    // negava a escrita inteira em perfis legados sem o campo.
     const dados = userSnap.data() || {}
     const faltando = {}
     const padroes = {
-      nivel: 1,
       xp: 0,
       xpTemporada: 0,
       mesTemporada: currentMonthKey(),
@@ -182,7 +189,15 @@ export function AuthProvider({ children }) {
       if (dados[campo] === undefined) faltando[campo] = valor
     }
     if (Object.keys(faltando).length > 0) {
-      await setDoc(userRef, faltando, { merge: true })
+      // Best-effort, como as migrações: se o preenchimento for negado
+      // (regras) ou falhar (rede), o login segue — os campos faltantes
+      // são tratados com padrões nas telas e tentados de novo no
+      // próximo login. Nunca derruba a sessão.
+      try {
+        await setDoc(userRef, faltando, { merge: true })
+      } catch (err) {
+        console.error('Erro ao preencher campos faltantes do perfil:', err)
+      }
     }
 
     // Objetivo/nome do cadastro (bug: objetivo ignorado): o listener de
@@ -435,99 +450,128 @@ export function AuthProvider({ children }) {
   // - conta ANTIGA (sem o campo) e e-mail não confirmado -> libera o
   //   acesso, só mostra o banner de aviso;
   // - login com Google já conta como verificado (emailVerified = true).
+  // Carrega a sessão de um usuário já autenticado: garante o perfil,
+  // aplica a regra de verificação e inicia a escuta em tempo real.
+  // Lança erro se a leitura/criação do perfil falhar — quem chama decide
+  // o que mostrar (o listener e o "Tentar de novo" mostram a tela de
+  // erro SEM deslogar; ver erroCarregamento).
+  const carregarSessao = async (currentUser, emCadastro) => {
+    encerrarEscutaPerfil()
+    setUser(currentUser)
+
+    // Garante que o documento existe antes de ler a regra.
+    // Durante o cadastro quem cria é o cadastrarEmail, COM nome e
+    // objetivo do formulário — se o listener criasse aqui (sem
+    // dadosExtras), o perfil nasceria com o objetivo padrão e o
+    // escolhido no cadastro seria ignorado.
+    if (!emCadastro) {
+      await criarPerfilUsuarioSeNaoExiste(currentUser)
+    }
+    const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
+    const perfil = perfilSnap.data() || {}
+
+    // Recarrega para ter o emailVerified atualizado (o objeto pode
+    // estar desatualizado se o usuário confirmou em outra aba).
+    try {
+      await currentUser.reload()
+    } catch (err) {
+      console.error('Erro ao recarregar usuário:', err)
+    }
+    const verificado = auth.currentUser?.emailVerified === true
+    const ehContaNova = perfil.exigeVerificacaoEmail === true
+    const ehLoginSenha = (currentUser.providerData || []).some((p) => p.providerId === 'password')
+
+    // Durante o cadastro o bloqueio é aplicado no fim do cadastrarEmail;
+    // aqui só garantimos que o perfil existe.
+    if (!emCadastro && ehContaNova && !verificado) {
+      setBloqueioVerificacao(currentUser.email)
+      setAvisoVerificacaoAntiga(false)
+      setUsuarioDados(null)
+      setErroCarregamento(false)
+      return
+    }
+
+    setBloqueioVerificacao(null)
+    if (!verificado && ehLoginSenha) {
+      // Conta antiga sem verificação: acesso liberado, só o aviso.
+      setAvisoVerificacaoAntiga(true)
+    } else {
+      setAvisoVerificacaoAntiga(false)
+      // Conta nova que acabou de ser verificada (ou login com Google):
+      // mantém o perfil marcado como verificado.
+      if (ehContaNova && !perfil.emailVerificado) {
+        updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
+          console.error('Erro ao marcar e-mail como verificado:', err)
+        )
+      }
+    }
+
+    // Migração dos tokens de push antigos (campo público
+    // users/{uid}.fcmTokens) para a subcoleção privada
+    // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
+    // login; é idempotente e nunca lança erro.
+    migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+
+    // Migração dos dados pessoais (e-mail, peso, fotos antigas,
+    // objetivo) do documento público para users/{uid}/privado/dados.
+    // Roda em segundo plano e não bloqueia o login; é idempotente e
+    // nunca lança erro.
+    migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
+
+    // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
+    iniciarEscutaPerfil(currentUser)
+    setErroCarregamento(false)
+  }
+
+  // "Tentar de novo" da tela de erro de carregamento: recarrega a
+  // sessão do usuário logado sem pedir a senha de novo. Uma tentativa
+  // por vez (ref) — nunca em loop nem em paralelo.
+  const recarregandoSessaoRef = useRef(false)
+  const tentarCarregarSessaoNovamente = async () => {
+    const currentUser = auth.currentUser
+    if (!currentUser || recarregandoSessaoRef.current) return
+    recarregandoSessaoRef.current = true
+    setVerificandoAcesso(true)
+    try {
+      await carregarSessao(currentUser, false)
+    } catch (err) {
+      console.error('Erro ao recarregar sessão do usuário:', err)
+      setErroCarregamento(true)
+    } finally {
+      recarregandoSessaoRef.current = false
+      setVerificandoAcesso(false)
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       // Durante o cadastro, a flag é gerenciada pelo cadastrarEmail
       // (que já a ligou antes do createUser) — o listener não mexe nela.
       const emCadastro = cadastroEmAndamentoRef.current
       try {
-        encerrarEscutaPerfil()
-
         if (!currentUser) {
+          encerrarEscutaPerfil()
           setUser(null)
           setUsuarioDados(null)
           setBloqueioVerificacao(null)
           setAvisoVerificacaoAntiga(false)
+          setErroCarregamento(false)
           return
         }
 
         if (!emCadastro) setVerificandoAcesso(true)
-
-        setUser(currentUser)
-
-        // Garante que o documento existe antes de ler a regra.
-        // Durante o cadastro quem cria é o cadastrarEmail, COM nome e
-        // objetivo do formulário — se o listener criasse aqui (sem
-        // dadosExtras), o perfil nasceria com o objetivo padrão e o
-        // escolhido no cadastro seria ignorado.
-        if (!emCadastro) {
-          await criarPerfilUsuarioSeNaoExiste(currentUser)
-        }
-        const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
-        const perfil = perfilSnap.data() || {}
-
-        // Recarrega para ter o emailVerified atualizado (o objeto pode
-        // estar desatualizado se o usuário confirmou em outra aba).
-        try {
-          await currentUser.reload()
-        } catch (err) {
-          console.error('Erro ao recarregar usuário:', err)
-        }
-        const verificado = auth.currentUser?.emailVerified === true
-        const ehContaNova = perfil.exigeVerificacaoEmail === true
-        const ehLoginSenha = (currentUser.providerData || []).some((p) => p.providerId === 'password')
-
-        // Durante o cadastro o bloqueio é aplicado no fim do cadastrarEmail;
-        // aqui só garantimos que o perfil existe.
-        if (!emCadastro && ehContaNova && !verificado) {
-          setBloqueioVerificacao(currentUser.email)
-          setAvisoVerificacaoAntiga(false)
-          setUsuarioDados(null)
-          setVerificandoAcesso(false)
-          setLoading(false)
-          return
-        }
-
-        setBloqueioVerificacao(null)
-        if (!verificado && ehLoginSenha) {
-          // Conta antiga sem verificação: acesso liberado, só o aviso.
-          setAvisoVerificacaoAntiga(true)
-        } else {
-          setAvisoVerificacaoAntiga(false)
-          // Conta nova que acabou de ser verificada (ou login com Google):
-          // mantém o perfil marcado como verificado.
-          if (ehContaNova && !perfil.emailVerificado) {
-            updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
-              console.error('Erro ao marcar e-mail como verificado:', err)
-            )
-          }
-        }
-
-        // Migração dos tokens de push antigos (campo público
-        // users/{uid}.fcmTokens) para a subcoleção privada
-        // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
-        // login; é idempotente e nunca lança erro.
-        migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
-
-        // Migração dos dados pessoais (e-mail, peso, fotos antigas,
-        // objetivo) do documento público para users/{uid}/privado/dados.
-        // Roda em segundo plano e não bloqueia o login; é idempotente e
-        // nunca lança erro.
-        migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
-
-        // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
-        iniciarEscutaPerfil(currentUser)
+        await carregarSessao(currentUser, emCadastro)
       } catch (err) {
-        // Qualquer falha ao criar/ler o perfil (rede, regras do Firestore)
-        // não pode travar o app na tela "A carregar Gym Wars...": volta
-        // para a tela de login em vez de ficar carregando para sempre.
+        // Falha ao criar/ler o perfil (rede, App Check, regras) NÃO
+        // desloga: o login deu certo, só o carregamento falhou. A
+        // sessão fica viva e a tela de erro oferece "Tentar de novo"
+        // (antes, o signOut silencioso fazia parecer que a senha
+        // estava errada). Durante o cadastro quem trata é o
+        // cadastrarEmail, que aplica o bloqueio no fim.
         console.error('Erro ao carregar sessão do usuário:', err)
         if (!emCadastro) {
-          try {
-            await signOut(auth)
-          } catch (erroSaida) {
-            console.error('Erro ao encerrar sessão após falha de carregamento:', erroSaida)
-          }
+          setErroCarregamento(true)
         }
       } finally {
         // A tela de carregamento sempre some, mesmo com erro. Durante o
@@ -698,13 +742,18 @@ export function AuthProvider({ children }) {
     reenviarEmailVerificacao,
     confirmarVerificacao,
     verificarEmailConfirmado,
-    dispensarAvisoVerificacao
+    dispensarAvisoVerificacao,
+    // Falha ao carregar o perfil (sessão mantida, tela de erro)
+    erroCarregamento,
+    tentarCarregarSessaoNovamente
   }
 
   return (
     <AuthContext.Provider value={value}>
       {bloqueioVerificacao ? (
         <TelaVerificacaoEmail email={bloqueioVerificacao} />
+      ) : erroCarregamento && user ? (
+        <TelaErroCarregamento />
       ) : (
         <>
           {avisoVerificacaoAntiga && user && <BannerAvisoVerificacao />}
@@ -717,6 +766,64 @@ export function AuthProvider({ children }) {
         </>
       )}
     </AuthContext.Provider>
+  )
+}
+
+// Tela de erro ao carregar o perfil: o login deu certo, mas a leitura
+// do perfil falhou (rede, App Check, regras). A sessão continua viva —
+// "Tentar de novo" recarrega a sessão sem pedir a senha, e sair é uma
+// opção explícita da pessoa (nunca um signOut silencioso).
+function TelaErroCarregamento() {
+  const { tentarCarregarSessaoNovamente, logout } = useAuth()
+  const [tentando, setTentando] = useState(false)
+
+  const handleTentarNovamente = async () => {
+    if (tentando) return
+    setTentando(true)
+    try {
+      await tentarCarregarSessaoNovamente()
+    } finally {
+      setTentando(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-darkBg text-white flex items-center justify-center p-4">
+      <div className="w-full max-w-md space-y-4 fade-in">
+        <div className="text-center pt-6 pb-2">
+          <WifiOff className="w-12 h-12 text-brand mx-auto mb-3" />
+          <h1 className="font-black text-2xl italic tracking-wider">OPS, ALGO FALHOU</h1>
+          <p className="text-sm text-gray-400 mt-2 leading-relaxed">
+            Seu login deu certo, mas não conseguimos carregar seu perfil agora.
+            Pode ser a conexão — tente de novo em instantes.
+          </p>
+        </div>
+
+        <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800">
+          <button
+            type="button"
+            onClick={handleTentarNovamente}
+            disabled={tentando}
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 text-sm"
+          >
+            {tentando ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-5 h-5" />
+            )}
+            {tentando ? 'Tentando...' : 'Tentar de novo'}
+          </button>
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="w-full text-gray-400 font-medium p-2 rounded-lg hover:text-white transition-all flex items-center justify-center gap-2 text-xs"
+          >
+            <LogOut className="w-4 h-4" />
+            Sair e usar outra conta
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
