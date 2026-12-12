@@ -114,8 +114,17 @@ export default async function handler(req, res) {
       bloqueio: data.promptFeedback?.blockReason || candidate?.finishReason || null,
     })
   } catch (err) {
+    // (35) Erro interno nunca vaza ao cliente: err.message cru pode
+    // conter detalhe de Firestore/Google/configuração. Só as mensagens
+    // controladas de 401 (sessão), 403 (anônimo/e-mail não verificado,
+    // item 34) e 429 (rate limit) são repassadas; o resto vira texto
+    // genérico e o detalhe real fica só no log do servidor.
     const status = err?.status || 500
-    if (status >= 500) console.error('Erro em /api/gemini:', err)
-    return res.status(status).json({ erro: err?.message || 'Erro ao falar com a IA.' })
+    console.error('Erro em /api/gemini:', err)
+    const mensagem =
+      status === 401 || status === 403 || status === 429
+        ? err.message || 'Erro ao falar com a IA.'
+        : 'A IA não respondeu agora. Tente novamente em instantes.'
+    return res.status(status).json({ erro: mensagem })
   }
 }

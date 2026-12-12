@@ -6,7 +6,7 @@
 // aprovado. Sem as variáveis de ambiente MP_ACCESS_TOKEN e
 // FIREBASE_SERVICE_ACCOUNT_KEY (Vercel), a função devolve erro 500.
 import { randomUUID } from 'node:crypto'
-import { PACOTES_MOEDAS, APP_URL, getDb, lerConfigLoja, moedasDoPacote, validarIdToken } from './_lib.js'
+import { APP_URL, getDb, lerConfigLoja, moedasDoPacote, obterPacote, validarIdToken } from './_lib.js'
 
 // (M-8) Rate limit: no máximo 10 criações de pagamento por hora por
 // usuário. Sem ele, uma conta autenticada enche a coleção `compras/` de
@@ -90,7 +90,9 @@ export default async function handler(req, res) {
     const uid = await validarIdToken(req)
 
     const { pacoteId } = req.body || {}
-    const pacote = PACOTES_MOEDAS[pacoteId]
+    // (32) obterPacote rejeita __proto__/constructor/prototype e
+    // qualquer id fora do catálogo (Object.hasOwn em _lib.js).
+    const pacote = obterPacote(pacoteId)
     if (!pacote) {
       return res.status(400).json({ erro: 'Pacote inválido.' })
     }
@@ -182,11 +184,12 @@ export default async function handler(req, res) {
     console.error('Erro em criar-pagamento-moedas:', err)
     const status = err.status || 500
     // (B-9) Nunca devolver err.message cru ao cliente: só as mensagens
-    // 401 (sessão, já genéricas) e 429 (rate limit, texto controlado)
-    // são seguras; qualquer outro erro vira mensagem genérica. O
-    // detalhe real fica só no log do servidor, acima.
+    // 401 (sessão, já genéricas), 403 (anônimo/e-mail não verificado,
+    // item 34) e 429 (rate limit, texto controlado) são seguras;
+    // qualquer outro erro vira mensagem genérica. O detalhe real fica
+    // só no log do servidor, acima.
     const mensagem =
-      status === 401 || status === 429
+      status === 401 || status === 403 || status === 429
         ? err.message || 'Erro ao criar o pagamento.'
         : 'Não foi possível criar o pagamento. Tente novamente.'
     return res.status(status).json({ erro: mensagem })

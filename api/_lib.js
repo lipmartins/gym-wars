@@ -15,6 +15,19 @@ export const PACOTES_MOEDAS = {
   'pacote-5000': { id: 'pacote-5000', moedas: 5000, preco: 29.9, titulo: '5.000 moedas Gym Wars' },
 }
 
+// (32) Busca um pacote pelo id SEM cair nas propriedades herdadas de
+// Object.prototype: PACOTES_MOEDAS['__proto__'] devolve o protótipo
+// (truthy!), ['constructor'] devolve a função Object e ['prototype']
+// idem — um pacoteId assim passaria num `if (!pacote)` e quebraria
+// depois (preço/moedas undefined) ou pior. Object.hasOwn só aceita as
+// chaves próprias do catálogo; qualquer outro valor (inclusive não
+// string) devolve null. Usar em TODOS os lugares que resolvem pacoteId
+// vindo de fora (cliente, external_reference, documento de compra).
+export function obterPacote(pacoteId) {
+  if (typeof pacoteId !== 'string') return null
+  return Object.hasOwn(PACOTES_MOEDAS, pacoteId) ? PACOTES_MOEDAS[pacoteId] : null
+}
+
 export const APP_URL = 'https://gym-wars-np98.vercel.app'
 
 // Inicializa o Firebase Admin uma só vez por instância.
@@ -160,8 +173,31 @@ export async function validarIdToken(req) {
     if (typeof payload.sub !== 'string' || !payload.sub) {
       throw new Error('Token sem uid (sub)')
     }
+    // (34) Mesma barreira do isAuth() das regras do Firestore, mais o
+    // e-mail verificado: token anônimo não é conta de verdade e conta
+    // com e-mail não confirmado não compra moedas nem usa a IA paga.
+    // As regras rejeitam sign_in_provider == 'anonymous' (claim ausente
+    // passa lá, pelo .get com padrão — aqui idem: só o 'anonymous'
+    // explícito é rejeitado; token do Firebase sempre traz a claim).
+    // email_verified precisa ser true explícito (contas Google já vêm
+    // verificadas). 403 = autenticado, mas não autorizado; a mensagem
+    // é controlada e pode ser mostrada ao usuário (os endpoints só
+    // repassam mensagens de 401/403/429).
+    if (payload.firebase?.sign_in_provider === 'anonymous') {
+      const err = new Error('Sessão inválida. Entre novamente no app.')
+      err.status = 403
+      throw err
+    }
+    if (payload.email_verified !== true) {
+      const err = new Error('Confirme seu e-mail para continuar. Verifique sua caixa de entrada.')
+      err.status = 403
+      throw err
+    }
     return payload.sub
   } catch (e) {
+    // Erros de autorização (403, acima) sobem como estão — não viram
+    // o 401 genérico de token inválido.
+    if (e?.status === 403) throw e
     // Loga a causa real (ex.: chave do servidor inválida, token expirado)
     // — o usuário só vê a mensagem genérica, sem detalhes internos.
     console.error('validarIdToken falhou:', e?.code || '', e?.message || e)
