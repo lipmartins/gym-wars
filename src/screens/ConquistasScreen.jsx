@@ -14,6 +14,10 @@ export default function ConquistasScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const { showToast } = useToast()
   const anunciadasRef = useRef(new Set())
+  // Trava de ids com pagamento em andamento/já feito nesta sessão:
+  // snapshots seguidos do perfil disparavam o efeito de novo antes de
+  // `conquistas` atualizar, e cada disparo pagava +50 moedas outra vez.
+  const emAndamentoRef = useRef(new Set())
 
   // metasConcluidasHoje só vale quando a última atividade foi hoje
   const metasDeHoje = useMemo(() => (
@@ -44,31 +48,40 @@ export default function ConquistasScreen({ onNavigate }) {
     if (!user?.uid || !usuarioDados) return
 
     const salvas = filtrarConquistasValidas(usuarioDados.conquistas)
-    const novas = desbloqueadas.filter((id) => !salvas.includes(id))
+    const novas = desbloqueadas.filter(
+      (id) => !salvas.includes(id) && !emAndamentoRef.current.has(id)
+    )
     if (novas.length === 0) return
+    // Trava ANTES da escrita: qualquer snapshot que chegue enquanto a
+    // escrita não volta enxerga os ids travados e não paga de novo.
+    novas.forEach((id) => emAndamentoRef.current.add(id))
 
     const atualizadas = [...salvas, ...novas]
     // FUNC-3: cada conquista nova paga 50 moedas (SEM XP, para não
     // inflar ranking/ligas). Atômico: se a escrita falhar, as
-    // conquistas não são persistidas e a próxima tentativa tenta de
-    // novo sem duplicar — o pagamento só existe junto com a conquista.
+    // conquistas não são persistidas, a trava é liberada e a próxima
+    // tentativa tenta de novo sem duplicar — o pagamento só existe
+    // junto com a conquista. Toast/notificação só APÓS salvar.
     updateDoc(doc(db, 'users', user.uid), {
       conquistas: atualizadas,
       moedas: increment(50 * novas.length),
-    }).catch((err) => {
-      console.error('Erro ao salvar conquistas:', err)
     })
-
-    novas.forEach((id) => {
-      if (anunciadasRef.current.has(id)) return
-      anunciadasRef.current.add(id)
-      const conquista = CONQUISTAS.find((c) => c.id === id)
-      if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}! +50 moedas`, 'success')
-      // Notificação instantânea da conquista (fire-and-forget)
-      notificarConquista(user.uid, id).catch((err) =>
-        console.error('Erro ao notificar conquista:', err)
-      )
-    })
+      .then(() => {
+        novas.forEach((id) => {
+          if (anunciadasRef.current.has(id)) return
+          anunciadasRef.current.add(id)
+          const conquista = CONQUISTAS.find((c) => c.id === id)
+          if (conquista) showToast(`🏆 Conquista desbloqueada: ${conquista.nome}! +50 moedas`, 'success')
+          // Notificação instantânea da conquista (fire-and-forget)
+          notificarConquista(user.uid, id).catch((err) =>
+            console.error('Erro ao notificar conquista:', err)
+          )
+        })
+      })
+      .catch((err) => {
+        console.error('Erro ao salvar conquistas:', err)
+        novas.forEach((id) => emAndamentoRef.current.delete(id))
+      })
   }, [user?.uid, usuarioDados, desbloqueadas, showToast])
 
   if (!usuarioDados) return null

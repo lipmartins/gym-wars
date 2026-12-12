@@ -24,8 +24,8 @@ export const PASSOS_TUTORIAL = [
     id: 'metas',
     titulo: 'Complete suas metas diárias',
     texto:
-      'Você tem 5 metas por dia. Cada meta concluída soma XP e, se completar as 5 no mesmo dia, ganha o bônus de Dia Perfeito (+15 XP).',
-    destaque: '5 metas por dia · bônus de Dia Perfeito',
+      'Você tem 10 metas: 9 diárias e 1 semanal (registrar o peso). Cada meta concluída soma XP e, ao completar as metas diárias no mesmo dia, você ganha o bônus de Dia Perfeito (+15 XP).',
+    destaque: '10 metas · bônus de Dia Perfeito',
     Icone: Target,
   },
   {
@@ -40,7 +40,7 @@ export const PASSOS_TUTORIAL = [
     id: 'ranking',
     titulo: 'Dispute o ranking e os desafios',
     texto:
-      'Seu XP da temporada alimenta o ranking mensal. Toda semana rola um desafio com seus amigos: quem faz mais check-ins e ganha mais XP leva a semana.',
+      'No ranking, a aba Todos mostra o XP total e a aba Amigos, o XP da temporada. Toda semana rola um desafio com seus amigos: quem faz mais check-ins e ganha mais XP leva a semana.',
     destaque: 'Ranking mensal · desafio semanal',
     Icone: Trophy,
   },

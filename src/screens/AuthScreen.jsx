@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { getRedirectResult } from 'firebase/auth'
+import { confirmPasswordReset, getRedirectResult, signOut } from 'firebase/auth'
 import { auth } from '../firebase'
 
 function traduzirErroAuth(e) {
@@ -27,6 +27,8 @@ function traduzirErroAuth(e) {
     'auth/operation-not-allowed': 'Método de login não ativado no Firebase.',
     'auth/network-request-failed': 'Sem conexão com a internet.',
     'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    'auth/expired-action-code': 'Este link de redefinição expirou. Peça um novo em "Esqueci minha senha".',
+    'auth/invalid-action-code': 'Este link de redefinição é inválido ou já foi usado. Peça um novo em "Esqueci minha senha".',
   }
   return map[code] || e?.message || 'Erro inesperado.'
 }
@@ -55,6 +57,25 @@ export default function AuthScreen() {
   const [regEmail, setRegEmail] = useState('')
   const [regSenha, setRegSenha] = useState('')
   const [regObjetivo, setRegObjetivo] = useState('Emagrecer')
+
+  // Link "Esqueci minha senha": abre o app com
+  // ?mode=resetPassword&oobCode=... (handleCodeInApp). O código é
+  // guardado e tirado da URL; o formulário de nova senha aparece no
+  // lugar das abas Entrar/Criar Conta até concluir ou cancelar.
+  const [codigoReset, setCodigoReset] = useState(null)
+  const [novaSenha, setNovaSenha] = useState('')
+  const [confirmarNovaSenha, setConfirmarNovaSenha] = useState('')
+  const [salvandoNovaSenha, setSalvandoNovaSenha] = useState(false)
+  const [msgReset, setMsgReset] = useState({ tipo: '', texto: '' })
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('mode') !== 'resetPassword') return
+    const oobCode = params.get('oobCode')
+    if (!oobCode) return
+    setCodigoReset(oobCode)
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [])
 
   // Trata o retorno do Google após o redirecionamento da página.
   // SEGURANÇA: nenhum dado do usuário (nem o uid) é impresso no console —
@@ -169,6 +190,38 @@ export default function AuthScreen() {
     }
   }
 
+  const handleNovaSenha = async (e) => {
+    e?.preventDefault()
+    if (salvandoNovaSenha || !codigoReset) return
+    if (!senhaForte(novaSenha)) {
+      setMsgReset({ tipo: 'erro', texto: 'A senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.' })
+      return
+    }
+    if (novaSenha !== confirmarNovaSenha) {
+      setMsgReset({ tipo: 'erro', texto: 'As senhas não conferem. Digite a mesma senha nos dois campos.' })
+      return
+    }
+    setSalvandoNovaSenha(true)
+    setMsgReset({ tipo: '', texto: '' })
+    try {
+      await confirmPasswordReset(auth, codigoReset, novaSenha)
+      // Se havia sessão ativa (link aberto logado), encerra: a senha
+      // mudou e a pessoa entra de novo com a nova.
+      if (auth.currentUser) await signOut(auth).catch(() => {})
+      setCodigoReset(null)
+      setNovaSenha('')
+      setConfirmarNovaSenha('')
+      setAba('login')
+      setErroMsg('')
+      setMsgReset({ tipo: 'sucesso', texto: 'Senha redefinida! Entre com sua nova senha.' })
+    } catch (err) {
+      console.error('Erro ao redefinir a senha:', err)
+      setMsgReset({ tipo: 'erro', texto: traduzirErroAuth(err) })
+    } finally {
+      setSalvandoNovaSenha(false)
+    }
+  }
+
   return (
     <section className="space-y-4 fade-in">
       <div className="text-center pt-6 pb-2">
@@ -185,6 +238,66 @@ export default function AuthScreen() {
         </div>
       )}
 
+      {msgReset.texto && !codigoReset && (
+        <div className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+          {msgReset.texto}
+        </div>
+      )}
+
+      {codigoReset ? (
+        <form onSubmit={handleNovaSenha} className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
+          <h2 className="font-bold text-sm text-white">Criar nova senha</h2>
+          <p className="text-xs text-gray-400 leading-relaxed">
+            Você abriu o link de redefinição do e-mail. Digite a nova senha da sua conta.
+          </p>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Nova senha</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={novaSenha}
+              onChange={(e) => setNovaSenha(e.target.value)}
+              placeholder="******"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+            <p className="text-[11px] text-gray-500 mt-1">Mínimo de 8 caracteres, com pelo menos uma letra, um número e um símbolo.</p>
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 block mb-1">Confirmar nova senha</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmarNovaSenha}
+              onChange={(e) => setConfirmarNovaSenha(e.target.value)}
+              placeholder="******"
+              className="w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-brand"
+            />
+          </div>
+          {msgReset.texto && (
+            <div className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+              {msgReset.texto}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={salvandoNovaSenha}
+            className="w-full bg-brand text-black font-bold p-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition-all"
+          >
+            {salvandoNovaSenha ? 'Salvando...' : 'Salvar nova senha'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (auth.currentUser) { window.location.href = '/'; return }
+              setCodigoReset(null); setMsgReset({ tipo: '', texto: '' })
+            }}
+            className="w-full text-gray-400 font-medium p-1 rounded-lg hover:text-white transition-all text-xs"
+          >
+            Cancelar e voltar ao login
+          </button>
+        </form>
+      ) : (
+      <>
       <div className="flex border-b border-gray-800 mb-4">
         <button
           type="button"
@@ -363,6 +476,9 @@ export default function AuthScreen() {
             Ao criar sua conta, enviaremos um e-mail de confirmação. Você só entra no app depois de confirmar seu e-mail.
           </p>
         </form>
+      )}
+
+      </>
       )}
 
       <div className="relative flex py-2 items-center">

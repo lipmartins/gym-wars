@@ -1,6 +1,6 @@
 import app, { db } from '../firebase'
 import { getMessaging, getToken, deleteToken, onMessage, isSupported } from 'firebase/messaging'
-import { doc, getDoc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
+import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebase/firestore'
 
 // Push via Firebase Cloud Messaging (FCM) — preparação.
 //
@@ -153,9 +153,8 @@ export async function removerTokenPush(uid) {
 // tokens, o próximo login tenta de novo (o campo continua preenchido).
 // Nunca lança erro.
 //
-// Detalhe: o campo antigo é limpo com uma lista vazia (`fcmTokens: []`),
-// e não com deleteField — as regras do Firestore exigem que, quando o
-// campo muda, o novo valor seja uma lista.
+// Detalhe: o campo antigo é REMOVIDO com deleteField() (não lista
+// vazia) — campo público de tokens não deve nem existir no documento.
 export async function migrarTokensPushAntigos(uid, perfil = null) {
   if (!uid) return { sucesso: false, migrados: 0 }
   try {
@@ -167,14 +166,16 @@ export async function migrarTokensPushAntigos(uid, perfil = null) {
     const antigos = Array.isArray(dados?.fcmTokens)
       ? [...new Set(dados.fcmTokens.filter((t) => typeof t === 'string' && t.length > 0))]
       : []
-    if (antigos.length === 0) return { sucesso: true, migrados: 0 }
+    // Sem o campo, nada a migrar. Com o campo (mesmo vazio/inválido,
+    // resíduo da limpeza antiga com []), remove o campo.
+    if (!dados || !('fcmTokens' in dados)) return { sucesso: true, migrados: 0 }
 
     const agora = new Date().toISOString()
     const lote = writeBatch(db)
     for (const token of antigos) {
       lote.set(doc(db, 'users', uid, 'fcmTokens', token), { token, criadoEm: agora }, { merge: true })
     }
-    lote.update(doc(db, 'users', uid), { fcmTokens: [] })
+    lote.update(doc(db, 'users', uid), { fcmTokens: deleteField() })
     await lote.commit()
     return { sucesso: true, migrados: antigos.length }
   } catch (err) {

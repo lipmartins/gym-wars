@@ -8,6 +8,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  startAfter,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { NOMES_MESES, currentMonthKey } from '../lib/constants'
@@ -57,9 +58,9 @@ import { nomeExibicao } from './firestoreHelpers'
 //
 // Regras do Firestore: a leitura precisa ser permitida para usuários
 // autenticados e a escrita (create) também — ver
-// docs/regras-firebase-ranking-mensal.md. Se a escrita for negada, o
-// arquivamento falha em silêncio (best-effort) e a tela continua
-// funcionando, só exibindo o estado vazio de "mês anterior".
+// docs/regras-firebase-ranking-mensal.md. Se a escrita/consulta for
+// negada, o arquivamento devolve motivo 'erro' e a tela avisa de
+// forma discreta (toast) em vez de falhar em silêncio.
 
 export const LIMITE_SNAPSHOT = 50
 export const LIMITE_EXIBICAO = 10
@@ -198,26 +199,38 @@ export async function arquivarMesAnteriorSeNecessario() {
     // arquivado — quem já ganhou XP no mês novo teve o `xpMensal`
     // resetado e o XP do mês anterior dele se perdeu (limitação
     // conhecida, documentada no cabeçalho deste arquivo).
-    const q = query(
-      collection(db, 'users'),
-      orderBy('xpMensal', 'desc'),
-      limit(LIMITE_SNAPSHOT)
-    )
-    const snap = await getDocs(q)
-    const top = snap.docs
-      .map((docSnap) => {
+    // Pagina por xpMensal desc (consulta que as regras liberam:
+    // orderBy xpMensal + limit 50) filtrando mesXp no cliente, até
+    // juntar o top do mês arquivado ou esgotar as páginas — assim
+    // quem já ganhou XP no mês novo não empurra os atletas do mês
+    // arquivado para fora do snapshot (truncar na 1ª página era o
+    // bug), sem precisar de where sem limite (negado pelas regras)
+    // nem de índice composto.
+    const candidatos = []
+    let ultimoDoc = null
+    for (let pagina = 0; pagina < 20 && candidatos.length < LIMITE_SNAPSHOT; pagina += 1) {
+      const restricoes = [orderBy('xpMensal', 'desc'), limit(50)]
+      if (ultimoDoc) restricoes.push(startAfter(ultimoDoc))
+      const snap = await getDocs(query(collection(db, 'users'), ...restricoes))
+      if (snap.empty) break
+      ultimoDoc = snap.docs[snap.docs.length - 1]
+      for (const docSnap of snap.docs) {
         const d = docSnap.data()
-        return {
-          uid: docSnap.id,
-          nickname: d.nickname || 'atleta',
-          nome: nomeExibicao(d),
-          photoURL: d.photoURL || null,
-          xp: d.xpMensal || 0,
-          mesXp: d.mesXp,
+        if (d.mesXp === chave && (d.xpMensal || 0) > 0) {
+          candidatos.push({
+            uid: docSnap.id,
+            nickname: d.nickname || 'atleta',
+            nome: nomeExibicao(d),
+            photoURL: d.photoURL || null,
+            xp: d.xpMensal || 0,
+          })
         }
-      })
-      .filter((u) => u.mesXp === chave && u.xp > 0)
-      .map(({ mesXp: _mesXp, ...entrada }) => entrada)
+      }
+      if (snap.docs.length < 50) break
+    }
+    const top = candidatos
+      .sort((a, b) => b.xp - a.xp)
+      .slice(0, LIMITE_SNAPSHOT)
 
     // Ninguém com XP no mês: não há o que arquivar (tentar de novo
     // numa próxima abertura, quando já houver XP acumulado).

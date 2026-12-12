@@ -106,6 +106,22 @@ export default function TreinoScreen({ onNavigate }) {
     return { ...planoAlimentarVazio(), ...(normalizado || {}) }
   }, [usuarioDados?.planoAlimentar])
 
+  // Salva o treino campo a campo (treinoMensal e treinoAtual em
+  // escritas separadas, como o Assistente IA): as regras do Firestore
+  // negam a escrita quando os dois campos mudam juntos, então o
+  // update combinado falhava e o toast de sucesso era falso.
+  // Devolve true só se o campo principal (treinoMensal) salvou.
+  const salvarTreino = useCallback(async (novo) => {
+    if (!atualizarUsuario) return false
+    const principal = await atualizarUsuario({ treinoMensal: novo })
+    if (!principal?.sucesso) return false
+    const secundario = await atualizarUsuario({ treinoAtual: novo })
+    if (!secundario?.sucesso) {
+      console.error('Treino salvo em treinoMensal, mas treinoAtual falhou:', secundario?.erro)
+    }
+    return true
+  }, [atualizarUsuario])
+
   const adicionarExercicio = useCallback(async (ex) => {
     if (!diaSelecionado || !ex) return
     const chaveDia = normalizarChaveDia(diaSelecionado) || 'seg'
@@ -113,23 +129,27 @@ export default function TreinoScreen({ onNavigate }) {
     const listaDia = Array.isArray(novo[chaveDia]) ? novo[chaveDia] : []
     novo[chaveDia] = [...listaDia, ex]
 
-    if (atualizarUsuario) {
-      await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
+    const salvou = await salvarTreino(novo)
+    if (salvou) {
+      notify('Exercício adicionado!', 'success')
+    } else {
+      notify('Não foi possível salvar o exercício. Tente novamente.', 'error')
     }
-    notify('Exercício adicionado!', 'success')
-  }, [diaSelecionado, treinoMensal, atualizarUsuario, notify])
+  }, [diaSelecionado, treinoMensal, salvarTreino, notify])
 
   const removerExercicio = useCallback(async (diaKey, idx) => {
     const chaveDia = normalizarChaveDia(diaKey) || diaKey
     const novo = { ...treinoMensal }
     if (Array.isArray(novo[chaveDia])) {
       novo[chaveDia] = novo[chaveDia].filter((_, i) => i !== idx)
-      if (atualizarUsuario) {
-        await atualizarUsuario({ treinoMensal: novo, treinoAtual: novo })
+      const salvou = await salvarTreino(novo)
+      if (salvou) {
+        notify('Exercício removido', 'info')
+      } else {
+        notify('Não foi possível remover o exercício. Tente novamente.', 'error')
       }
-      notify('Exercício removido', 'info')
     }
-  }, [treinoMensal, atualizarUsuario, notify])
+  }, [treinoMensal, salvarTreino, notify])
 
   const editarRefeicao = async (campo, valorAtual) => {
     const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual || '')
@@ -138,8 +158,12 @@ export default function TreinoScreen({ onNavigate }) {
         ...planoAlimentar,
         [campo]: novoTexto
       }
-      await atualizarUsuario({ planoAlimentar: novaDieta })
-      notify('Alimentação atualizada!', 'success')
+      const resultado = await atualizarUsuario({ planoAlimentar: novaDieta })
+      if (resultado?.sucesso) {
+        notify('Alimentação atualizada!', 'success')
+      } else {
+        notify('Não foi possível salvar a alimentação. Tente novamente.', 'error')
+      }
     }
   }
 

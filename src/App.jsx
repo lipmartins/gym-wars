@@ -98,6 +98,18 @@ export default function App() {
   const [perfilNick] = useState(lerNicknamePerfilDaUrl);
   const [perfilUid, setPerfilUid] = useState(null);
   const [perfilStatus, setPerfilStatus] = useState(perfilNick ? 'carregando' : null);
+  // Link de redefinição de senha (?mode=resetPassword&oobCode=...):
+  // a AuthScreen trata o código mesmo se já houver sessão ativa —
+  // sem isso, quem abre o link logado caía na Home e o código era
+  // ignorado.
+  const [resetSenhaNaUrl] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('mode') === 'resetPassword' && Boolean(params.get('oobCode'));
+    } catch {
+      return false;
+    }
+  });
   const perfilAnonimoTentadoRef = useRef(false);
   const perfilNavegadoRef = useRef(false);
 
@@ -107,6 +119,21 @@ export default function App() {
   useEffect(() => {
     guardarRefConviteDaUrl()
   }, [])
+
+  // Login sempre cai na Home: ao entrar (ou trocar de conta, ou
+  // sair), a aba volta para 'home' — antes a aba ativa da sessão
+  // anterior persistia e o login caía na última tela aberta.
+  // Exceção: a rota pública /perfil/<nick>, que navega sozinha para
+  // o perfil público logo depois (efeito abaixo).
+  const uidAnteriorRef = useRef(undefined);
+  useEffect(() => {
+    const uidAtual = user && !user.isAnonymous ? user.uid : null;
+    if (uidAnteriorRef.current !== undefined && uidAnteriorRef.current !== uidAtual) {
+      setAbaAtiva('home');
+      setNavContext(null);
+    }
+    uidAnteriorRef.current = uidAtual;
+  }, [user]);
 
   useEffect(() => {
     // Escuta mudanças de sessão em tempo real
@@ -227,6 +254,14 @@ export default function App() {
           <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
         </main>
       </div>
+    );
+  }
+
+  if (resetSenhaNaUrl) {
+    return (
+      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+        <AuthScreen />
+      </Suspense>
     );
   }
 

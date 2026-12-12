@@ -105,6 +105,12 @@ export async function concluirMissao(uid, usuarioDados) {
         missaoConcluidaEm: hoje,
         ...incrementosXp(MISSAO_XP, dados),
         dataUltimaAtividade: hoje,
+        // Primeira ação do dia: descarta o array de metas do dia
+        // anterior (mesmo cuidado do check-in em utils/xp.js). Sem
+        // isso, fazer a missão antes das metas marcava
+        // dataUltimaAtividade=hoje com o array velho e todas as metas
+        // de ontem apareciam como já concluídas hoje.
+        ...(dados.dataUltimaAtividade !== hoje ? { metasConcluidasHoje: [] } : {}),
       })
 
       return { sucesso: true, xpGanho: MISSAO_XP }

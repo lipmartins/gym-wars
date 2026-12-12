@@ -184,6 +184,28 @@ export function AuthProvider({ children }) {
     if (Object.keys(faltando).length > 0) {
       await setDoc(userRef, faltando, { merge: true })
     }
+
+    // Objetivo/nome do cadastro (bug: objetivo ignorado): o listener de
+    // auth pode criar o perfil ANTES de o cadastrarEmail chamar esta
+    // função com os dados do formulário — nesse caso o documento já
+    // existe (com o objetivo padrão 'Emagrecer' no privado) e o valor
+    // escolhido no cadastro se perdia. Se dadosExtras traz objetivo,
+    // ele vence e é gravado no documento privado mesmo com o perfil
+    // público já existente.
+    if (dadosExtras.objetivo || dadosExtras.nome) {
+      try {
+        if (dadosExtras.objetivo) {
+          const dadosPrivados = { objetivo: dadosExtras.objetivo }
+          if (userAuth.email) dadosPrivados.email = userAuth.email
+          await setDoc(doc(db, 'users', userAuth.uid, 'privado', 'dados'), dadosPrivados, { merge: true })
+        }
+        if (dadosExtras.nome && (!dados.nome || dados.nome === dados.nickname)) {
+          await setDoc(userRef, { nome: dadosExtras.nome }, { merge: true })
+        }
+      } catch (err) {
+        console.error('Erro ao gravar objetivo/nome do cadastro:', err)
+      }
+    }
   }
 
   // Encerra as escutas do perfil no Firestore (troca de usuário / logout).
@@ -252,12 +274,11 @@ export function AuthProvider({ children }) {
   // recebe o link — não há nenhum atalho no app para redefinir a senha
   // sem ter acesso à caixa desse e-mail. Só quem abre esse e-mail
   // consegue criar a nova senha.
-  // Usa o fluxo padrão do Firebase, SEM actionCodeSettings: o link do
-  // e-mail abre a página do Firebase (.../__/auth/handler?mode=resetPassword),
-  // onde a pessoa digita a nova senha, e depois volta ao app para entrar.
-  // NÃO usar handleCodeInApp aqui: com ele o link abriria o app com
-  // ?mode=resetPassword&oobCode=..., e o app não tem tela para aplicar
-  // esse código — a senha nunca seria redefinida.
+  // Com actionCodeSettings (handleCodeInApp), o link do e-mail abre o
+  // próprio app com ?mode=resetPassword&oobCode=... e a AuthScreen
+  // mostra o formulário de nova senha (confirmPasswordReset). Links
+  // antigos, sem o código na URL do app, continuam caindo na página
+  // padrão do Firebase, que também redefine a senha.
   // ANTI-ENUMERAÇÃO: se o e-mail não estiver cadastrado, o Firebase
   // pode retornar auth/user-not-found — nesse caso retornamos sucesso
   // genérico de propósito, para não revelar a ninguém se aquele e-mail
@@ -268,7 +289,7 @@ export function AuthProvider({ children }) {
     const emailLimpo = (email || '').trim()
     if (!emailLimpo) return { sucesso: false, erro: 'Digite seu e-mail.' }
     try {
-      await sendPasswordResetEmail(auth, emailLimpo)
+      await sendPasswordResetEmail(auth, emailLimpo, actionCodeSettings)
       return { sucesso: true }
     } catch (err) {
       console.error('Erro ao enviar e-mail de redefinição de senha:', err)
@@ -435,7 +456,13 @@ export function AuthProvider({ children }) {
         setUser(currentUser)
 
         // Garante que o documento existe antes de ler a regra.
-        await criarPerfilUsuarioSeNaoExiste(currentUser)
+        // Durante o cadastro quem cria é o cadastrarEmail, COM nome e
+        // objetivo do formulário — se o listener criasse aqui (sem
+        // dadosExtras), o perfil nasceria com o objetivo padrão e o
+        // escolhido no cadastro seria ignorado.
+        if (!emCadastro) {
+          await criarPerfilUsuarioSeNaoExiste(currentUser)
+        }
         const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
         const perfil = perfilSnap.data() || {}
 

@@ -81,6 +81,10 @@ export default function CentroNotificacoes({ onNavigate }) {
   const handleTocarNotificacao = async (notificacao) => {
     if (!user?.uid) return
     if (!notificacao.lida) {
+      // Otimista: o badge limpa na hora, sem esperar o snapshot voltar.
+      setNotificacoes((lista) =>
+        lista.map((n) => (n.id === notificacao.id ? { ...n, lida: true } : n))
+      )
       await marcarNotificacaoComoLida(user.uid, notificacao.id)
     }
     // Notificação de mensagem: abre O CHAT ESPECÍFICO (privado ou grupo),
@@ -94,7 +98,14 @@ export default function CentroNotificacoes({ onNavigate }) {
       onNavigate
     ) {
       setAberto(false)
-      onNavigate('chat', dados)
+      // Notificações antigas gravavam dados.id = destinatário (a
+      // própria pessoa): nesse caso o chat certo é com o remetente
+      // (deUid), não consigo mesmo.
+      const contextoChat =
+        dados.tipo === 'privado' && dados.id === user.uid && notificacao.deUid
+          ? { tipo: 'privado', id: notificacao.deUid, nome: 'Conversa' }
+          : dados
+      onNavigate('chat', contextoChat)
       return
     }
     const meta = metadadosTipo(notificacao.tipo)
@@ -115,6 +126,8 @@ export default function CentroNotificacoes({ onNavigate }) {
 
   const handleMarcarTodas = async () => {
     if (!user?.uid) return
+    // Otimista: badge limpa na hora.
+    setNotificacoes((lista) => lista.map((n) => ({ ...n, lida: true })))
     try {
       const ok = await marcarTodasComoLidas(user.uid, notificacoes)
       if (!ok) toast.showToast('Não foi possível marcar todas como lidas.', 'error')
@@ -127,6 +140,7 @@ export default function CentroNotificacoes({ onNavigate }) {
   const handleExcluir = async (e, notificacaoId) => {
     e.stopPropagation()
     if (!user?.uid) return
+    setNotificacoes((lista) => lista.filter((n) => n.id !== notificacaoId))
     try {
       const ok = await excluirNotificacao(user.uid, notificacaoId)
       if (!ok) toast.showToast('Não foi possível excluir a notificação.', 'error')

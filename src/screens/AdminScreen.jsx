@@ -187,7 +187,7 @@ export default function AdminScreen({ onNavigate }) {
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-brand font-bold text-sm whitespace-nowrap">{u.xp} XP</p>
-                        <p className="text-[11px] text-gray-400 whitespace-nowrap">{u.checkinsTotal} check-ins</p>
+                        <p className="text-[11px] text-gray-400 whitespace-nowrap">{u.checkinsTotal} check-in{(u.checkinsTotal || 0) === 1 ? '' : 's'}</p>
                       </div>
                     </div>
                   )

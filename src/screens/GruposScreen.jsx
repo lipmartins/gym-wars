@@ -24,6 +24,7 @@ import { corNickname } from '../utils/loja'
 import {
   cancelarConviteCla,
   convidarParaCla,
+  invalidarConviteCla,
   responderConviteCla,
 } from '../utils/convitesCla'
 
@@ -373,6 +374,9 @@ export default function GruposScreen({ onNavigate }) {
       await updateDoc(doc(db, 'grupos', grupo.id), {
         membros: arrayRemove(user.uid)
       })
+      // Apaga o convite aceito: sem isso ele continuava válido e dava
+      // para voltar ao clã sozinho pela auto-adição.
+      await invalidarConviteCla({ grupoId: grupo.id, uid: user.uid })
       setGrupoSelecionado(null)
       toast.showToast('Você saiu do clã.', 'info')
     } catch (err) {
@@ -399,6 +403,9 @@ export default function GruposScreen({ onNavigate }) {
       await updateDoc(doc(db, 'grupos', grupoSelecionado.id), {
         membros: arrayRemove(membroUid)
       })
+      // Apaga o convite aceito do removido: sem isso ele podia se
+      // readicionar sozinho (auto-adição com convite aceito).
+      await invalidarConviteCla({ grupoId: grupoSelecionado.id, uid: membroUid })
       toast.showToast('Membro removido do clã.', 'info')
     } catch (err) {
       toast.showToast('Erro ao remover membro.', 'error')
@@ -517,7 +524,7 @@ export default function GruposScreen({ onNavigate }) {
                           </span>
                         )}
                       </h4>
-                      <p className="text-xs text-gray-400">{grupo.membros?.length || 0} membros</p>
+                      <p className="text-xs text-gray-400">{grupo.membros?.length || 0} {(grupo.membros?.length || 0) === 1 ? 'membro' : 'membros'}</p>
                     </div>
 
                     <div className="flex items-center gap-2">

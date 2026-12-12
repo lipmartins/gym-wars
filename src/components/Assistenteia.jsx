@@ -2,6 +2,17 @@ import React, { useState } from 'react'
 import { enviarMensagemChatIA } from '../utils/geminiService'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 
+// Sem markdown cru na bolha: **negrito** vira <strong>, resto limpo.
+function renderizarTextoIA(texto) {
+  const limpo = String(texto || '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/`{1,3}([^`]*)`{1,3}/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  return limpo
+    .split(/\*\*([^*]+)\*\*/)
+    .map((parte, i) => (i % 2 === 1 ? <strong key={i}>{parte}</strong> : parte))
+}
+
 export default function AssistenteIA({ usuario, onAtualizarPlano }) {
   const [mensagens, setMensagens] = useState([
     {
@@ -64,7 +75,7 @@ export default function AssistenteIA({ usuario, onAtualizarPlano }) {
                 ? 'bg-brand text-black font-semibold rounded-tr-none' 
                 : 'bg-cardBg border border-gray-800 text-gray-200 rounded-tl-none shadow-md'
             }`}>
-              {msg.text}
+              {msg.sender === 'ia' ? renderizarTextoIA(msg.text) : msg.text}
             </div>
           </div>
         ))}

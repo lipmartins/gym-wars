@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { diasDaSemana, lerDesafioSemana, semanaAnteriorId, semanaId } from '../utils/desafios'
+import { BONUS_DIA_PERFEITO_XP, CHECKIN_XP, METAS, MISSAO_XP, todayISO } from '../lib/constants'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
 
@@ -21,6 +22,7 @@ function formatarBR(iso) {
 export default function DesafiosScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const [participantes, setParticipantes] = useState([])
+  const [meuRegistroSemana, setMeuRegistroSemana] = useState({ checkins: 0, xp: 0 })
   const [vencedorAnterior, setVencedorAnterior] = useState(null)
   const [semDadosAnteriores, setSemDadosAnteriores] = useState(false)
   const [carregando, setCarregando] = useState(true)
@@ -71,6 +73,10 @@ export default function DesafiosScreen({ onNavigate }) {
         }
 
         const regs = docAtual?.participantes || {}
+        setMeuRegistroSemana({
+          checkins: regs[user.uid]?.checkins || 0,
+          xp: regs[user.uid]?.xp || 0,
+        })
         setParticipantes(
           [...porId.values()].map((u) => ({
             id: u.id,
@@ -123,6 +129,21 @@ export default function DesafiosScreen({ onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tentativa])
 
+  // Sua pontuação de HOJE, derivada do próprio perfil: check-in,
+  // metas concluídas hoje, bônus Dia Perfeito e missão do dia.
+  const hojeISO = todayISO()
+  const xpHoje =
+    (usuarioDados?.dataUltimoCheckin === hojeISO ? CHECKIN_XP : 0) +
+    (usuarioDados?.dataUltimaAtividade === hojeISO && Array.isArray(usuarioDados?.metasConcluidasHoje)
+      ? usuarioDados.metasConcluidasHoje.reduce(
+          (soma, id) => soma + (METAS.find((m) => m.id === id)?.xp || 0),
+          0
+        )
+      : 0) +
+    (usuarioDados?.bonusDiaPerfeitoEm === hojeISO ? BONUS_DIA_PERFEITO_XP : 0) +
+    (usuarioDados?.missaoConcluidaEm === hojeISO ? MISSAO_XP : 0)
+  const checkinHoje = usuarioDados?.dataUltimoCheckin === hojeISO
+
   const ninguemPontuou =
     participantes.length === 0 ||
     participantes.every((p) => (p.checkins || 0) === 0 && (p.xp || 0) === 0)
@@ -171,6 +192,28 @@ export default function DesafiosScreen({ onNavigate }) {
             >
               <i className="fa-solid fa-rotate-right text-brand"></i> Atualizar
             </button>
+          </div>
+
+          {/* Sua pontuação: hoje e na semana, sempre visível (antes só
+              aparecia dentro dos rankings, e sumia se ninguém pontuou) */}
+          <div className="bg-brand/10 border border-brand/40 rounded-xl p-4 space-y-2">
+            <h3 className="font-bold text-sm text-white flex items-center gap-2">
+              <i className="fa-solid fa-user text-brand"></i> Sua pontuação
+            </h3>
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800">
+                <p className="text-[11px] text-gray-400 font-bold uppercase">Hoje</p>
+                <p className="text-base font-bold text-brand">{xpHoje} XP</p>
+                <p className="text-[11px] text-gray-400">{checkinHoje ? 'Check-in feito ✓' : 'Sem check-in ainda'}</p>
+              </div>
+              <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800">
+                <p className="text-[11px] text-gray-400 font-bold uppercase">Na semana</p>
+                <p className="text-base font-bold text-brand">{meuRegistroSemana.xp} XP</p>
+                <p className="text-[11px] text-gray-400">
+                  {meuRegistroSemana.checkins} check-in{meuRegistroSemana.checkins === 1 ? '' : 's'}
+                </p>
+              </div>
+            </div>
           </div>
 
           {ninguemPontuou ? (

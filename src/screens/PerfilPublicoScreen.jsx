@@ -394,7 +394,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
               <i className="fa-solid fa-fire text-orange-400"></i> Sequência
             </p>
-            <p className="text-base font-bold text-white">{perfil.streak || 0} dias</p>
+            <p className="text-base font-bold text-white">{perfil.streak || 0} {(perfil.streak || 0) === 1 ? 'dia' : 'dias'}</p>
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">

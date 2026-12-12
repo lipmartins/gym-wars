@@ -7,6 +7,29 @@ import { nomeExibicao } from '../utils/firestoreHelpers'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 
+// Renderiza o texto da IA sem markdown cru: **negrito** vira <strong>
+// e o resto da sintaxe (títulos #, crases, links) é limpo. Antes os
+// ** apareciam literais na bolha da conversa.
+function renderizarTextoIA(texto) {
+  const limpo = String(texto || '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/`{1,3}([^`]*)`{1,3}/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  const partes = limpo.split(/\*\*([^*]+)\*\*/)
+  return partes.map((parte, i) =>
+    i % 2 === 1 ? <strong key={i}>{parte}</strong> : parte
+  )
+}
+
+// Já existe um treino montado (manual ou da IA) no perfil?
+function temTreinoExistente(usuarioDados) {
+  const treino = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual
+  if (!treino || typeof treino !== 'object') return false
+  return Object.values(treino).some(
+    (valor) => Array.isArray(valor) && valor.length > 0
+  )
+}
+
 export default function AssistenteScreen() {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
@@ -72,6 +95,7 @@ export default function AssistenteScreen() {
       // limitam o tamanho do que é salvo no perfil.
       const { texto, novoPlano } = await enviarMensagemChatIA(historicoAtualizado, usuarioDados)
       let mensagemRetorno = texto
+      let treinoMantido = false
 
       if (novoPlano) {
         const dadosParaAtualizar = {}
@@ -85,6 +109,20 @@ export default function AssistenteScreen() {
         if ((novoPlano.tipo === 'dieta' || novoPlano.tipo === 'ambos') && novoPlano.planoAlimentar) {
           const planoNormalizado = normalizarPlanoAlimentar(novoPlano.planoAlimentar)
           if (planoNormalizado) dadosParaAtualizar.planoAlimentar = planoNormalizado
+        }
+
+        // Confirmação antes de sobrescrever um treino existente: o
+        // plano da IA substituía o treino manual sem avisar. Cancelar
+        // mantém o treino atual (a dieta, se houver, ainda é salva).
+        if (dadosParaAtualizar.treinoMensal && temTreinoExistente(usuarioDados)) {
+          const substituir = window.confirm(
+            'A IA gerou um novo treino. Substituir seu treino atual? Toque em Cancelar para manter o treino que você já tem.'
+          )
+          if (!substituir) {
+            delete dadosParaAtualizar.treinoMensal
+            delete dadosParaAtualizar.treinoAtual
+            treinoMantido = true
+          }
         }
 
         if (Object.keys(dadosParaAtualizar).length > 0 && user?.uid) {
@@ -116,21 +154,27 @@ export default function AssistenteScreen() {
           if (treinoOk && dietaOk) {
             if (novoPlano.tipo === 'treino') {
               toast.showToast('Novo treino salvo!', 'success')
-              mensagemRetorno += '\n\n⚡ **Seu treino foi atualizado! Acesse a aba Treino para conferir.**'
+              mensagemRetorno += '\n\n⚡ Seu treino foi atualizado! Acesse a aba Treino para conferir.'
             } else if (novoPlano.tipo === 'dieta') {
               toast.showToast('Nova dieta salva!', 'success')
-              mensagemRetorno += '\n\n⚡ **Seu plano alimentar foi atualizado na aba Alimentação!**'
+              mensagemRetorno += '\n\n⚡ Seu plano alimentar foi atualizado na aba Alimentação!'
+            } else if (treinoMantido) {
+              toast.showToast('Nova dieta salva! Treino atual mantido.', 'success')
+              mensagemRetorno += '\n\n⚡ Seu plano alimentar foi atualizado na aba Alimentação!'
             } else {
               toast.showToast('Treino e alimentação atualizados!', 'success')
-              mensagemRetorno += '\n\n⚡ **Treino e plano alimentar atualizados com sucesso!**'
+              mensagemRetorno += '\n\n⚡ Treino e plano alimentar atualizados com sucesso!'
             }
           } else {
             toast.showToast('Plano gerado, mas não consegui salvá-lo. Tente pedir novamente.', 'error')
-            mensagemRetorno += '\n\n⚠️ **Não consegui salvar este plano no seu perfil — ele está acima, copie se quiser guardá-lo.**'
+            mensagemRetorno += '\n\n⚠️ Não consegui salvar este plano no seu perfil — ele está acima, copie se quiser guardá-lo.'
           }
         }
       }
 
+      if (treinoMantido) {
+        mensagemRetorno += '\n\nSeu treino atual foi mantido — o plano novo não foi salvo por cima dele.'
+      }
       setMessages((prev) => [...prev, { id: Date.now() + 1, sender: 'ia', text: mensagemRetorno }])
     } catch (error) {
       console.error('Erro no envio da mensagem:', error)
@@ -155,7 +199,7 @@ export default function AssistenteScreen() {
                 : 'bg-cardBg text-gray-200 border border-gray-800 mr-auto rounded-tl-none whitespace-pre-line'
             }`}
           >
-            {m.text}
+            {m.sender === 'ia' ? renderizarTextoIA(m.text) : m.text}
           </div>
         ))}
         {loading && (

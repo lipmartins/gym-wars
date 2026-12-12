@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import {
@@ -22,6 +23,7 @@ import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 // Aba "Amigos": só o usuário logado + amigos, ordenados por xpTemporada.
 export default function RankingScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
+  const { showToast } = useToast()
   const [aba, setAba] = useState('todos')
   const [ranking, setRanking] = useState([])
   const [carregando, setCarregando] = useState(true)
@@ -123,11 +125,18 @@ export default function RankingScreen({ onNavigate }) {
     async function carregarMesAnterior() {
       setCarregandoMesAnterior(true)
       try {
-        await arquivarMesAnteriorSeNecessario()
+        const arquivamento = await arquivarMesAnteriorSeNecessario()
+        if (!cancelado && arquivamento?.motivo === 'erro') {
+          // Falha visível (discreta), não silenciosa.
+          showToast('Não foi possível arquivar o ranking do mês anterior.', 'error')
+        }
         const snapshot = await buscarRankingMesAnterior()
         if (!cancelado) setMesAnterior(snapshot)
       } catch (err) {
         console.error('Erro ao carregar ranking do mês anterior:', err)
+        if (!cancelado) {
+          showToast('Não foi possível carregar o ranking do mês anterior.', 'error')
+        }
       } finally {
         if (!cancelado) setCarregandoMesAnterior(false)
       }
@@ -137,7 +146,7 @@ export default function RankingScreen({ onNavigate }) {
     return () => {
       cancelado = true
     }
-  }, [])
+  }, [showToast])
 
   const mostrarXpTemporada = aba === 'amigos'
   const semAmigos = aba === 'amigos' && amigosUids.length === 0
@@ -154,10 +163,11 @@ export default function RankingScreen({ onNavigate }) {
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-brand flex items-center gap-2">
-          <i className="fa-solid fa-trophy"></i> Ranking da Temporada
+          <i className="fa-solid fa-trophy"></i> Ranking
         </h2>
         <p className="text-xs text-gray-400">
-          Os guerreiros com mais XP no Gym Wars. Complete treinos e check-ins para subir de nível.
+          Aba Todos: XP total acumulado. Aba Amigos: XP da temporada.
+          Complete treinos e check-ins para subir de nível.
         </p>
         {/* Liga do mês anterior: derivada do ranking arquivado; cai para
             o campo legado do perfil quando ele existir (M-14). */}

@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, arrayUnion, limit, startAfter, writeBatch } from 'firebase/firestore'
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, arrayUnion, arrayRemove, limit, startAfter, writeBatch } from 'firebase/firestore'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
-import { criarNotificacao } from '../utils/notificacoes'
+import { assinarNotificacoes, criarNotificacao, marcarNotificacaoComoLida } from '../utils/notificacoes'
 import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
 import { ehFotoSegura, prepararFotoParaChat } from '../utils/photoStorage'
 
@@ -193,6 +193,22 @@ export default function ChatScreen({ context, onNavigate }) {
     }
   }
 
+  // Ler a conversa limpa o badge: marca como lidas as notificações
+  // de mensagem DESTA conversa (origemId = chatId) ao abrir e sempre
+  // que uma nova chegar com a conversa aberta. Antes, só tocar na
+  // notificação ou abrir a aba Mensagens limpava — abrir o chat pelo
+  // amigo deixava o sininho/badge acesos.
+  useEffect(() => {
+    if (!user?.uid || !chatIdFinal) return undefined
+    return assinarNotificacoes(user.uid, (lista) => {
+      lista
+        .filter((n) => n.tipo === 'mensagem' && !n.lida && n.origemId === chatIdFinal)
+        .forEach((n) => {
+          marcarNotificacaoComoLida(user.uid, n.id).catch(() => {})
+        })
+    })
+  }, [user?.uid, chatIdFinal])
+
   // Rolar para o final quando novas mensagens chegarem
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
@@ -231,9 +247,11 @@ export default function ChatScreen({ context, onNavigate }) {
         await setDoc(chatDocRef, {
           participantes: [user.uid, id]
         })
-      } else if (Array.isArray(chatSnap.data().ocultoPor) && chatSnap.data().ocultoPor.length > 0) {
-        // Uma mensagem nova faz a conversa voltar a aparecer para os dois
-        await updateDoc(chatDocRef, { ocultoPor: [] })
+      } else if (Array.isArray(chatSnap.data().ocultoPor) && chatSnap.data().ocultoPor.includes(user.uid)) {
+        // Mensagem nova faz a conversa voltar a aparecer para quem
+        // envia; só a própria entrada sai (as regras só permitem
+        // mexer no próprio uid em ocultoPor).
+        await updateDoc(chatDocRef, { ocultoPor: arrayRemove(user.uid) })
       }
     }
 
@@ -369,7 +387,11 @@ export default function ChatScreen({ context, onNavigate }) {
         chaveUnica: `msg_${mensagemId}`,
         origemId: chatIdFinal,
         rota: 'chat',
-        dados: { tipo: 'privado', id, nome },
+        // dados.id/nome são de QUEM ENVIOU: quem recebe abre o chat
+        // com o remetente. Antes iam id/nome do destinatário (o
+        // contexto de quem enviou) e a notificação abria um chat da
+        // pessoa com ela mesma.
+        dados: { tipo: 'privado', id: user.uid, nome: nomeExibicao(usuarioDados) },
       })
       return
     }

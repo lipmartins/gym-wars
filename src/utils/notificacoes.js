@@ -484,7 +484,7 @@ export function notificarConviteAmizade(uidDestino, nomeRemetente, solicitacaoId
   })
 }
 
-export function notificarConviteGrupo(uidDestino, nomeGrupo, grupoId, nomeConvidante) {
+export function notificarConviteGrupo(uidDestino, nomeGrupo, grupoId, nomeConvidante, sufixoChave = null) {
   return criarNotificacao(uidDestino, {
     tipo: 'convite_grupo',
     titulo: `Convite para o clã ${nomeGrupo}`,
@@ -492,7 +492,11 @@ export function notificarConviteGrupo(uidDestino, nomeGrupo, grupoId, nomeConvid
       ? `${nomeConvidante} convidou você para o clã ${nomeGrupo}.`
       : `Você foi convidado para o clã ${nomeGrupo}.`,
     origemId: grupoId || null,
-    chaveUnica: grupoId ? `convite_grupo_${grupoId}_${uidDestino}` : null,
+    // sufixoChave: re-convite após recusa precisa de chave nova, senão
+    // o dedupe por chaveUnica engole o aviso (o doc antigo já existe).
+    chaveUnica: grupoId
+      ? `convite_grupo_${grupoId}_${uidDestino}${sufixoChave ? `_${sufixoChave}` : ''}`
+      : null,
   })
 }
 

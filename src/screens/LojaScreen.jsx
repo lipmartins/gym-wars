@@ -195,6 +195,36 @@ export default function LojaScreen({ onNavigate }) {
   }, [])
   const itensDoTipo = (tipo) => itensPorTipo[tipo] || []
 
+  // Oferta do dia / Exclusivos de Sábado: os hooks ficam ANTES do
+  // retorno cedo de carregamento abaixo — depois dele, a ordem dos
+  // hooks mudava quando usuarioDados chegava e o React derrubava a
+  // tela ("Rendered more hooks than during the previous render").
+  // FUNC-6: oferta do dia — item determinístico pela data local,
+  // com contagem regressiva até a meia-noite (atualizada a cada minuto).
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 60000)
+    return () => clearInterval(t)
+  }, [])
+  const itemDia = useMemo(() => itemDoDia(agora), [agora])
+  const tempoAteMeiaNoite = () => {
+    const fim = new Date(agora)
+    fim.setHours(24, 0, 0, 0)
+    const ms = Math.max(0, fim - agora)
+    const h = Math.floor(ms / 3600000)
+    const m = Math.floor((ms % 3600000) / 60000)
+    return `${h}h ${m}min`
+  }
+  const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
+  // Exclusivos de Sábado: 12 itens novos só no sábado (horário de
+  // Brasília). `agora` atualiza a cada minuto, então a vitrine entra e
+  // sai sozinha na virada da meia-noite e a contagem anda junto.
+  const exclusivos = useMemo(() => sabadoSP(agora), [agora])
+  const tempoAteFimDoSabado = () => {
+    const h = Math.floor(exclusivos.msAteMeiaNoite / 3600000)
+    const m = Math.floor((exclusivos.msAteMeiaNoite % 3600000) / 60000)
+    return `${h}h ${m}min`
+  }
   // Enquanto o perfil não carrega, mostrar o carregamento em vez de
   // uma loja em branco (mesmo estado usado na Home).
   if (!usuarioDados) {
@@ -289,32 +319,6 @@ export default function LojaScreen({ onNavigate }) {
     setCompraConcluida(null)
   }
 
-  // FUNC-6: oferta do dia — item determinístico pela data local,
-  // com contagem regressiva até a meia-noite (atualizada a cada minuto).
-  const [agora, setAgora] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setAgora(new Date()), 60000)
-    return () => clearInterval(t)
-  }, [])
-  const itemDia = useMemo(() => itemDoDia(agora), [agora])
-  const tempoAteMeiaNoite = () => {
-    const fim = new Date(agora)
-    fim.setHours(24, 0, 0, 0)
-    const ms = Math.max(0, fim - agora)
-    const h = Math.floor(ms / 3600000)
-    const m = Math.floor((ms % 3600000) / 60000)
-    return `${h}h ${m}min`
-  }
-  const jaTemItemDia = itemDia ? comprados.has(itemDia.id) : false
-  // Exclusivos de Sábado: 12 itens novos só no sábado (horário de
-  // Brasília). `agora` atualiza a cada minuto, então a vitrine entra e
-  // sai sozinha na virada da meia-noite e a contagem anda junto.
-  const exclusivos = useMemo(() => sabadoSP(agora), [agora])
-  const tempoAteFimDoSabado = () => {
-    const h = Math.floor(exclusivos.msAteMeiaNoite / 3600000)
-    const m = Math.floor((exclusivos.msAteMeiaNoite % 3600000) / 60000)
-    return `${h}h ${m}min`
-  }
   // FUNC-7: abrir a caixa misteriosa — sorteia um item que você ainda
   // não tem. A abertura é animada: o modal abre com o presente
   // tremendo enquanto a compra acontece (mínimo de ~1,6s de suspense)

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { doc, onSnapshot } from 'firebase/firestore'
+import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -10,6 +12,7 @@ import {
   responderDuelo,
   placarDuelo,
   encerrarDuelo,
+  desafiarAmigo,
 } from '../utils/duelos'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
@@ -92,6 +95,50 @@ export default function DuelosScreen({ onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tentativa])
 
+  // Placar AO VIVO: escuta o documento da semana em desafios_semanais
+  // e recalcula o placar dos duelos ativos a cada mudança (antes era
+  // uma leitura única na abertura da tela — o placar nunca andava
+  // com a tela aberta).
+  const duelosAtivosKey = duelos
+    .filter((d) => d.status === STATUS_DUELO.ACEITO && d.semanaId === idSemanaAtual)
+    .map((d) => `${d.id}:${d.desafiadorUid}:${d.desafiadoUid}`)
+    .join(',')
+  useEffect(() => {
+    if (!duelosAtivosKey) return undefined
+    const ativos = duelosAtivosKey.split(',').map((parte) => {
+      const [id, desafiadorUid, desafiadoUid] = parte.split(':')
+      return { id, desafiadorUid, desafiadoUid }
+    })
+    const cancelar = onSnapshot(
+      doc(db, 'desafios_semanais', idSemanaAtual),
+      (snap) => {
+        const participantes = snap.exists() ? snap.data().participantes || {} : {}
+        const novos = {}
+        for (const d of ativos) {
+          const xpDesafiador = participantes[d.desafiadorUid]?.xp || 0
+          const xpDesafiado = participantes[d.desafiadoUid]?.xp || 0
+          novos[d.id] = {
+            semanaId: idSemanaAtual,
+            xpDesafiador,
+            xpDesafiado,
+            checkinsDesafiador: participantes[d.desafiadorUid]?.checkins || 0,
+            checkinsDesafiado: participantes[d.desafiadoUid]?.checkins || 0,
+            liderUid:
+              xpDesafiador === xpDesafiado
+                ? null
+                : xpDesafiador > xpDesafiado
+                  ? d.desafiadorUid
+                  : d.desafiadoUid,
+          }
+        }
+        setPlacares((anteriores) => ({ ...anteriores, ...novos }))
+      },
+      (err) => console.error('Erro ao escutar placar dos duelos:', err)
+    )
+    return cancelar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duelosAtivosKey, idSemanaAtual])
+
   const nomeDe = (uid) => {
     if (uid === user?.uid) return nomeExibicao(usuarioDados)
     const u = usuarios[uid]
@@ -122,19 +169,35 @@ export default function DuelosScreen({ onNavigate }) {
     if (paraEncerrar.length === 0) return
     setEncerrando(true)
     let encerrados = 0
+    let ultimoErro = null
     for (const d of paraEncerrar) {
       const resultado = await encerrarDuelo(d.id, user.uid)
       if (resultado.sucesso) encerrados += 1
+      else if (resultado.erro) ultimoErro = resultado.erro
     }
     setEncerrando(false)
     if (encerrados === 0) {
-      toast.showToast('Nenhum duelo pôde ser encerrado.', 'error')
+      toast.showToast(ultimoErro || 'Nenhum duelo pôde ser encerrado.', 'error')
     } else {
       toast.showToast(
         encerrados === 1 ? 'Duelo encerrado! Confira o histórico.' : `${encerrados} duelos encerrados! Confira o histórico.`,
         'success'
       )
     }
+    setTentativa((t) => t + 1)
+  }
+
+  // Re-desafiar após recusa (só quem desafiou, na mesma semana).
+  const [redesafiandoId, setRedesafiandoId] = useState(null)
+  const handleRedesafiar = async (duelo) => {
+    setRedesafiandoId(duelo.id)
+    const resultado = await desafiarAmigo(user.uid, duelo.desafiadoUid)
+    setRedesafiandoId(null)
+    if (!resultado.sucesso) {
+      toast.showToast(resultado.erro || 'Erro ao desafiar novamente.', 'error')
+      return
+    }
+    toast.showToast('Desafio reenviado! ⚔️', 'success')
     setTentativa((t) => t + 1)
   }
 
@@ -381,11 +444,20 @@ export default function DuelosScreen({ onNavigate }) {
                 return (
                   <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800 opacity-70">
                     <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[oponenteUid], 'moldura')} />
-                    <p className="text-xs text-gray-400 truncate">
+                    <p className="text-xs text-gray-400 truncate flex-1 min-w-0">
                       {d.desafiadorUid === user?.uid
                         ? <><span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span> recusou seu duelo.</>
                         : <>Você recusou o duelo de <span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span>.</>}
                     </p>
+                    {d.desafiadorUid === user?.uid && d.semanaId === idSemanaAtual && (
+                      <button
+                        onClick={() => handleRedesafiar(d)}
+                        disabled={redesafiandoId === d.id}
+                        className="text-[11px] font-bold bg-red-500/20 text-red-400 border border-red-500/40 px-2.5 py-1.5 rounded-lg hover:bg-red-500/30 disabled:opacity-50 shrink-0"
+                      >
+                        {redesafiandoId === d.id ? 'Enviando...' : 'Desafiar de novo'}
+                      </button>
+                    )}
                   </div>
                 )
               })}

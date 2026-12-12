@@ -13,7 +13,7 @@ import { notificarIndicadorCheckinsCompletos } from '../utils/convites'
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { isMetaConcluida } from '../utils/metas'
-import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../firebase'
 
 export default function HomeScreen({ onNavigate }) {
@@ -253,9 +253,9 @@ export default function HomeScreen({ onNavigate }) {
     if (!user?.uid) return
     setSalvandoAcademia(true)
     try {
-      // AL-11: a academia vive no documento privado; remover grava null
+      // AL-11: a academia vive no documento privado; remover apaga o campo (deleteField)
       // lá (o documento privado em si nunca é apagado pelo cliente).
-      const res = await atualizarDadosPrivados(user.uid, { academia: null })
+      const res = await atualizarDadosPrivados(user.uid, { academia: deleteField() })
       if (!res?.sucesso) throw new Error(res?.erro || 'Não foi possível remover a academia.')
       setPosicaoAcademia(null)
       setNomeAcademia('')
@@ -561,7 +561,10 @@ export default function HomeScreen({ onNavigate }) {
               </div>
               <div className="text-right">
                 <span className="text-xs font-bold text-orange-400 block">
-                  <i className="fa-solid fa-fire"></i> {usuarioDados?.streak || 0} dias
+                  <i className="fa-solid fa-fire"></i> {usuarioDados?.streak || 0} {(usuarioDados?.streak || 0) === 1 ? 'dia' : 'dias'}
+                </span>
+                <span className="text-[11px] font-bold text-yellow-400 block">
+                  <i className="fa-solid fa-coins"></i> {usuarioDados?.moedas || 0} {(usuarioDados?.moedas || 0) === 1 ? 'moeda' : 'moedas'}
                 </span>
                 {(usuarioDados?.escudos || 0) > 0 && (
                   <span className="text-[11px] font-bold text-sky-400 block">

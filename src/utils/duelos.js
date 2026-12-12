@@ -8,12 +8,10 @@ import {
   query,
   where,
   updateDoc,
-  orderBy,
-  limit,
   runTransaction,
 } from 'firebase/firestore'
 import { lerDesafioSemana, semanaId, registrarAcaoSemanal } from './desafios'
-import { concederXp } from './xp'
+import { incrementosXp } from './xp'
 import { notificarDuelo } from './notificacoes'
 
 // Duelos 1x1 semanais (segunda a domingo): quem ganhar mais XP na
@@ -127,14 +125,12 @@ export async function desafiarAmigo(desafiadorUid, desafiadoUid) {
   try {
     // Se já existe um duelo ativo com esse id, não cria outro.
     const existenteSnap = await getDoc(ref)
-    if (existenteSnap.exists()) {
-      const existente = existenteSnap.data()
-      if (existente.status === STATUS_DUELO.PENDENTE || existente.status === STATUS_DUELO.ACEITO) {
-        return {
-          sucesso: false,
-          erro: 'Já existe um duelo ativo com este amigo nesta semana.',
-          dueloId,
-        }
+    const existente = existenteSnap.exists() ? existenteSnap.data() : null
+    if (existente && (existente.status === STATUS_DUELO.PENDENTE || existente.status === STATUS_DUELO.ACEITO)) {
+      return {
+        sucesso: false,
+        erro: 'Já existe um duelo ativo com este amigo nesta semana.',
+        dueloId,
       }
     }
     // Defesa extra: duelos legados com id aleatório do mesmo par/semana.
@@ -147,22 +143,45 @@ export async function desafiarAmigo(desafiadorUid, desafiadoUid) {
       }
     }
 
-    await setDoc(ref, {
-      desafiadorUid,
-      desafiadoUid,
-      semanaId: idSemana,
-      status: STATUS_DUELO.PENDENTE,
-      vencedorUid: null,
-      criadoEm: new Date().toISOString(),
-    })
+    const agora = new Date().toISOString()
+    if (existente) {
+      // Re-desafio após recusa: o doc determinístico já existe, então
+      // setDoc viraria update e era negado — o novo desafio nunca
+      // chegava. Agora é update explícito recusado -> pendente (as
+      // regras permitem essa transição só ao desafiador original;
+      // quem recusou não reabre o duelo invertendo os papéis).
+      if (existente.desafiadorUid !== desafiadorUid) {
+        return {
+          sucesso: false,
+          erro: 'Este duelo foi recusado nesta semana. Só quem desafiou pode desafiar novamente.',
+          dueloId,
+        }
+      }
+      await updateDoc(ref, {
+        status: STATUS_DUELO.PENDENTE,
+        vencedorUid: null,
+        criadoEm: agora,
+      })
+    } else {
+      await setDoc(ref, {
+        desafiadorUid,
+        desafiadoUid,
+        semanaId: idSemana,
+        status: STATUS_DUELO.PENDENTE,
+        vencedorUid: null,
+        criadoEm: agora,
+      })
+    }
 
-    // Notificação instantânea para o desafiado (fire-and-forget)
+    // Notificação instantânea para o desafiado (fire-and-forget).
+    // No re-desafio a chave leva sufixo: reusar a chave do convite
+    // anterior faria o dedupe engolir o aviso novo.
     const nomeDesafiador = await buscarNomeUsuario(desafiadorUid)
     notificarDuelo(desafiadoUid, {
       titulo: `${nomeDesafiador} te desafiou para um duelo!`,
       texto: 'Quem ganhar mais XP nesta semana vence o duelo e leva +30 XP de bônus. Aceite o desafio!',
       origemId: dueloId,
-      chaveUnica: `duelo_convite_${dueloId}`,
+      chaveUnica: existente ? `duelo_convite_${dueloId}_${Date.now()}` : `duelo_convite_${dueloId}`,
     }).catch((err) => console.error('Erro ao notificar desafio de duelo:', err))
 
     return { sucesso: true, dueloId }
@@ -198,6 +217,16 @@ export async function responderDuelo(dueloId, uid, aceitar) {
     if (duelo.status !== STATUS_DUELO.PENDENTE) {
       return { sucesso: false, erro: 'Este duelo já foi respondido.' }
     }
+    // Aceite fora da semana do duelo não vale: a disputa é o XP
+    // daquela semana (segunda a domingo); aceitar depois da virada
+    // criaria um duelo já vencido/encerrável. Recusar continua
+    // permitido para limpar o convite.
+    if (aceitar && duelo.semanaId !== semanaId(new Date())) {
+      return {
+        sucesso: false,
+        erro: 'A semana deste duelo já terminou, não dá mais para aceitar. Peça um novo desafio nesta semana.',
+      }
+    }
 
     const novoStatus = aceitar ? STATUS_DUELO.ACEITO : STATUS_DUELO.RECUSADO
     await updateDoc(ref, { status: novoStatus })
@@ -210,9 +239,9 @@ export async function responderDuelo(dueloId, uid, aceitar) {
         : `${nomeDesafiado} recusou seu duelo.`,
       texto: aceitar
         ? 'O duelo começou! Quem ganhar mais XP nesta semana vence e leva +30 XP de bônus.'
-        : 'Você pode desafiá-lo novamente na próxima semana.',
+        : 'Você pode desafiá-lo novamente quando quiser.',
       origemId: dueloId,
-      chaveUnica: `duelo_resposta_${dueloId}`,
+      chaveUnica: `duelo_resposta_${dueloId}_${Date.now()}`,
     }).catch((err) => console.error('Erro ao notificar resposta do duelo:', err))
 
     return { sucesso: true, status: novoStatus }
@@ -252,9 +281,9 @@ export async function placarDuelo(duelo) {
 // registrarAcaoSemanal). Em caso de empate, ninguém leva o bônus.
 //
 // Idempotente: só encerra se o status ainda for 'aceito' e o
-// vencedorUid ainda for null. A marcação de encerrado acontece numa
-// transação, antes da concessão do bônus, para que uma segunda
-// chamada nunca conceda o bônus duas vezes.
+// vencedorUid ainda for null. A marcação de encerrado E o crédito do
+// bônus acontecem na MESMA transação, para o bônus nunca se perder
+// (encerrado sem crédito) nem ser concedido duas vezes.
 //
 // Só o VENCEDOR pode encerrar (quando há vencedor): o bônus é
 // creditado no perfil do vencedor, e com as regras novas só o próprio
@@ -323,7 +352,24 @@ export async function encerrarDuelo(dueloId, uid) {
         return { sucesso: false, erro: 'Só o vencedor pode encerrar o duelo e receber o bônus.' }
       }
 
-      txn.update(ref, { status: STATUS_DUELO.ENCERRADO, vencedorUid })
+      // Bônus +30 NA MESMA transação do encerramento: antes o duelo
+      // era marcado encerrado e o bônus vinha depois, numa escrita
+      // separada — se ela falhasse, o bônus se perdia para sempre
+      // (o duelo já encerrado nunca creditava de novo) e a tela
+      // ainda mostrava sucesso. Agora ou os dois acontecem, ou
+      // nenhum: em caso de falha nada é marcado e dá para tentar
+      // de novo. bonusCreditado registra que o crédito foi feito.
+      const updatesDuelo = { status: STATUS_DUELO.ENCERRADO, vencedorUid }
+      if (vencedorUid) {
+        const vencedorRef = doc(db, 'users', vencedorUid)
+        const vencedorSnap = await txn.get(vencedorRef)
+        if (!vencedorSnap.exists()) {
+          return { sucesso: false, erro: 'Perfil do vencedor não encontrado.' }
+        }
+        txn.update(vencedorRef, incrementosXp(BONUS_VENCEDOR_DUELO, vencedorSnap.data()))
+        updatesDuelo.bonusCreditado = true
+      }
+      txn.update(ref, updatesDuelo)
 
       return {
         sucesso: true,
@@ -339,15 +385,11 @@ export async function encerrarDuelo(dueloId, uid) {
 
     if (!encerrado.sucesso) return encerrado
 
-    // Bônus do vencedor (+30 XP). Fora da transação porque concederXp
-    // e registrarAcaoSemanal fazem suas próprias escritas; o duelo já
-    // está marcado como encerrado, então uma nova chamada não repete
-    // o bônus.
+    // O bônus de XP já foi creditado dentro da transação acima. Aqui
+    // só resta somar o bônus nos totais da semana do duelo
+    // (best-effort: se falhar, o placar histórico fica sem os +30,
+    // mas o XP do vencedor já está garantido).
     if (encerrado.vencedorUid) {
-      const resultado = await concederXp(encerrado.vencedorUid, BONUS_VENCEDOR_DUELO)
-      if (!resultado.sucesso) {
-        console.error('Duelo encerrado, mas o bônus de XP falhou:', resultado.erro)
-      }
       // AL-5: o bônus soma nos totais da SEMANA DO DUELO (não da semana
       // corrente, que já é outra) — para o histórico do desafio semanal
       // refletir o XP ganho na semana em que o duelo aconteceu.
@@ -396,8 +438,13 @@ export async function encerrarDuelo(dueloId, uid) {
 }
 
 // Lista todos os duelos do usuário (como desafiador ou como desafiado),
-// do mais recente para o mais antigo. Limitado a 20 por lado: o app só
-// usa os duelos ativos da semana e o histórico recente.
+// do mais recente para o mais antigo.
+// SEM orderBy na consulta: where + orderBy em outro campo exige índice
+// composto no Firestore; sem o índice criado, a consulta falhava com
+// FAILED_PRECONDITION, o catch devolvia [] e o duelo aceito ficava
+// invisível em Perfil > Duelos (e o botão Desafiar nunca desabilitava).
+// Um where por consulta usa o índice simples automático; ordenar e
+// limitar é feito no cliente.
 export async function listarDuelosDoUsuario(uid) {
   if (!uid) return []
   try {
@@ -405,17 +452,13 @@ export async function listarDuelosDoUsuario(uid) {
       getDocs(
         query(
           collection(db, 'duelos'),
-          where('desafiadorUid', '==', uid),
-          orderBy('criadoEm', 'desc'),
-          limit(20)
+          where('desafiadorUid', '==', uid)
         )
       ),
       getDocs(
         query(
           collection(db, 'duelos'),
-          where('desafiadoUid', '==', uid),
-          orderBy('criadoEm', 'desc'),
-          limit(20)
+          where('desafiadoUid', '==', uid)
         )
       ),
     ])
@@ -423,11 +466,11 @@ export async function listarDuelosDoUsuario(uid) {
       id: d.id,
       ...d.data(),
     }))
-    // As duas consultas já vêm ordenadas; a mesclagem reordena
     todos.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')))
-    return todos
+    return todos.slice(0, 40)
   } catch (err) {
     console.error('Erro ao listar duelos:', err)
-    return []
+    // Propaga o erro: devolver [] escondia a falha como "nenhum duelo".
+    throw err
   }
 }

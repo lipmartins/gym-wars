@@ -20,6 +20,11 @@ export default function CalendarioScreen() {
   const primeiroDiaSemana = new Date(ano, mes, 1).getDay() // 0 = Domingo, 1 = Segunda, ...
   const diaHoje = hoje.getDate()
   const hist = usuarioDados.historicoDias || {}
+  // Dia em que a conta foi criada (YYYY-MM-DD): dias anteriores não
+  // são "Faltou" — a pessoa nem tinha conta ainda.
+  const criadoEmKey = usuarioDados.criadoEm
+    ? String(usuarioDados.criadoEm).slice(0, 10)
+    : null
 
   const dias = []
 
@@ -42,8 +47,11 @@ export default function CalendarioScreen() {
       bgClass = 'bg-emerald-500/20 border-emerald-500 text-emerald-400 font-bold'
     } else if (status === 'metas') {
       bgClass = 'bg-blue-500/20 border-blue-500 text-blue-400 font-bold'
-    } else if (d < diaHoje && !status) {
+    } else if (d < diaHoje && !status && (!criadoEmKey || dataKey >= criadoEmKey)) {
       bgClass = 'bg-red-500/20 border-red-500/40 text-red-400'
+    } else if (criadoEmKey && dataKey < criadoEmKey && !status) {
+      // Antes da criação da conta: neutro/apagado, nunca "Faltou".
+      bgClass = 'bg-gray-900/40 border-gray-800/60 text-gray-600'
     }
 
     dias.push(

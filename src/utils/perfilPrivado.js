@@ -15,8 +15,9 @@
 //
 // NOTA M-12: não há nenhum caminho de deleteDoc do documento privado
 // pelo cliente — apagar os dados pessoais só é possível campo a campo
-// (o usuário pode remover a academia, que grava `academia: null`);
-// o documento privado em si nunca é apagado pelo app.
+// (o usuário pode remover a academia, que apaga o campo com
+// deleteField() via atualizarDadosPrivados); o documento privado em
+// si nunca é apagado pelo app.
 //
 // As telas continuam lendo esses campos de `usuarioDados` (AuthContext
 // mescla o documento privado no estado), então só as ESCRITAS mudam:
