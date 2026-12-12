@@ -1071,6 +1071,33 @@ export function ehEmoteValido(icone) {
 }
 
 /**
+ * Aplica a cor do tema na tela IMEDIATAMENTE (otimista), sem esperar a
+ * transação do Firestore voltar — era essa espera que fazia trocar de
+ * tema parecer lento. Retorna função que desfaz, para o caso de a
+ * escrita falhar. O AuthContext reaplica a cor certa quando o perfil
+ * atualizado chega, então o estado final é sempre o do banco.
+ * @param {string|null} cor - hex do tema novo, ou null = verde padrão
+ * @returns {() => void} desfaz a aplicação otimista
+ */
+function aplicarTemaOtimista(cor) {
+  if (typeof document === 'undefined') return () => {}
+  const raiz = document.documentElement
+  const anterior = raiz.style.getPropertyValue('--cor-tema-rgb')
+  if (cor) {
+    raiz.style.setProperty('--cor-tema-rgb', hexParaRgbTriplo(cor))
+  } else {
+    raiz.style.removeProperty('--cor-tema-rgb')
+  }
+  return () => {
+    if (anterior) {
+      raiz.style.setProperty('--cor-tema-rgb', anterior)
+    } else {
+      raiz.style.removeProperty('--cor-tema-rgb')
+    }
+  }
+}
+
+/**
  * Equipa um item já comprado: grava `itensEquipados.<tipo> = id` no
  * documento do usuário. Equipar é POR TIPO: título, moldura, tema,
  * banner e cor de nick ficam equipados ao mesmo tempo, cada um no
@@ -1091,6 +1118,9 @@ export async function equiparItem(uid, item) {
     return { sucesso: false, erro: 'Este item não pode ser equipado.' }
   }
 
+  const desfazerTema = itemCatalogo.tipo === 'tema'
+    ? aplicarTemaOtimista(itemCatalogo.cor)
+    : null
   try {
     const userRef = doc(db, 'users', uid)
     // Transação: lê, limpa a coleção (auto-cura — ver limpezaColecao)
@@ -1118,8 +1148,10 @@ export async function equiparItem(uid, item) {
       })
       return { sucesso: true }
     })
+    if (!resultado.sucesso && desfazerTema) desfazerTema()
     return resultado
   } catch (err) {
+    if (desfazerTema) desfazerTema()
     console.error('Erro ao equipar item:', err)
     return { sucesso: false, erro: 'Erro ao equipar o item. Tente novamente.' }
   }
@@ -1144,6 +1176,7 @@ export async function desequiparItem(uid, tipo) {
     return { sucesso: false, erro: 'Tipo inválido.' }
   }
 
+  const desfazerTema = tipo === 'tema' ? aplicarTemaOtimista(null) : null
   try {
     const userRef = doc(db, 'users', uid)
     // Transação com a mesma auto-cura do equipar (limpezaColecao):
@@ -1173,8 +1206,10 @@ export async function desequiparItem(uid, tipo) {
       txn.update(userRef, atualizacoes)
       return { sucesso: true }
     })
+    if (!resultado.sucesso && desfazerTema) desfazerTema()
     return resultado
   } catch (err) {
+    if (desfazerTema) desfazerTema()
     console.error('Erro ao desequipar item:', err)
     return { sucesso: false, erro: 'Erro ao remover o item. Tente novamente.' }
   }
