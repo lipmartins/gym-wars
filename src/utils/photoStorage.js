@@ -1,5 +1,6 @@
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { storage } from '../firebase'
+// firebase/storage entra por import dinâmico dentro do upload:
+// quem só abre o app não baixa/parseia o SDK de Storage.
+import app from '../firebase'
 
 /**
  * Redimensiona e comprime uma imagem no navegador antes do upload/conversão
@@ -127,7 +128,8 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
 
   // 2. Tentativa no Firebase Storage (bucket do projeto configurado em firebase.js)
   try {
-    const storageRef = ref(storage, path)
+    const { getStorage, ref, uploadBytes, getDownloadURL } = await import('firebase/storage')
+    const storageRef = ref(getStorage(app), path)
     await uploadBytes(storageRef, imagemOtimizada, { contentType: 'image/jpeg' })
     const downloadURL = await getDownloadURL(storageRef)
     console.log('Sucesso: Foto salva no Firebase Storage!')

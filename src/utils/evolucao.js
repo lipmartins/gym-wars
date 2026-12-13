@@ -14,8 +14,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore'
-import { ref, deleteObject } from 'firebase/storage'
-import { db, storage } from '../firebase'
+import app, { db } from '../firebase'
 import { uploadFotoUsuario } from './photoStorage'
 import { privadoDocRef } from './perfilPrivado'
 
@@ -116,7 +115,8 @@ export async function excluirRegistroEvolucao(uid, registro) {
     const url = registro[angulo.id]
     if (!url || typeof url !== 'string' || url.startsWith('data:')) continue
     try {
-      await deleteObject(ref(storage, url))
+      const { getStorage, ref, deleteObject } = await import('firebase/storage')
+      await deleteObject(ref(getStorage(app), url))
     } catch (err) {
       console.warn(`Não foi possível apagar a foto ${angulo.id} do Storage (best-effort):`, err)
     }

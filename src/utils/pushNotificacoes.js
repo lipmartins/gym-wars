@@ -1,5 +1,7 @@
 import app, { db } from '../firebase'
-import { getMessaging, getToken, deleteToken, onMessage, isSupported } from 'firebase/messaging'
+// firebase/messaging entra por import dinâmico em obterMessaging():
+// o AuthContext importa este módulo (migração de tokens no login) e
+// quem só abre o app não deve baixar/parsear o SDK de push.
 import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebase/firestore'
 
 // Push via Firebase Cloud Messaging (FCM) — preparação.
@@ -38,16 +40,21 @@ import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebas
 const CHAVE_VAPID = import.meta.env.VITE_FIREBASE_VAPID_KEY || ''
 
 let _messaging = null
+let _modMessaging = null
 let _suporteVerificado = null
 
 async function obterMessaging() {
   if (_messaging) return _messaging
+  if (!_modMessaging) {
+    _modMessaging = await import('firebase/messaging').catch(() => null)
+    if (!_modMessaging) return null
+  }
   if (_suporteVerificado === null) {
-    _suporteVerificado = await isSupported().catch(() => false)
+    _suporteVerificado = await _modMessaging.isSupported().catch(() => false)
   }
   if (!_suporteVerificado) return null
   try {
-    _messaging = getMessaging(app)
+    _messaging = _modMessaging.getMessaging(app)
     return _messaging
   } catch (err) {
     console.error('Erro ao iniciar Firebase Messaging:', err)
@@ -85,7 +92,7 @@ export async function solicitarPermissaoPush(uid) {
     }
 
     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
-    const token = await getToken(messaging, {
+    const token = await _modMessaging.getToken(messaging, {
       vapidKey: CHAVE_VAPID,
       serviceWorkerRegistration: registration,
     })
@@ -117,7 +124,7 @@ export function escutarMensagensEmPrimeiroPlano(callback) {
   let parar = () => {}
   obterMessaging().then((messaging) => {
     if (!messaging) return
-    parar = onMessage(messaging, (payload) => {
+    parar = _modMessaging.onMessage(messaging, (payload) => {
       callback(payload)
     })
   })
@@ -131,8 +138,8 @@ export async function removerTokenPush(uid) {
   try {
     const messaging = await obterMessaging()
     if (!messaging) return false
-    const token = await getToken(messaging, { vapidKey: CHAVE_VAPID }).catch(() => null)
-    await deleteToken(messaging).catch(() => {})
+    const token = await _modMessaging.getToken(messaging, { vapidKey: CHAVE_VAPID }).catch(() => null)
+    await _modMessaging.deleteToken(messaging).catch(() => {})
     if (token) {
       await deleteDoc(doc(db, 'users', uid, 'fcmTokens', token)).catch(() => {})
     }

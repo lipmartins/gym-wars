@@ -6,7 +6,6 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore'
-import { getStorage } from 'firebase/storage'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
 // A chave de API web do Firebase vem SOMENTE da variável de ambiente
@@ -89,6 +88,8 @@ try {
   db = getFirestore(app)
 }
 export { db }
-export const storage = getStorage(app)
+// Storage NÃO é importado aqui: ele só é usado ao enviar/apagar foto
+// (photoStorage/evolucao fazem import dinâmico), então o SDK dele fica
+// fora do bundle de abertura. Idem Messaging (pushNotificacoes).
 
 export default app
