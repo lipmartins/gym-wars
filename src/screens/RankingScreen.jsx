@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore'
-import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG } from '../lib/constants'
-import { buscarUsuariosPorListaIds, deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarUsuariosPorListaIds, carregarRanking, deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import {
   LIMITE_EXIBICAO,
   arquivarMesAnteriorSeNecessario,
@@ -16,6 +14,10 @@ import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 
+// Cache em memória entre visitas à aba: sair e voltar mostra a lista
+// anterior na hora (sem "A carregar ranking...") e atualiza atrás.
+const cacheRanking = { todos: null, amigos: null, chaveAmigos: '', mesAnterior: undefined, ligaMesAnterior: undefined }
+
 // Ranking de usuários por XP — mesma lógica de ordenação que o
 // carregarRanking() de utils/firestoreHelpers.js (orderBy xp desc),
 // lendo a coleção 'users', que é onde o AuthContext grava os perfis.
@@ -25,14 +27,14 @@ export default function RankingScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const { showToast } = useToast()
   const [aba, setAba] = useState('todos')
-  const [ranking, setRanking] = useState([])
-  const [carregando, setCarregando] = useState(true)
+  const [ranking, setRanking] = useState(() => cacheRanking.todos || [])
+  const [carregando, setCarregando] = useState(() => !cacheRanking.todos)
   const [erro, setErro] = useState(null)
   const [tentativa, setTentativa] = useState(0)
 
   // Ranking do mês anterior (snapshot em rankings_mensais/{AAAA-MM}).
-  const [mesAnterior, setMesAnterior] = useState(null)
-  const [carregandoMesAnterior, setCarregandoMesAnterior] = useState(true)
+  const [mesAnterior, setMesAnterior] = useState(() => cacheRanking.mesAnterior ?? null)
+  const [carregandoMesAnterior, setCarregandoMesAnterior] = useState(() => cacheRanking.mesAnterior === undefined)
   const mesAnteriorTentado = useRef(false)
 
   const amigosUids = usuarioDados?.amigos || []
@@ -50,37 +52,52 @@ export default function RankingScreen({ onNavigate }) {
     let cancelado = false
 
     async function carregarTodos() {
-      const q = query(
-        collection(db, 'users'),
-        orderBy('xp', 'desc'),
-        limit(50)
-      )
-      const querySnapshot = await getDocs(q)
-      // O mesmo atleta pode ter mais de um documento no `users` e apareceria
-      // várias vezes no ranking — dedup por uid e por nickname.
-      return deduplicarUsuarios(querySnapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data(),
-      })))
+      return carregarRanking(50, (doCache) => {
+        if (!cancelado && doCache.length > 0) {
+          cacheRanking.todos = doCache
+          setRanking(doCache)
+          setCarregando(false)
+        }
+      })
     }
 
     async function carregarAmigos() {
       const uids = [user?.uid, ...amigosUids].filter(Boolean)
       const unicos = [...new Set(uids)]
-      const usuarios = await buscarUsuariosPorListaIds(unicos)
+      const usuarios = await buscarUsuariosPorListaIds(unicos, (doCache) => {
+        if (!cancelado && doCache.length > 0) {
+          setRanking([...doCache].sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0)))
+          setCarregando(false)
+        }
+      })
       return usuarios.sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0))
     }
 
     async function carregar() {
-      setCarregando(true)
+      const chaveAmigos = JSON.stringify(amigosUids)
+      const emCache = aba === 'amigos'
+        ? (cacheRanking.chaveAmigos === chaveAmigos ? cacheRanking.amigos : null)
+        : cacheRanking.todos
+      if (emCache) {
+        setRanking(emCache)
+        setCarregando(false)
+      } else {
+        setCarregando(true)
+      }
       setErro(null)
       try {
         const lista = aba === 'amigos' ? await carregarAmigos() : await carregarTodos()
         if (cancelado) return
+        if (aba === 'amigos') {
+          cacheRanking.amigos = lista
+          cacheRanking.chaveAmigos = chaveAmigos
+        } else {
+          cacheRanking.todos = lista
+        }
         setRanking(lista)
       } catch (err) {
         console.error('Erro ao carregar ranking:', err)
-        if (!cancelado) setErro('Não foi possível carregar o ranking. Tente novamente.')
+        if (!cancelado && !emCache) setErro('Não foi possível carregar o ranking. Tente novamente.')
       } finally {
         if (!cancelado) setCarregando(false)
       }
@@ -99,17 +116,23 @@ export default function RankingScreen({ onNavigate }) {
   // Liga do mês anterior: derivada do ranking mensal arquivado
   // (M-14, só leitura — ver utils/ligas.js derivarLigaMesAnterior).
   // Roda uma única vez por abertura da tela; best-effort.
-  const [ligaMesAnterior, setLigaMesAnterior] = useState(null)
+  const [ligaMesAnterior, setLigaMesAnterior] = useState(() => cacheRanking.ligaMesAnterior ?? null)
   const ligaMesAnteriorCarregada = useRef(false)
   useEffect(() => {
     if (!user?.uid || ligaMesAnteriorCarregada.current) return
     ligaMesAnteriorCarregada.current = true
     let cancelado = false
-    derivarLigaMesAnterior(user.uid).then((derivada) => {
-      if (!cancelado && derivada) setLigaMesAnterior(derivada)
-    })
+    // Fora do caminho crítico: a liga do mês anterior é detalhe do
+    // cabeçalho e não pode competir com a lista principal.
+    const timer = setTimeout(() => {
+      derivarLigaMesAnterior(user.uid).then((derivada) => {
+        if (derivada) cacheRanking.ligaMesAnterior = derivada
+        if (!cancelado && derivada) setLigaMesAnterior(derivada)
+      })
+    }, 600)
     return () => {
       cancelado = true
+      clearTimeout(timer)
     }
   }, [user?.uid])
 
@@ -123,7 +146,7 @@ export default function RankingScreen({ onNavigate }) {
     let cancelado = false
 
     async function carregarMesAnterior() {
-      setCarregandoMesAnterior(true)
+      if (cacheRanking.mesAnterior === undefined) setCarregandoMesAnterior(true)
       try {
         const arquivamento = await arquivarMesAnteriorSeNecessario()
         if (!cancelado && arquivamento?.motivo === 'erro') {
@@ -131,6 +154,7 @@ export default function RankingScreen({ onNavigate }) {
           showToast('Não foi possível arquivar o ranking do mês anterior.', 'error')
         }
         const snapshot = await buscarRankingMesAnterior()
+        cacheRanking.mesAnterior = snapshot
         if (!cancelado) setMesAnterior(snapshot)
       } catch (err) {
         console.error('Erro ao carregar ranking do mês anterior:', err)
@@ -142,9 +166,12 @@ export default function RankingScreen({ onNavigate }) {
       }
     }
 
-    carregarMesAnterior()
+    // Adiado: arquivar/buscar o mês anterior (docs com top 50 e fotos)
+    // não pode competir com a lista principal na abertura da aba.
+    const timer = setTimeout(carregarMesAnterior, 600)
     return () => {
       cancelado = true
+      clearTimeout(timer)
     }
   }, [showToast])
 

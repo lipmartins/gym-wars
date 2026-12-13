@@ -16,13 +16,17 @@ import { isMetaConcluida } from '../utils/metas'
 import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../firebase'
 
+// Ranking da Home em memória entre visitas à aba: voltar para a Home
+// mostra a lista anterior na hora e atualiza atrás.
+let cacheRankingHome = { chave: '', lista: [] }
+
 export default function HomeScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
-  const [ranking, setRanking] = useState([])
+  const [ranking, setRanking] = useState(() => cacheRankingHome.lista)
   const rankingRef = useRef([])
   useEffect(() => { rankingRef.current = ranking }, [ranking])
-  const [carregandoRanking, setCarregandoRanking] = useState(true)
+  const [carregandoRanking, setCarregandoRanking] = useState(() => cacheRankingHome.lista.length === 0)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
   // Trava local contra toque duplo no check-in (a trava definitiva é a
@@ -103,9 +107,20 @@ export default function HomeScreen({ onNavigate }) {
       if (rankingRef.current.length === 0) setCarregandoRanking(true)
       try {
         const uids = [...new Set([user?.uid, ...(usuarioDados?.amigos || [])].filter(Boolean))]
-        const usuarios = await buscarUsuariosPorListaIds(uids)
+        const chave = uids.join(',')
+        if (cacheRankingHome.chave === chave && cacheRankingHome.lista.length > 0) {
+          setRanking(cacheRankingHome.lista)
+          setCarregandoRanking(false)
+        }
+        const usuarios = await buscarUsuariosPorListaIds(uids, (doCache) => {
+          if (!cancelado && doCache.length > 0) {
+            setRanking([...doCache].sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0)))
+            setCarregandoRanking(false)
+          }
+        })
         if (cancelado) return
         usuarios.sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0))
+        cacheRankingHome = { chave, lista: usuarios }
         setRanking(usuarios)
       } catch {
         if (!cancelado) setRanking([])
@@ -115,7 +130,10 @@ export default function HomeScreen({ onNavigate }) {
     }
     carregarRankingAmigos()
     return () => { cancelado = true }
-  }, [user?.uid, usuarioDados?.amigos])
+    // Serializado: `usuarioDados.amigos` muda de identidade a cada
+    // snapshot do perfil e refazia a busca dos amigos sem parar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, JSON.stringify(usuarioDados?.amigos || [])])
 
   // Reordena o ranking localmente quando o XP da temporada do usuário
   // muda (ex.: ganhou XP no check-in): sem refazer a busca no

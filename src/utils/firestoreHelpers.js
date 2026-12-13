@@ -4,7 +4,9 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromCache,
   getDoc,
+  getDocFromCache,
   doc,
   limit,
   orderBy
@@ -106,7 +108,7 @@ export async function buscarUsuarioPorNick(nickname) {
  * @param {number} limiteQuantidade 
  * @returns {Promise<Array<Object>>}
  */
-export async function carregarRanking(limiteQuantidade = 10) {
+export async function carregarRanking(limiteQuantidade = 10, aoReceberCache = null) {
   try {
     const q = query(
       collection(db, 'users'),
@@ -114,10 +116,21 @@ export async function carregarRanking(limiteQuantidade = 10) {
       limit(limiteQuantidade)
     )
 
+    // Cache primeiro: getDocs() espera o servidor; o cache persistente
+    // do aparelho entrega a lista anterior na hora e o servidor
+    // atualiza atrás (callback), sem tela de carregamento.
+    if (aoReceberCache) {
+      try {
+        const doCache = await getDocsFromCache(q)
+        if (!doCache.empty) {
+          aoReceberCache(deduplicarUsuarios(doCache.docs.map((docSnap) => ({
+            id: docSnap.id,
+            ...docSnap.data()
+          }))))
+        }
+      } catch { /* sem cache ainda: segue para o servidor */ }
+    }
     const querySnapshot = await getDocs(q)
-    
-    // O mesmo atleta pode ter mais de um documento no `users` e apareceria
-    // várias vezes no ranking — dedup por uid e por nickname.
     return deduplicarUsuarios(querySnapshot.docs.map((docSnap) => ({
       id: docSnap.id,
       ...docSnap.data()
@@ -155,7 +168,7 @@ export async function buscarUsuarioPorId(uid) {
  * @param {Array<string>} uidsLista
  * @returns {Promise<Array<Object>>}
  */
-export async function buscarUsuariosPorListaIds(uidsLista = []) {
+export async function buscarUsuariosPorListaIds(uidsLista = [], aoReceberCache = null) {
   if (!Array.isArray(uidsLista) || uidsLista.length === 0) return []
 
   try {
@@ -166,6 +179,19 @@ export async function buscarUsuariosPorListaIds(uidsLista = []) {
     // qualquer usuário logado (é o que alimenta perfil público, ranking
     // de amigos, membros de clãs e chats).
     const idsLimitados = [...new Set(uidsLista)].slice(0, 30)
+    // Cache primeiro (ver carregarRanking): perfis já vistos pintam na
+    // hora a partir do aparelho; o servidor confirma/atualiza atrás.
+    if (aoReceberCache) {
+      try {
+        const snapsCache = await Promise.all(
+          idsLimitados.map((uid) => getDocFromCache(doc(db, 'users', uid)).catch(() => null))
+        )
+        const doCache = deduplicarUsuarios(
+          snapsCache.filter((s) => s && s.exists()).map((s) => ({ id: s.id, ...s.data() }))
+        )
+        if (doCache.length > 0) aoReceberCache(doCache)
+      } catch { /* sem cache ainda */ }
+    }
     const snaps = await Promise.all(
       idsLimitados.map((uid) => getDoc(doc(db, 'users', uid)))
     )

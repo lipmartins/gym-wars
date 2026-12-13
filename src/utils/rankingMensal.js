@@ -2,7 +2,9 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   getDocs,
+  getDocsFromCache,
   limit,
   orderBy,
   query,
@@ -157,12 +159,36 @@ export function validarSnapshotMensal(snapshot, agora = new Date()) {
  * @returns {Promise<Object|null>} doc do snapshot ou null
  */
 export async function buscarRankingMesAnterior() {
+  const mesCorrenteBusca = currentMonthKey()
+  // Caminho direto: o doc do mês anterior (id = AAAA-MM) é o exibido
+  // no caso normal — 1 leitura em vez de baixar até 5 snapshots (cada
+  // um com top 50 e fotos base64). Cache do aparelho primeiro.
+  const { chave } = mesAnteriorKey()
+  const refDireta = doc(db, 'rankings_mensais', chave)
+  for (const buscar of [getDocFromCache, getDoc]) {
+    try {
+      const direto = await buscar(refDireta)
+      if (direto.exists()) {
+        const dados = direto.data()
+        if (dados.mes === chave && dados.mes < mesCorrenteBusca && Array.isArray(dados.top)) {
+          return { id: direto.id, ...dados }
+        }
+        break
+      }
+    } catch { /* sem cache ou negado: tenta a consulta abaixo */ }
+  }
   const q = query(
     collection(db, 'rankings_mensais'),
     orderBy('mes', 'desc'),
     limit(5)
   )
-  const snap = await getDocs(q)
+  let snap
+  try {
+    snap = await getDocsFromCache(q)
+    if (snap.empty) snap = await getDocs(q)
+  } catch {
+    snap = await getDocs(q)
+  }
   if (snap.empty) return null
   const mesCorrente = currentMonthKey()
   for (const docSnap of snap.docs) {
