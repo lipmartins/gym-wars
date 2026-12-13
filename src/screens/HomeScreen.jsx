@@ -20,6 +20,8 @@ export default function HomeScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
   const [ranking, setRanking] = useState([])
+  const rankingRef = useRef([])
+  useEffect(() => { rankingRef.current = ranking }, [ranking])
   const [carregandoRanking, setCarregandoRanking] = useState(true)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
@@ -95,7 +97,10 @@ export default function HomeScreen({ onNavigate }) {
   useEffect(() => {
     let cancelado = false
     async function carregarRankingAmigos() {
-      setCarregandoRanking(true)
+      // Só mostra "carregando" na primeira vez: recarregar por cima de
+      // um ranking já exibido fazia a lista piscar a cada snapshot do
+      // perfil (usuarioDados.amigos muda de identidade a cada update).
+      if (rankingRef.current.length === 0) setCarregandoRanking(true)
       try {
         const uids = [...new Set([user?.uid, ...(usuarioDados?.amigos || [])].filter(Boolean))]
         const usuarios = await buscarUsuariosPorListaIds(uids)

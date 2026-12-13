@@ -265,6 +265,10 @@ export function AuthProvider({ children }) {
       },
       (error) => {
         console.error('Erro ao escutar o perfil do usuário:', error)
+        // Sem nenhum dado ainda (primeiro carregamento) e a leitura
+        // falhou: mostra a tela de erro com "Tentar de novo" em vez de
+        // deixar o app numa tela vazia esperando para sempre.
+        if (!perfilPublicoRef.current) setErroCarregamento(true)
       }
     )
     // Escuta os dados privados (e-mail, peso, fotos antigas, objetivo)
@@ -459,6 +463,38 @@ export function AuthProvider({ children }) {
     encerrarEscutaPerfil()
     setUser(currentUser)
 
+    // Caminho rápido (conta já verificada — Google ou e-mail
+    // confirmado): a escuta do perfil começa NA HORA e a primeira
+    // pintura vem do cache persistente do aparelho, sem esperar
+    // getDoc + reload() na rede. Antes, essas duas idas à rede (mais o
+    // token do App Check) seguravam a tela de carregamento por
+    // segundos mesmo com tudo em cache. Garantir o perfil e as
+    // migrações rodam em segundo plano; a regra de verificação não
+    // se aplica a quem já está verificado.
+    if (!emCadastro && currentUser.emailVerified) {
+      setBloqueioVerificacao(null)
+      setAvisoVerificacaoAntiga(false)
+      iniciarEscutaPerfil(currentUser)
+      setErroCarregamento(false)
+      ;(async () => {
+        try {
+          await criarPerfilUsuarioSeNaoExiste(currentUser)
+          const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
+          const perfil = perfilSnap.data() || {}
+          if (perfil.exigeVerificacaoEmail === true && !perfil.emailVerificado) {
+            updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
+              console.error('Erro ao marcar e-mail como verificado:', err)
+            )
+          }
+          migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+          migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
+        } catch (err) {
+          console.error('Erro nas tarefas de fundo da sessão:', err)
+        }
+      })()
+      return
+    }
+
     // Garante que o documento existe antes de ler a regra.
     // Durante o cadastro quem cria é o cadastrarEmail, COM nome e
     // objetivo do formulário — se o listener criasse aqui (sem
@@ -560,7 +596,10 @@ export function AuthProvider({ children }) {
           return
         }
 
-        if (!emCadastro) setVerificandoAcesso(true)
+        // Conta verificada entra pelo caminho rápido (cache primeiro):
+        // sem a tela cheia de carregamento. A tela só aparece para
+        // quem ainda precisa passar pela checagem de verificação.
+        if (!emCadastro && !currentUser.emailVerified) setVerificandoAcesso(true)
         await carregarSessao(currentUser, emCadastro)
       } catch (err) {
         // Falha ao criar/ler o perfil (rede, App Check, regras) NÃO
@@ -587,6 +626,36 @@ export function AuthProvider({ children }) {
     }
     // Listener de execução única: as funções usadas aqui só dependem de
     // setters e refs estáveis, então não precisam entrar nas dependências.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Voltar para o app atualiza na hora: no iPhone (PWA/Safari), a
+  // conexão em tempo real do Firestore pode ficar suspensa quando o
+  // app vai para segundo plano e o snapshot novo só chegava ao sair da
+  // tela e voltar (remontar). Ao ficar visível de novo, a escuta do
+  // perfil é reiniciada, o que força um snapshot fresco — XP, moedas,
+  // metas e check-in refletem sem trocar de tela. Trava de 5s para
+  // não reiniciar em rajada (focus + visibilitychange disparam juntos).
+  const ultimaReescutaRef = useRef(0)
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (document.visibilityState === 'hidden') return
+      const currentUser = auth.currentUser
+      if (!currentUser || currentUser.isAnonymous) return
+      if (!unsubscribeFirestoreRef.current) return
+      const agora = Date.now()
+      if (agora - ultimaReescutaRef.current < 5000) return
+      ultimaReescutaRef.current = agora
+      iniciarEscutaPerfil(currentUser)
+    }
+    document.addEventListener('visibilitychange', aoVoltar)
+    window.addEventListener('focus', aoVoltar)
+    window.addEventListener('pageshow', aoVoltar)
+    return () => {
+      document.removeEventListener('visibilitychange', aoVoltar)
+      window.removeEventListener('focus', aoVoltar)
+      window.removeEventListener('pageshow', aoVoltar)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
