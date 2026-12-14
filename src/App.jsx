@@ -29,6 +29,7 @@ const LojaScreen = lazy(() => import('./screens/LojaScreen'));
 const ConviteScreen = lazy(() => import('./screens/ConviteScreen'));
 const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
+import BannerOffline from './components/BannerOffline';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import { PopupConviteDuelo } from './components/ModalDuelo';
 import Tutorial from './components/Tutorial';
@@ -361,15 +362,19 @@ export default function App() {
   // Se o utilizador não estiver logado, exibe a tela de login/registo
   if (!user) {
     return (
-      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
-        <AuthScreen />
-      </Suspense>
+      <>
+        <BannerOffline />
+        <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+          <AuthScreen />
+        </Suspense>
+      </>
     );
   }
 
   // Se estiver logado, exibe a tela principal com a barra de navegação
   return (
     <div className="min-h-screen bg-darkBg text-white pb-20">
+      <BannerOffline />
       {/* Topo: título (toque para voltar ao Início) + central de notificações */}
       <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
         <button
