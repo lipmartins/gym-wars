@@ -1,5 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import {
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  GoogleAuthProvider,
+} from 'firebase/auth'
 import {
   initializeFirestore,
   getFirestore,
@@ -37,10 +43,14 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 // App Check (reCAPTCHA Enterprise): amarra as chamadas ao Firestore/Auth
 // ao app/site legítimo. O app já está registrado no console do Firebase
 // (GymWars-web, provedor Fraud Defense) e a exigência (enforcement) está
-// DESATIVADA — o App Check só gera o token e o envia junto; nada é
-// bloqueado por falta dele. Se a chave não estiver configurada, o App
-// Check simplesmente não é inicializado e o app funciona normalmente —
-// nunca quebre o app por falta da chave.
+// ATIVADA no Firestore e no Authentication (conferido em 13 dez 2026):
+// requisição sem token válido é bloqueada. Por isso o App Check NÃO
+// pode ser adiado para depois da abertura — a primeira leitura/renovação
+// de token aguarda o token do reCAPTCHA; o que a abertura faz é pintar
+// a splash enquanto isso resolve (index.html + TelaAbertura), em vez de
+// tela preta. Se a chave não estiver configurada, o App Check
+// simplesmente não é inicializado (e as chamadas serão bloqueadas pelo
+// enforcement) — nunca quebre o app por falta da chave.
 //
 // IMPORTANTE: a chave registrada no Firebase é reCAPTCHA ENTERPRISE, por
 // isso o provedor tem que ser ReCaptchaEnterpriseProvider. O
@@ -69,7 +79,32 @@ if (siteKeyRecaptcha) {
   )
 }
 
-export const auth = getAuth(app)
+// Persistência da sessão EXPLÍCITA e na forma mais durável: IndexedDB
+// primeiro, localStorage como reserva. Sem isto vale o padrão do SDK,
+// e em 14 dez 2026 o dono abriu o PWA no iPhone e caiu na tela de
+// login deslogado — cada login Google no iOS custa um redirect longo
+// (tela branca), então a sessão precisa sobreviver ao máximo. Nota
+// honesta: o iOS ainda pode limpar o armazenamento de um PWA pouco
+// usado ou sob pressão de espaço; contra isso não há garantia, só
+// reduzir a chance (persistência explícita + storage.persist abaixo).
+let auth
+try {
+  auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+  })
+} catch {
+  // Auth já inicializado (HMR/segunda importação): reaproveita.
+  auth = getAuth(app)
+}
+export { auth }
+// Pede ao navegador para não despejar o armazenamento do app
+// (sessão + cache do Firestore) sob pressão de espaço. Best-effort:
+// onde não há suporte ou o pedido é negado, nada muda.
+try {
+  navigator.storage?.persist?.().catch(() => {})
+} catch {
+  // Sem Storage API: segue sem.
+}
 export const googleProvider = new GoogleAuthProvider()
 // Cache local persistente (IndexedDB): ao reabrir o app, perfil, amigos,
 // ranking e feed aparecem na hora a partir do aparelho e sincronizam em
