@@ -285,7 +285,12 @@ export default function App() {
       return;
     }
 
-    let caminho = construirCaminho(aba, contexto);
+    // Amigos sem contexto é o Feed (ex.: toque na aba inferior já
+    // estando em Mensagens): contexto explícito para a tela montada
+    // trocar de aba interna junto com a URL.
+    const contextoPedido =
+      aba === 'amigos' && !contexto ? { abaAmigos: 'feed' } : contexto;
+    let caminho = construirCaminho(aba, contextoPedido);
     if (!caminho) {
       aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
       showToast('Página não encontrada, voltamos ao Início', 'info');
@@ -315,7 +320,7 @@ export default function App() {
     const novaRota = analisarLocalizacao(pathname, busca ? `?${busca}` : '');
     // Chat sem conversa cai na lista de conversas (ver rotas.js): o
     // contexto efetivo é o da rota analisada, não o pedido original.
-    const contextoFinal = novaRota.tela === aba ? contexto : novaRota.contexto;
+    const contextoFinal = novaRota.tela === aba ? contextoPedido : novaRota.contexto;
     aplicarRota(novaRota, {
       substituir: Boolean(opcoes?.substituir),
       contexto: contextoFinal,
@@ -627,10 +632,22 @@ export default function App() {
       {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
-      {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'perfil-publico' && (
+        <PerfilPublicoScreen
+          key={navContext?.nickname || navContext?.id || 'perfil-publico'}
+          onNavigate={handleNavigate}
+          context={navContext}
+        />
+      )}
       {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
-      {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'chat' && (
+        <ChatScreen
+          key={`${navContext?.tipo || ''}:${navContext?.id || ''}`}
+          onNavigate={handleNavigate}
+          context={navContext}
+        />
+      )}
       {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
