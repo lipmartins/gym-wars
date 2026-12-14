@@ -39,6 +39,51 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging()
 
+// Nome interno da tela (data.rota) -> URL atual do app. Espelha o mapa
+// de src/lib/rotas.js; este arquivo é estático e não importa o bundle.
+const ROTAS_PUSH = {
+  home: '/inicio',
+  inicio: '/inicio',
+  treinos: '/treino',
+  treino: '/treino',
+  ranking: '/ranking',
+  perfil: '/perfil',
+  amigos: '/amigos',
+  grupos: '/clas',
+  clas: '/clas',
+  chat: '/amigos?aba=chats',
+  assistente: '/assistente',
+  calendario: '/calendario',
+  fotos: '/fotos',
+  metas: '/metas',
+  evolucao: '/evolucao',
+  conquistas: '/conquistas',
+  desafios: '/desafios',
+  recordes: '/recordes',
+  duelos: '/duelos',
+  loja: '/loja',
+  convite: '/convite',
+  admin: '/admin',
+}
+
+// Resolve o destino do toque na notificação. Só aceita caminho do
+// próprio app (data.url de outra origem é ignorado); sem url, usa o
+// mapa de data.rota; sem nada, abre o Início.
+function urlDaNotificacao(data) {
+  const dados = data || {}
+  if (dados.url) {
+    try {
+      const url = new URL(dados.url, self.location.origin)
+      if (url.origin === self.location.origin) {
+        return `${url.pathname}${url.search}${url.hash}`
+      }
+    } catch {
+      // URL inválida: cai para o mapa de rotas abaixo.
+    }
+  }
+  return ROTAS_PUSH[dados.rota] || '/inicio'
+}
+
 // Mensagem recebida com o app fechado ou em segundo plano: mostra a
 // notificação do sistema. O `data.rota` (quando enviado pelo emissor)
 // abre a aba correspondente ao tocar na notificação.
@@ -51,22 +96,32 @@ messaging.onBackgroundMessage((payload) => {
     badge: '/icon-192.png',
     data: {
       rota: (payload.data && payload.data.rota) || '',
-      url: (payload.data && payload.data.url) || '/',
+      url: urlDaNotificacao(payload.data),
     },
   }
   self.registration.showNotification(titulo, opcoes)
 })
 
-// Tocar na notificação abre (ou foca) o app.
+// Tocar na notificação abre (ou foca e navega) o app na tela certa.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const url = (event.notification.data && event.notification.data.url) || '/'
+  const url = urlDaNotificacao(event.notification.data)
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((clientes) => {
+      .then(async (clientes) => {
         for (const cliente of clientes) {
-          if ('focus' in cliente) return cliente.focus()
+          if ('navigate' in cliente) {
+            try {
+              const navegado = await cliente.navigate(url)
+              if (navegado && 'focus' in navegado) return navegado.focus()
+              if ('focus' in cliente) return cliente.focus()
+            } catch {
+              if ('focus' in cliente) return cliente.focus()
+            }
+          } else if ('focus' in cliente) {
+            return cliente.focus()
+          }
         }
         if (self.clients.openWindow) return self.clients.openWindow(url)
         return undefined

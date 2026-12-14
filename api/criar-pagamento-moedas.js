@@ -151,10 +151,12 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         items: [{ title: pacote.titulo, quantity: 1, unit_price: pacote.preco, currency_id: 'BRL' }],
         external_reference: externalReference,
+        // Retorno direto para a Loja (rota atual). Preferências antigas
+        // apontam para /?pagamento=... e o app redireciona para cá.
         back_urls: {
-          success: `${APP_URL}/?pagamento=sucesso`,
-          failure: `${APP_URL}/?pagamento=falha`,
-          pending: `${APP_URL}/?pagamento=pendente`,
+          success: `${APP_URL}/loja?pagamento=sucesso`,
+          failure: `${APP_URL}/loja?pagamento=falha`,
+          pending: `${APP_URL}/loja?pagamento=pendente`,
         },
         auto_return: 'approved',
         notification_url: `${APP_URL}/api/webhook-mercadopago`,
