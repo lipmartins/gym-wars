@@ -433,7 +433,8 @@ export function AuthProvider({ children }) {
     const oobCode = params.get('oobCode')
     if (!oobCode) return
     // Tira o código da URL para não reaplicá-lo ao recarregar a página.
-    window.history.replaceState({}, '', window.location.pathname)
+    // Preserva o estado do histórico (rotas/rolagem do App).
+    window.history.replaceState(window.history.state, '', window.location.pathname)
     let cancelado = false
     applyActionCode(auth, oobCode)
       .then(async () => {
@@ -791,9 +792,25 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Logout
+  // Logout explícito: marca a saída para o App voltar ao Início e
+  // não reaproveitar a tela atual como destino da próxima conta.
+  // (Sessão expirada sem essa marca mantém o destino preservado.)
   const logout = async () => {
-    return await signOut(auth)
+    try {
+      window.sessionStorage.setItem('gymwars_logout_explicito', '1')
+    } catch {
+      // Sem sessionStorage, o logout segue normalmente.
+    }
+    try {
+      return await signOut(auth)
+    } catch (err) {
+      try {
+        window.sessionStorage.removeItem('gymwars_logout_explicito')
+      } catch {
+        // Nada a limpar.
+      }
+      throw err
+    }
   }
 
   const value = {

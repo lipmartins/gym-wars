@@ -152,7 +152,8 @@ export default function LojaScreen({ onNavigate }) {
     }
     const url = new URL(window.location.href)
     url.searchParams.delete('pagamento')
-    window.history.replaceState({}, '', url.pathname + url.search)
+    // Preserva o estado do histórico (rotas/rolagem do App).
+    window.history.replaceState(window.history.state, '', url.pathname + url.search)
     // Só na montagem: o aviso do retorno do pagamento é exibido uma vez.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

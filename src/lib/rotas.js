@@ -105,7 +105,10 @@ function idValido(valor) {
     typeof valor === 'string' &&
     valor.length > 0 &&
     valor.length <= 160 &&
-    !/[\u0000-\u001f\u007f]/.test(valor)
+    [...valor].every((caractere) => {
+      const codigo = caractere.codePointAt(0)
+      return codigo > 31 && codigo !== 127
+    })
   )
 }
 

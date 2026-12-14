@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react';
-import { onAuthStateChanged, signInAnonymously, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { auth } from './firebase';
 
 import HomeScreen from './screens/HomeScreen';
+import NaoEncontradaScreen from './screens/NaoEncontradaScreen';
 // Auth e Perfil também sob demanda: quem já está logado (a maioria das
 // aberturas) não baixa a tela de login, e o Perfil só carrega ao tocar
 // na aba — a pré-carga em tempo ocioso abaixo evita espera nesse toque.
@@ -35,36 +36,19 @@ import { PopupConviteDuelo } from './components/ModalDuelo';
 import Tutorial from './components/Tutorial';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
-import { guardarRefConviteDaUrl, resolverUidPorNickname } from './utils/convites';
-
-// Perfil compartilhável (Função 5): lê o nickname da rota pública —
-// /perfil/<nickname> ou ?perfil=<nickname> — para o modo visitante.
-function lerNicknamePerfilDaUrl() {
-  try {
-    const caminho = window.location.pathname || ''
-    if (caminho.startsWith('/perfil/')) {
-      const nick = decodeURIComponent(caminho.slice('/perfil/'.length).split('/')[0] || '')
-        .replace(/@/g, '').trim().toLowerCase()
-      if (nick) return nick
-    }
-    const params = new URLSearchParams(window.location.search)
-    const nick = (params.get('perfil') || '').replace(/@/g, '').trim().toLowerCase()
-    return nick || null
-  } catch {
-    return null
-  }
-}
-
-// Abas oferecidas pelo BottomNav + telas internas (amigos, clãs, chat etc.,
-// alcançadas por navegação interna a partir do Perfil e das telas de clãs)
-const ABAS_VALIDAS = ['home', 'treinos', 'ranking', 'perfil', 'perfil-publico', 'amigos', 'grupos', 'chat', 'assistente', 'calendario', 'fotos', 'metas', 'evolucao', 'conquistas', 'desafios', 'recordes', 'duelos', 'loja', 'convite', 'admin'];
+import {
+  analisarLocalizacao,
+  analisarUrlAtual,
+  construirCaminho,
+  normalizarTela,
+} from './lib/rotas';
+import { guardarRefConviteDaUrl } from './utils/convites';
 
 // Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
-// loja, alcançada a partir do Perfil, acende "Perfil"). Não muda
-// rotas. O Ranking TEM botão próprio, então acende ele mesmo. O chat
-// não está no mapa: resolve pelo contexto (grupo -> "Clãs",
-// privado -> "Amigos") no <BottomNav> abaixo.
+// loja, alcançada a partir do Perfil, acende "Perfil"). O Ranking TEM
+// botão próprio, então acende ele mesmo. O chat não está no mapa:
+// resolve pelo contexto (grupo -> "Clãs", privado -> "Amigos").
 const ABA_PARA_BOTTOM_NAV = {
   home: 'home',
   treinos: 'treinos',
@@ -87,23 +71,63 @@ const ABA_PARA_BOTTOM_NAV = {
   convite: 'perfil',
 };
 
+const CHAVE_LOGOUT_EXPLICITO = 'gymwars_logout_explicito';
+
+function estadoHistoricoAtual() {
+  try {
+    const estado = window.history.state;
+    return estado && typeof estado === 'object' ? estado : {};
+  } catch {
+    return {};
+  }
+}
+
+function profundidadeAtual() {
+  const profundidade = estadoHistoricoAtual().profundidade;
+  return Number.isInteger(profundidade) && profundidade > 0 ? profundidade : 0;
+}
+
+// Rota inicial. Se a pessoa acabou de sair explicitamente e o App
+// remontou depois do logout (telas de verificação/erro do
+// AuthContext substituem o App), o destino antigo não é reaproveitado
+// para a próxima conta: volta ao Início já na abertura.
+function rotaInicial() {
+  try {
+    if (window.sessionStorage.getItem(CHAVE_LOGOUT_EXPLICITO)) {
+      window.sessionStorage.removeItem(CHAVE_LOGOUT_EXPLICITO);
+      window.history.replaceState(
+        { gymWars: true, profundidade: 0, contexto: null },
+        '',
+        '/inicio'
+      );
+      return analisarLocalizacao('/inicio', '');
+    }
+  } catch {
+    // Sem sessionStorage, segue a rota da URL normalmente.
+  }
+  return analisarUrlAtual();
+}
+
 export default function App() {
   const { showToast } = useToast();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [abaAtiva, setAbaAtiva] = useState('home');
-  // Contexto extra de navegação (ex.: onNavigate('chat', { chatId, tipo }))
-  const [navContext, setNavContext] = useState(null);
-  // Rota pública /perfil/<nick> (Função 5): nickname da URL (fixo por
-  // carregamento), uid resolvido e estado da resolução.
-  const [perfilNick] = useState(lerNicknamePerfilDaUrl);
-  const [perfilUid, setPerfilUid] = useState(null);
-  const [perfilStatus, setPerfilStatus] = useState(perfilNick ? 'carregando' : null);
+  // A URL é a fonte da verdade da navegação: rota.tela é a tela atual
+  // e rota.contexto carrega o mínimo para reabrir a mesma tela ao
+  // atualizar a página (conversa do chat, aba de Amigos, origem do
+  // perfil público etc.). Ver src/lib/rotas.js.
+  const [rota, setRota] = useState(rotaInicial);
+  const abaAtiva = rota.tela;
+  const navContext = rota.contexto;
+  const usuarioReal = user && !user.isAnonymous ? user : null;
+
   // Link de redefinição de senha (?mode=resetPassword&oobCode=...):
   // a AuthScreen trata o código mesmo se já houver sessão ativa —
   // sem isso, quem abre o link logado caía na Home e o código era
-  // ignorado.
-  const [resetSenhaNaUrl] = useState(() => {
+  // ignorado. O fluxo fica montado até concluir/cancelar e, depois
+  // de entrar com a nova senha, a pessoa cai na rota que estava na
+  // URL (destino preservado).
+  const [resetSenhaPendente, setResetSenhaPendente] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       return params.get('mode') === 'resetPassword' && Boolean(params.get('oobCode'));
@@ -111,8 +135,17 @@ export default function App() {
       return false;
     }
   });
-  const perfilAnonimoTentadoRef = useRef(false);
-  const perfilNavegadoRef = useRef(false);
+  const [mostrarAuthReset, setMostrarAuthReset] = useState(resetSenhaPendente);
+
+  // Perfil público de visitante: falha ao entrar anonimamente para
+  // ler o perfil (login anônimo desligado no console, rede etc.).
+  const [perfilAnonimoFalhouNick, setPerfilAnonimoFalhouNick] = useState(null);
+  const perfilAnonimoTentadoRef = useRef(null);
+
+  const rotaRef = useRef(rota);
+  useEffect(() => {
+    rotaRef.current = rota;
+  }, [rota]);
 
   // Convite com recompensa (Função 4): ao carregar, lê `?ref=` da URL e
   // guarda em localStorage — precisa sobreviver ao cadastro e à
@@ -120,21 +153,6 @@ export default function App() {
   useEffect(() => {
     guardarRefConviteDaUrl()
   }, [])
-
-  // Login sempre cai na Home: ao entrar (ou trocar de conta, ou
-  // sair), a aba volta para 'home' — antes a aba ativa da sessão
-  // anterior persistia e o login caía na última tela aberta.
-  // Exceção: a rota pública /perfil/<nick>, que navega sozinha para
-  // o perfil público logo depois (efeito abaixo).
-  const uidAnteriorRef = useRef(undefined);
-  useEffect(() => {
-    const uidAtual = user && !user.isAnonymous ? user.uid : null;
-    if (uidAnteriorRef.current !== undefined && uidAnteriorRef.current !== uidAtual) {
-      setAbaAtiva('home');
-      setNavContext(null);
-    }
-    uidAnteriorRef.current = uidAtual;
-  }, [user]);
 
   useEffect(() => {
     // Escuta mudanças de sessão em tempo real
@@ -151,7 +169,7 @@ export default function App() {
   // Evolução, Treino, Ranking, Amigos e Clãs para o toque na aba ser
   // instantâneo (sem competir com o carregamento inicial).
   useEffect(() => {
-    if (!user || user.isAnonymous) return undefined;
+    if (!usuarioReal) return undefined;
     const preCarregar = () => {
       import('./screens/PerfilScreen');
       import('./screens/EvolucaoScreen');
@@ -166,213 +184,355 @@ export default function App() {
     }
     const id = window.setTimeout(preCarregar, 2500);
     return () => window.clearTimeout(id);
-  }, [user]);
+  }, [usuarioReal]);
 
-  // Navegação central: aceita tanto onNavigate(aba) — como o BottomNav
-  // chama — quanto onNavigate(aba, contexto), como Amigos/Grupos/Chat
-  // chamam. Abas desconhecidas caem para 'home' para o <main> nunca
-  // ficar vazio.
-  const handleNavigate = useCallback((aba, contexto = null) => {
-    // Painel do admin: só o dono do app entra. Qualquer outro usuário que
-    // tente navegar para 'admin' (mesmo chamando onNavigate direto) cai
-    // para 'home' — a tela em si também se recusa a buscar/exibir dados.
-    // O guarda de segurança não muda; só há feedback ao usuário.
-    if (aba === 'admin' && !isAdminUid(user?.uid)) {
-      setAbaAtiva('home');
-      setNavContext(null);
+  // Aplica uma rota já analisada ao estado e ao histórico.
+  const aplicarRota = useCallback((novaRota, { substituir = false, contexto = undefined } = {}) => {
+    const contextoFinal = contexto !== undefined ? contexto : novaRota.contexto;
+    const rotaFinal = { ...novaRota, contexto: contextoFinal };
+    const urlAtual = `${window.location.pathname}${window.location.search}`;
+    const hash = window.location.hash || '';
+
+    if (substituir) {
+      window.history.replaceState(
+        {
+          gymWars: true,
+          profundidade: profundidadeAtual(),
+          contexto: contextoFinal,
+          rolagemY: 0,
+        },
+        '',
+        `${novaRota.urlCanonica}${hash}`
+      );
+      if (rotaRef.current.tela !== novaRota.tela) window.scrollTo(0, 0);
+    } else if (novaRota.urlCanonica !== urlAtual) {
+      // Guarda a rolagem da tela atual para o Voltar restaurar.
+      window.history.replaceState(
+        {
+          ...estadoHistoricoAtual(),
+          gymWars: true,
+          profundidade: profundidadeAtual(),
+          contexto: rotaRef.current.contexto,
+          rolagemY: window.scrollY,
+        },
+        '',
+        urlAtual + hash
+      );
+      window.history.pushState(
+        {
+          gymWars: true,
+          profundidade: profundidadeAtual() + 1,
+          contexto: contextoFinal,
+          rolagemY: 0,
+        },
+        '',
+        novaRota.urlCanonica
+      );
+      window.scrollTo(0, 0);
+    } else {
+      // Mesma URL (ex.: tocar na aba já ativa ou reabrir a mesma
+      // conversa): só atualiza o contexto guardado, sem empilhar
+      // entrada duplicada no histórico.
+      window.history.replaceState(
+        {
+          gymWars: true,
+          profundidade: profundidadeAtual(),
+          contexto: contextoFinal,
+          rolagemY: window.scrollY,
+        },
+        '',
+        urlAtual + hash
+      );
+    }
+    setRota(rotaFinal);
+    return rotaFinal;
+  }, []);
+
+  // Navegação central: aceita onNavigate(aba), onNavigate(aba, contexto)
+  // e onNavigate(aba, contexto, { substituir: true }). Os nomes de tela
+  // são os históricos; a URL sai do mapa em src/lib/rotas.js.
+  const handleNavigate = useCallback((abaBruta, contexto = null, opcoes = {}) => {
+    // Voltar de verdade (botão Voltar da tela): usa o histórico quando
+    // há para onde voltar; num link direto, cai na tela de origem.
+    if (abaBruta === '__voltar') {
+      if (profundidadeAtual() > 0) {
+        window.history.back();
+        return;
+      }
+      const destino = normalizarTela(contexto?.fallback) || 'home';
+      aplicarRota(analisarLocalizacao(construirCaminho(destino), ''), {
+        substituir: true,
+      });
+      return;
+    }
+
+    const aba = normalizarTela(abaBruta);
+
+    // Painel do admin: só o dono do app entra. Qualquer outro usuário
+    // que tente navegar para 'admin' volta ao Início — a tela em si
+    // também se recusa a buscar/exibir dados.
+    if (aba === 'admin' && !isAdminUid(usuarioReal?.uid)) {
+      aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
       showToast('Página não encontrada, voltamos ao Início', 'info');
       return;
     }
-    if (!ABAS_VALIDAS.includes(aba)) {
-      setAbaAtiva('home');
-      setNavContext(null);
+
+    if (!aba) {
+      aplicarRota(analisarLocalizacao('/inicio', ''), {
+        substituir: Boolean(opcoes?.substituir),
+      });
       showToast('Página não encontrada, voltamos ao Início', 'info');
       return;
     }
-    setAbaAtiva(aba);
-    setNavContext(contexto);
-  }, [user?.uid, showToast]);
 
-  // Rota pública /perfil/<nick> (Função 5).
-  // - Usuário real logado: resolve nickname→uid e navega para o perfil
-  //   público normal (com BottomNav e sino).
-  // - Sessão anônima: resolve e exibe no shell mínimo de visitante.
-  // - Sem usuário: tenta signInAnonymously SÓ para esta rota, para o
-  //   get no Firestore funcionar (a regra exige isAuth()). Se o login
-  //   anônimo falhar (não habilitado no console), mostra mensagem
-  //   amigável — o fluxo normal de login não é afetado.
+    let caminho = construirCaminho(aba, contexto);
+    if (!caminho) {
+      aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
+      showToast('Página não encontrada, voltamos ao Início', 'info');
+      return;
+    }
+
+    // Preserva parâmetros legados que ainda importam:
+    // - ref do convite enquanto a pessoa não entrou (cadastro);
+    // - pagamento ao ir para a Loja (aviso do retorno do Mercado Pago).
+    try {
+      const atuais = new URLSearchParams(window.location.search);
+      const [base, busca = ''] = caminho.split('?');
+      const params = new URLSearchParams(busca);
+      if (!usuarioReal && atuais.get('ref') && !params.has('ref')) {
+        params.set('ref', atuais.get('ref'));
+      }
+      if (aba === 'loja' && atuais.get('pagamento') && !params.has('pagamento')) {
+        params.set('pagamento', atuais.get('pagamento'));
+      }
+      const buscaFinal = params.toString();
+      caminho = buscaFinal ? `${base}?${buscaFinal}` : base;
+    } catch {
+      // Sem acesso à URL atual, navega só com o caminho construído.
+    }
+
+    const [pathname, busca = ''] = caminho.split('?');
+    const novaRota = analisarLocalizacao(pathname, busca ? `?${busca}` : '');
+    // Chat sem conversa cai na lista de conversas (ver rotas.js): o
+    // contexto efetivo é o da rota analisada, não o pedido original.
+    const contextoFinal = novaRota.tela === aba ? contexto : novaRota.contexto;
+    aplicarRota(novaRota, {
+      substituir: Boolean(opcoes?.substituir),
+      contexto: contextoFinal,
+    });
+  }, [aplicarRota, showToast, usuarioReal]);
+
+  // Canonicaliza links antigos/aliases (/, /treinos, /grupos,
+  // ?perfil=, /?pagamento=...) sem criar entrada nova no histórico.
+  // Relê a URL atual porque telas filhas podem já ter limpado a query
+  // (código de reset/verificação, parâmetro de pagamento) — nesse
+  // caso, o parâmetro consumido não pode voltar para a URL.
   useEffect(() => {
-    if (!perfilNick || loading) return
-    if (user && !user.isAnonymous) {
-      if (perfilNavegadoRef.current) return
-      perfilNavegadoRef.current = true
-      resolverUidPorNickname(perfilNick).then((uidResolvido) => {
-        if (uidResolvido) {
-          setPerfilUid(uidResolvido)
-          setPerfilStatus('ok')
-          handleNavigate('perfil-publico', { id: uidResolvido, origem: 'home' })
-        } else {
-          setPerfilStatus('nao-encontrado')
+    if (!rota.precisaRedirecionar) return;
+    const atual = analisarUrlAtual();
+    if (atual.precisaRedirecionar) {
+      window.history.replaceState(
+        {
+          ...estadoHistoricoAtual(),
+          gymWars: true,
+          profundidade: profundidadeAtual(),
+          contexto: atual.contexto,
+        },
+        '',
+        `${atual.urlCanonica}${window.location.hash || ''}`
+      );
+    }
+    if (atual.urlCanonica !== rota.urlCanonica || atual.precisaRedirecionar) {
+      // A URL é um sistema externo ao React; sincronizar o estado
+      // com ela aqui é o uso previsto do efeito.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRota(atual);
+    }
+  }, [rota.urlCanonica, rota.precisaRedirecionar]);
+
+  // Marca a entrada inicial do histórico (profundidade 0) para o
+  // Voltar interno saber se há para onde voltar.
+  useEffect(() => {
+    if (!estadoHistoricoAtual().gymWars) {
+      window.history.replaceState(
+        {
+          gymWars: true,
+          profundidade: 0,
+          contexto: rotaRef.current.contexto,
+          rolagemY: window.scrollY,
+        },
+        '',
+        `${window.location.pathname}${window.location.search}${window.location.hash || ''}`
+      );
+    }
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+  }, []);
+
+  // Botão Voltar/Avançar do navegador e do Android.
+  useEffect(() => {
+    const aoVoltarOuAvancar = (evento) => {
+      const analisada = analisarUrlAtual();
+      const contextoGuardado = evento.state?.contexto;
+      const contexto =
+        contextoGuardado && typeof contextoGuardado === 'object'
+          ? {
+              ...contextoGuardado,
+              ...(analisada.contexto || {}),
+              nome: contextoGuardado.nome ?? analisada.contexto?.nome ?? null,
+            }
+          : analisada.contexto;
+      if (analisada.precisaRedirecionar) {
+        window.history.replaceState(
+          {
+            ...estadoHistoricoAtual(),
+            gymWars: true,
+            profundidade: profundidadeAtual(),
+            contexto,
+          },
+          '',
+          `${analisada.urlCanonica}${window.location.hash || ''}`
+        );
+      }
+      setRota({ ...analisada, contexto });
+      const rolagemY = evento.state?.rolagemY;
+      window.requestAnimationFrame(() => {
+        window.scrollTo(0, typeof rolagemY === 'number' ? rolagemY : 0);
+      });
+    };
+    window.addEventListener('popstate', aoVoltarOuAvancar);
+    return () => window.removeEventListener('popstate', aoVoltarOuAvancar);
+  }, []);
+
+  // Trocas de conta:
+  // - entrar (deslogado/anônimo -> conta real): mantém a rota, que é
+  //   o destino preservado do link que a pessoa abriu;
+  // - sair explicitamente: volta ao Início, para a próxima conta não
+  //   cair na tela da anterior;
+  // - trocar direto de uma conta real para outra: volta ao Início;
+  // - sessão expirada sem logout explícito: mantém o destino.
+  const uidAnteriorRef = useRef(undefined);
+  useEffect(() => {
+    if (loading) return;
+    const uidAtual = usuarioReal?.uid || null;
+    const uidAnterior = uidAnteriorRef.current;
+    if (uidAnterior !== undefined && uidAnterior !== uidAtual) {
+      const logoutExplicito = (() => {
+        try {
+          const marcado = Boolean(
+            window.sessionStorage.getItem(CHAVE_LOGOUT_EXPLICITO)
+          );
+          if (marcado) {
+            window.sessionStorage.removeItem(CHAVE_LOGOUT_EXPLICITO);
+          }
+          return marcado;
+        } catch {
+          return false;
         }
-      })
-      return
+      })();
+      const trocouDeContaReal = Boolean(uidAnterior && uidAtual);
+      const saiuExplicitamente = Boolean(uidAnterior && !uidAtual && logoutExplicito);
+      if (trocouDeContaReal || saiuExplicitamente) {
+        aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
+      }
     }
-    if (user && user.isAnonymous) {
-      if (perfilStatus !== 'carregando') return
-      resolverUidPorNickname(perfilNick).then((uidResolvido) => {
-        if (uidResolvido) {
-          setPerfilUid(uidResolvido)
-          setPerfilStatus('ok')
-        } else {
-          setPerfilStatus('nao-encontrado')
-        }
-      })
-      return
+    uidAnteriorRef.current = uidAtual;
+  }, [loading, usuarioReal, aplicarRota]);
+
+  // /entrar com sessão ativa e /admin sem ser o dono: redireciona.
+  const adminBloqueadoRef = useRef(null);
+  useEffect(() => {
+    if (loading || !usuarioReal) return;
+    if (rota.tela === 'entrar') {
+      // Redirecionamento por regra de acesso: sincroniza URL/estado.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
+      return;
     }
-    if (!user && !perfilAnonimoTentadoRef.current) {
-      perfilAnonimoTentadoRef.current = true
-      signInAnonymously(auth).catch(() => setPerfilStatus('anonimo-falhou'))
+    if (rota.tela === 'admin' && !isAdminUid(usuarioReal.uid)) {
+      const chave = `${usuarioReal.uid}:${rota.urlCanonica}`;
+      if (adminBloqueadoRef.current !== chave) {
+        adminBloqueadoRef.current = chave;
+        showToast('Página não encontrada, voltamos ao Início', 'info');
+      }
+      aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
     }
-  }, [user, perfilNick, loading, perfilStatus, handleNavigate]);
+  }, [loading, usuarioReal, rota.tela, rota.urlCanonica, aplicarRota, showToast]);
 
-  // Skeleton simples da Home enquanto o Firebase valida o token:
-  // evita a tela em branco/pulsando no primeiro acesso.
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-darkBg text-white pb-20">
-        <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
-          <div className="h-6 w-32 rounded-lg bg-gray-800 animate-pulse" />
-          <div className="h-8 w-8 rounded-full bg-gray-800 animate-pulse" />
-        </header>
-        <main className="max-w-md mx-auto p-4 space-y-4" aria-label="A carregar Gym Wars...">
-          <div className="h-40 rounded-2xl bg-gray-800/70 animate-pulse" />
-          <div className="grid grid-cols-3 gap-2">
-            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
-            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
-            <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
-          </div>
-          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
-          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
-        </main>
-      </div>
-    );
-  }
+  // Rota pública /perfil/<nickname> para visitante: sem conta real,
+  // tenta login anônimo SÓ para ler o perfil (a regra do Firestore
+  // exige isAuth()). Se falhar, mostra mensagem amigável.
+  const perfilPublicoNick =
+    rota.tela === 'perfil-publico' ? rota.contexto?.nickname || null : null;
+  useEffect(() => {
+    if (!perfilPublicoNick) {
+      perfilAnonimoTentadoRef.current = null;
+      return;
+    }
+    if (loading || usuarioReal || user?.isAnonymous) return;
+    if (perfilAnonimoTentadoRef.current === perfilPublicoNick) return;
+    perfilAnonimoTentadoRef.current = perfilPublicoNick;
+    signInAnonymously(auth).catch(() => setPerfilAnonimoFalhouNick(perfilPublicoNick));
+  }, [perfilPublicoNick, loading, usuarioReal, user]);
 
-  if (resetSenhaNaUrl) {
-    return (
-      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
-        <AuthScreen />
-      </Suspense>
-    );
-  }
+  const esqueleto = (
+    <div className="min-h-screen bg-darkBg text-white pb-20">
+      <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
+        <div className="h-6 w-32 rounded-lg bg-gray-800 animate-pulse" />
+        <div className="h-8 w-8 rounded-full bg-gray-800 animate-pulse" />
+      </header>
+      <main className="max-w-md mx-auto p-4 space-y-4" aria-label="A carregar Gym Wars...">
+        <div className="h-40 rounded-2xl bg-gray-800/70 animate-pulse" />
+        <div className="grid grid-cols-3 gap-2">
+          <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+          <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+          <div className="h-20 rounded-xl bg-gray-800/70 animate-pulse" />
+        </div>
+        <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
+        <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse" />
+      </main>
+    </div>
+  );
 
-  // Rota pública /perfil/<nick> (Função 5): shell mínimo de visitante —
-  // sem BottomNav e sem sino de notificações. Os estados de erro têm
-  // mensagem amigável e botão para entrar no app.
-  if (perfilNick && perfilStatus === 'nao-encontrado') {
-    return (
-      <div className="min-h-screen bg-darkBg text-white">
-        <header className="max-w-md mx-auto p-4 pb-0">
-          <span className="font-black text-lg text-white flex items-center gap-2">
-            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
-          </span>
-        </header>
-        <main className="max-w-md mx-auto p-4">
-          <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-            <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
-            <p className="text-sm text-gray-400 font-bold">Perfil não encontrado.</p>
-            <p className="text-xs text-gray-500">Confira o link — o nickname pode ter mudado.</p>
-            {user && !user.isAnonymous ? (
-              <button
-                onClick={() => handleNavigate('home')}
-                className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
-              >
-                Voltar ao início
-              </button>
-            ) : (
-              <button
-                onClick={async () => {
-                  try { await signOut(auth) } catch { /* sem sessão para encerrar */ }
-                  window.location.href = '/'
-                }}
-                className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
-              >
-                Entrar no app
-              </button>
-            )}
-          </div>
-        </main>
-      </div>
-    )
-  }
+  // Skeleton simples enquanto o Firebase valida o token: evita a tela
+  // em branco/pulsando no primeiro acesso e em links diretos.
+  if (loading) return esqueleto;
 
-  if (perfilNick && perfilStatus === 'anonimo-falhou') {
-    return (
-      <div className="min-h-screen bg-darkBg text-white">
-        <header className="max-w-md mx-auto p-4 pb-0">
-          <span className="font-black text-lg text-white flex items-center gap-2">
-            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
-          </span>
-        </header>
-        <main className="max-w-md mx-auto p-4">
-          <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-            <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
-            <p className="text-sm text-gray-400 font-bold">Não foi possível abrir o perfil sem entrar.</p>
-            <p className="text-xs text-gray-500">Faça login no Gym Wars para ver este perfil.</p>
-            <button
-              onClick={() => { window.location.href = '/' }}
-              className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
-            >
-              Entrar no app
-            </button>
-          </div>
-        </main>
-      </div>
-    )
-  }
-
-  if (perfilNick && perfilStatus === 'ok' && perfilUid && user?.isAnonymous) {
-    return (
-      <div className="min-h-screen bg-darkBg text-white">
-        <header className="max-w-md mx-auto p-4 pb-0">
-          <span className="font-black text-lg text-white flex items-center gap-2">
-            <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
-          </span>
-        </header>
-        <main className="max-w-md mx-auto p-4">
-          <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
-            <PerfilPublicoScreen onNavigate={handleNavigate} context={{ id: perfilUid, visitante: true, origem: 'home' }} />
-          </Suspense>
-        </main>
-      </div>
-    )
-  }
-
-  if (perfilNick && perfilStatus === 'carregando') {
-    return (
-      <div className="min-h-screen bg-darkBg text-white pb-20">
-        <main className="max-w-md mx-auto p-4" aria-label="A carregar Gym Wars...">
-          <div className="h-40 rounded-2xl bg-gray-800/70 animate-pulse" />
-          <div className="h-24 rounded-2xl bg-gray-800/70 animate-pulse mt-4" />
-        </main>
-      </div>
-    )
-  }
-
-  // Se o utilizador não estiver logado, exibe a tela de login/registo
-  if (!user) {
+  // Fluxo de redefinição de senha (link do e-mail), mesmo logado.
+  if (mostrarAuthReset && (!usuarioReal || resetSenhaPendente)) {
     return (
       <>
         <BannerOffline />
         <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
-          <AuthScreen />
+          <AuthScreen
+            onResetFinalizado={() => {
+              setResetSenhaPendente(false);
+              if (usuarioReal) setMostrarAuthReset(false);
+            }}
+          />
         </Suspense>
       </>
     );
   }
 
-  // Se estiver logado, exibe a tela principal com a barra de navegação
-  return (
+  const shellVisitante = (conteudo) => (
+    <div className="min-h-screen bg-darkBg text-white">
+      <BannerOffline />
+      <header className="max-w-md mx-auto p-4 pb-0">
+        <button
+          type="button"
+          onClick={() => handleNavigate(usuarioReal ? 'home' : 'entrar')}
+          className="font-black text-lg text-white flex items-center gap-2 hover:text-brand transition-colors cursor-pointer"
+        >
+          <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+        </button>
+      </header>
+      <main className="max-w-md mx-auto p-4">{conteudo}</main>
+    </div>
+  );
+
+  const shellLogado = (conteudo, abaBottomNav) => (
     <div className="min-h-screen bg-darkBg text-white pb-20">
       <BannerOffline />
       {/* Topo: título (toque para voltar ao Início) + central de notificações */}
@@ -389,26 +549,7 @@ export default function App() {
       </header>
       <main className="max-w-md mx-auto p-4">
         <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
-          {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'evolucao' && <EvolucaoScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'conquistas' && <ConquistasScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'convite' && <ConviteScreen onNavigate={handleNavigate} context={navContext} />}
-          {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
+          {conteudo}
         </Suspense>
       </main>
 
@@ -419,7 +560,98 @@ export default function App() {
       <PopupConviteDuelo />
 
       {/* Barra de menu fixa na parte inferior */}
-      <BottomNav abaAtiva={abaAtiva === 'chat' ? (navContext?.tipo === 'grupo' ? 'grupos' : 'amigos') : (ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home')} onNavigate={handleNavigate} />
+      <BottomNav abaAtiva={abaBottomNav} onNavigate={handleNavigate} />
     </div>
   );
+
+  // Endereço inexistente: 404 amigável, logado ou não — nunca cai na
+  // tela de login sem explicação.
+  if (rota.tipo === 'nao-encontrada') {
+    const conteudo = (
+      <NaoEncontradaScreen onNavigate={handleNavigate} logado={Boolean(usuarioReal)} />
+    );
+    return usuarioReal ? shellLogado(conteudo, null) : shellVisitante(conteudo);
+  }
+
+  // Perfil público compartilhável para visitante (sem conta real):
+  // shell mínimo, sem BottomNav e sem sino de notificações.
+  if (perfilPublicoNick && !usuarioReal) {
+    if (perfilAnonimoFalhouNick === perfilPublicoNick) {
+      return shellVisitante(
+        <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
+          <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+          <p className="text-sm text-gray-400 font-bold">Não foi possível abrir o perfil sem entrar.</p>
+          <p className="text-xs text-gray-500">Faça login no Gym Wars para ver este perfil.</p>
+          <button
+            type="button"
+            onClick={() => handleNavigate('entrar')}
+            className="mt-2 bg-brand text-black font-bold px-4 py-2.5 rounded-xl text-xs hover:opacity-90"
+          >
+            Entrar no app
+          </button>
+        </div>
+      );
+    }
+    if (!user?.isAnonymous) return esqueleto;
+    return shellVisitante(
+      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+        <PerfilPublicoScreen
+          onNavigate={handleNavigate}
+          context={{ nickname: perfilPublicoNick, visitante: true, origem: navContext?.origem || 'home' }}
+        />
+      </Suspense>
+    );
+  }
+
+  // Rota protegida (ou /entrar) sem conta real: tela de login na
+  // própria URL — ao entrar, a pessoa cai na tela que queria abrir.
+  if (!usuarioReal) {
+    return (
+      <>
+        <BannerOffline />
+        <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+          <AuthScreen />
+        </Suspense>
+      </>
+    );
+  }
+
+  // /entrar logado e /admin sem ser o dono são redirecionados no
+  // efeito acima; enquanto isso, não monta a tela errada.
+  if (abaAtiva === 'entrar') return esqueleto;
+  if (abaAtiva === 'admin' && !isAdminUid(usuarioReal.uid)) return esqueleto;
+
+  const conteudo = (
+    <>
+      {abaAtiva === 'home' && <HomeScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'treinos' && <TreinoScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'ranking' && <RankingScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'perfil' && <PerfilScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'perfil-publico' && <PerfilPublicoScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'chat' && <ChatScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'assistente' && <AssistenteScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'evolucao' && <EvolucaoScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'conquistas' && <ConquistasScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'duelos' && <DuelosScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'loja' && <LojaScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'convite' && <ConviteScreen onNavigate={handleNavigate} context={navContext} />}
+      {abaAtiva === 'admin' && <AdminScreen onNavigate={handleNavigate} />}
+    </>
+  );
+
+  const abaBottomNav =
+    abaAtiva === 'chat'
+      ? navContext?.tipo === 'grupo'
+        ? 'grupos'
+        : 'amigos'
+      : ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home';
+
+  return shellLogado(conteudo, abaBottomNav);
 }

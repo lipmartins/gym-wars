@@ -63,7 +63,7 @@ function registrarErroAuth(e) {
   if (!CODIGOS_AUTH_ESPERADOS.has(e?.code)) console.error(e)
 }
 
-export default function AuthScreen() {
+export default function AuthScreen({ onResetFinalizado } = {}) {
   const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha } = useAuth()
   const [aba, setAba] = useState('login')
   const [loading, setLoading] = useState(false)
@@ -104,7 +104,8 @@ export default function AuthScreen() {
     const oobCode = params.get('oobCode')
     if (!oobCode) return
     setCodigoReset(oobCode)
-    window.history.replaceState({}, '', window.location.pathname)
+    // Preserva o estado do histórico (rotas/rolagem do App).
+    window.history.replaceState(window.history.state, '', window.location.pathname)
   }, [])
 
   // Trata o retorno do Google após o redirecionamento da página.
@@ -256,6 +257,9 @@ export default function AuthScreen() {
       setAba('login')
       setErroMsg('')
       setMsgReset({ tipo: 'sucesso', texto: 'Senha redefinida! Entre com sua nova senha.' })
+      // Avisa o App que o reset terminou: ao entrar, a rota da URL
+      // (destino preservado) assume normalmente.
+      if (onResetFinalizado) onResetFinalizado()
     } catch (err) {
       registrarErroAuth(err)
       setMsgReset({ tipo: 'erro', texto: traduzirErroAuth(err) })
@@ -330,8 +334,10 @@ export default function AuthScreen() {
           <button
             type="button"
             onClick={() => {
-              if (auth.currentUser) { window.location.href = '/'; return }
               setCodigoReset(null); setMsgReset({ tipo: '', texto: '' })
+              // Logado, cancelar volta para a rota atual do app;
+              // deslogado, fica no login. Sem recarregar a página.
+              if (onResetFinalizado) onResetFinalizado()
             }}
             className="w-full text-gray-400 font-medium p-1 rounded-lg hover:text-white transition-all text-xs"
           >

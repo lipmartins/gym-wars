@@ -70,10 +70,11 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   const ehAmigo = Array.isArray(usuarioDados?.amigos) && usuarioDados.amigos.includes(uid)
 
   // Ver o próprio perfil: vai para a tela de Perfil (editável), não
-  // para a versão pública.
+  // para a versão pública. Substitui a entrada do histórico para o
+  // Voltar não cair de novo neste redirecionamento.
   useEffect(() => {
     if (uid && user?.uid && uid === user.uid) {
-      onNavigate && onNavigate('perfil')
+      onNavigate && onNavigate('perfil', null, { substituir: true })
     }
   }, [uid, user?.uid, onNavigate])
 
@@ -108,8 +109,10 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
     return () => { cancelado = true }
   }, [uid, resolvendoNick])
 
+  // Voltar usa o histórico do navegador quando há para onde voltar;
+  // num link direto, cai na tela de origem.
   const voltar = () => {
-    if (onNavigate) onNavigate(origem)
+    if (onNavigate) onNavigate('__voltar', { fallback: origem })
   }
 
   // Verifica se já há uma solicitação de amizade pendente enviada para
@@ -183,15 +186,16 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
     }
   }
 
-  // Modo visitante: "Entrar no app" volta para a tela de login. A sessão
-  // anônima é encerrada antes, para o app não reabrir como anônimo.
+  // Modo visitante: "Entrar no app" vai para a tela de login pela
+  // rota /entrar, sem recarregar a página. A sessão anônima é
+  // encerrada antes, para o app não reabrir como anônimo.
   const handleEntrarNoApp = async () => {
     try {
       await signOut(auth)
     } catch (err) {
       console.error('Erro ao encerrar sessão anônima:', err)
     }
-    window.location.href = '/'
+    if (onNavigate) onNavigate('entrar')
   }
 
   // Modo visitante com usuário logado: volta para o app (Início).

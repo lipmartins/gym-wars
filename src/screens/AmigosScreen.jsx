@@ -58,6 +58,14 @@ export default function AmigosScreen({ onNavigate, context }) {
       }
     }
   }, [context])
+
+  // Troca manual de aba interna também atualiza a URL (substituindo a
+  // entrada atual): atualizar a página mantém Feed/Amigos/Mensagens,
+  // sem empilhar uma entrada de histórico para cada toque.
+  const trocarAbaInterna = (aba) => {
+    setAbaAtiva(aba)
+    if (onNavigate) onNavigate('amigos', { abaAmigos: aba }, { substituir: true })
+  }
   const [nickBusca, setNickBusca] = useState('')
   const [loading, setLoading] = useState(false)
     
@@ -655,7 +663,7 @@ export default function AmigosScreen({ onNavigate, context }) {
     <section className="space-y-4">
       <div className="flex bg-cardBg p-1 rounded-xl border border-gray-800">
         <button
-          onClick={() => setAbaAtiva('feed')}
+          onClick={() => trocarAbaInterna('feed')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
             abaAtiva === 'feed'
               ? 'bg-brand text-black shadow-lg'
@@ -666,7 +674,7 @@ export default function AmigosScreen({ onNavigate, context }) {
         </button>
 
         <button
-          onClick={() => setAbaAtiva('amigos')}
+          onClick={() => trocarAbaInterna('amigos')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
             abaAtiva === 'amigos'
               ? 'bg-brand text-black shadow-lg'
@@ -682,7 +690,7 @@ export default function AmigosScreen({ onNavigate, context }) {
         </button>
 
         <button
-          onClick={() => setAbaAtiva('chats')}
+          onClick={() => trocarAbaInterna('chats')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
             abaAtiva === 'chats'
               ? 'bg-brand text-black shadow-lg'
@@ -709,7 +717,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               meuNickname={usuarioDados?.nickname}
               onNavigate={onNavigate}
               onConvidar={() => onNavigate && onNavigate('convite')}
-              onVerAmigos={() => setAbaAtiva('amigos')}
+              onVerAmigos={() => trocarAbaInterna('amigos')}
             />
           )}
         </div>
@@ -1011,7 +1019,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               titulo="Nenhuma conversa ainda."
               texto="Adicione amigos primeiro — depois é só tocar num amigo para conversar aqui."
               acaoLabel="Adicionar amigos"
-              onAcao={() => setAbaAtiva('amigos')}
+              onAcao={() => trocarAbaInterna('amigos')}
             />
           ) : conversasVisiveis.length === 0 ? (
             <EstadoVazio
@@ -1019,7 +1027,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               titulo="Nenhuma conversa ativa."
               texto="Toque num amigo para começar uma conversa. Conversas apagadas voltam a aparecer quando chegar uma mensagem nova."
               acaoLabel="Ver amigos"
-              onAcao={() => setAbaAtiva('amigos')}
+              onAcao={() => trocarAbaInterna('amigos')}
             />
           ) : (
             <div className="space-y-2">
