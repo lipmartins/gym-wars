@@ -41,6 +41,28 @@ function emailValido(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())
 }
 
+// Erros esperados do fluxo de autenticação (credencial errada, e-mail
+// já cadastrado, janela do Google fechada etc.) já viram mensagem na
+// tela — relogar como console.error só polui o console e mascara
+// erro de verdade. Só o inesperado é registrado.
+const CODIGOS_AUTH_ESPERADOS = new Set([
+  'auth/invalid-credential',
+  'auth/wrong-password',
+  'auth/user-not-found',
+  'auth/invalid-email',
+  'auth/email-already-in-use',
+  'auth/weak-password',
+  'auth/popup-closed-by-user',
+  'auth/popup-blocked',
+  'auth/too-many-requests',
+  'auth/network-request-failed',
+  'auth/expired-action-code',
+  'auth/invalid-action-code',
+])
+function registrarErroAuth(e) {
+  if (!CODIGOS_AUTH_ESPERADOS.has(e?.code)) console.error(e)
+}
+
 export default function AuthScreen() {
   const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha } = useAuth()
   const [aba, setAba] = useState('login')
@@ -92,7 +114,7 @@ export default function AuthScreen() {
     getRedirectResult(auth)
       .then(() => {})
       .catch((e) => {
-        console.error("Erro no retorno do Google Redirect:", e)
+        registrarErroAuth(e)
         setErroMsg(traduzirErroAuth(e))
       })
   }, [])
@@ -104,7 +126,7 @@ export default function AuthScreen() {
     try {
       await loginGoogle()
     } catch (e) {
-      console.error(e)
+      registrarErroAuth(e)
       setErroMsg(traduzirErroAuth(e))
     } finally {
       // O loading SEMPRE volta, mesmo com erro — antes, alguns caminhos
@@ -130,7 +152,7 @@ export default function AuthScreen() {
     try {
       await loginEmail(logEmail, logSenha)
     } catch (e) {
-      console.error(e)
+      registrarErroAuth(e)
       setErroMsg(traduzirErroAuth(e))
     } finally {
       setLoading(false)
@@ -166,7 +188,7 @@ export default function AuthScreen() {
         setMsgRedefinir({ tipo: 'erro', texto: res.erro })
       }
     } catch (e) {
-      console.error(e)
+      registrarErroAuth(e)
       setMsgRedefinir({ tipo: 'erro', texto: traduzirErroAuth(e) })
     } finally {
       setEnviandoRedefinir(false)
@@ -203,7 +225,7 @@ export default function AuthScreen() {
     try {
       await cadastrarEmail(regNome, regEmail, regSenha, regObjetivo)
     } catch (e) {
-      console.error(e)
+      registrarErroAuth(e)
       setErroMsg(traduzirErroAuth(e))
     } finally {
       setLoading(false)
@@ -235,7 +257,7 @@ export default function AuthScreen() {
       setErroMsg('')
       setMsgReset({ tipo: 'sucesso', texto: 'Senha redefinida! Entre com sua nova senha.' })
     } catch (err) {
-      console.error('Erro ao redefinir a senha:', err)
+      registrarErroAuth(err)
       setMsgReset({ tipo: 'erro', texto: traduzirErroAuth(err) })
     } finally {
       setSalvandoNovaSenha(false)
