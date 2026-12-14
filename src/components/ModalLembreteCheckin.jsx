@@ -26,7 +26,11 @@ import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
 // grava `lembreteCheckinAtivo` no documento privado, que é o que o
 // servidor consulta antes de enviar.
 
-const chaveOferta = (uid) => `gymwars:lembreteCheckinOferta:${uid}`
+// v2 (14 dez 2026): a v1 podia ficar marcada sem exibição real — o
+// modal esperava para sempre a flag LOCAL do tutorial, que nunca é
+// gravada para quem já viu o tutorial pela flag da conta (o dono).
+// Trocar a chave faz quem nunca viu o pop-up ver uma vez.
+const chaveOferta = (uid) => `gymwars:lembreteCheckinOferta:v2:${uid}`
 const chaveTutorial = (uid) => `gymwars:tutorialVisto:${uid}`
 
 function lerOferta(uid) {
@@ -85,17 +89,27 @@ export default function ModalLembreteCheckin() {
 
     let cancelado = false
     let timer = null
+    let esperas = 0
     const tentarMostrar = () => {
       if (cancelado) return
       // Não empilha com o tutorial de primeiro acesso: espera ele ser
-      // visto (a flag é gravada ao fechar) e só então oferece.
-      let tutorialVisto = true
-      try {
-        tutorialVisto = localStorage.getItem(chaveTutorial(uid)) === '1'
-      } catch {
-        tutorialVisto = true
-      }
+      // visto e só então oferece. "Visto" vale pela flag da CONTA
+      // (tutorialVisto no documento — quem viu em outro aparelho ou
+      // antes do marcador local existir nunca grava a flag local, e
+      // esperar só por ela travava o pop-up para sempre) OU pelo
+      // marcador local deste aparelho. Teto de espera: se nada
+      // confirmar em ~10s, mostra mesmo assim (o tutorial tem z-index
+      // maior e ficaria por cima; travar a oferta é pior).
+      let tutorialVisto = usuarioDados?.tutorialVisto === true
       if (!tutorialVisto) {
+        try {
+          tutorialVisto = localStorage.getItem(chaveTutorial(uid)) === '1'
+        } catch {
+          tutorialVisto = true
+        }
+      }
+      if (!tutorialVisto && esperas < 5) {
+        esperas += 1
         timer = setTimeout(tentarMostrar, 2000)
         return
       }
@@ -108,7 +122,7 @@ export default function ModalLembreteCheckin() {
       cancelado = true
       if (timer) clearTimeout(timer)
     }
-  }, [uid, emailConfirmado, iosSemInstalar])
+  }, [uid, emailConfirmado, iosSemInstalar, usuarioDados?.tutorialVisto])
 
   if (!visivel || !uid) return null
 
