@@ -310,13 +310,14 @@ export default function TreinoScreen({ onNavigate }) {
                           <button
                             onClick={() => abrirModalRecorde(ex)}
                             title="Registrar carga"
+                            aria-label={`Registrar carga de ${ex}`}
                             className="text-brand text-xs hover:text-white min-h-[44px] min-w-[44px] px-2 cursor-pointer flex items-center justify-center gap-1 shrink-0"
                           >
                             <i className="fa-solid fa-trophy"></i>
                             <span className="hidden sm:inline">Registrar carga</span>
                           </button>
                         )}
-                        <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer shrink-0 flex items-center justify-center">
+                        <button onClick={() => removerExercicio(diaKey, idx)} aria-label={`Remover ${ex} de ${diasNomes[diaKey] || diaKey}`} className="text-red-400 text-xs hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer shrink-0 flex items-center justify-center">
                           <i className="fa-solid fa-trash"></i>
                         </button>
                       </div>
@@ -325,6 +326,7 @@ export default function TreinoScreen({ onNavigate }) {
                 </div>
                 <button
                   onClick={() => setDiaSelecionado(diaKey)}
+                  aria-label={`Adicionar exercício em ${diasNomes[diaKey] || diaKey}`}
                   className="text-xs text-brand font-bold mt-1 min-h-[44px] px-1 inline-flex items-center hover:underline cursor-pointer"
                 >
                   + Adicionar Exercício

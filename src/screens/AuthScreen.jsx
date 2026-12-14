@@ -386,6 +386,7 @@ export default function AuthScreen() {
                   type="button"
                   onClick={() => setMostrarLogSenha((v) => !v)}
                   aria-label={mostrarLogSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={mostrarLogSenha}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
                 >
                   <i className={`fa-solid ${mostrarLogSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>
@@ -486,6 +487,7 @@ export default function AuthScreen() {
                 type="button"
                 onClick={() => setMostrarRegSenha((v) => !v)}
                 aria-label={mostrarRegSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                aria-pressed={mostrarRegSenha}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
               >
                 <i className={`fa-solid ${mostrarRegSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>

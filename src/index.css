@@ -30,6 +30,13 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Foco por teclado visível e na cor do tema (só :focus-visible, para
+   não desenhar contorno em toque/clique no celular). */
+:focus-visible {
+  outline: 2px solid rgb(var(--cor-tema-rgb));
+  outline-offset: 2px;
+}
+
 /* Molduras RPG para Avatares */
 .avatar-frame-1 { border: 3px solid #b45309; } /* Bronze / Novato */
 .avatar-frame-2 { border: 3px solid #34d399; } /* Emerald / Guerreiro */
