@@ -1,7 +1,13 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X, Check } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { PASSOS_TUTORIAL, deveMostrarTutorial, marcarTutorialVisto } from '../utils/tutorial'
+import {
+  PASSOS_TUTORIAL,
+  deveMostrarTutorial,
+  marcarTutorialVisto,
+  marcarTutorialVistoLocal,
+  tutorialVistoLocal,
+} from '../utils/tutorial'
 
 // Tutorial de primeiro acesso do Gym Wars (onboarding curto, 5 passos).
 //
@@ -26,10 +32,31 @@ export default function Tutorial({ aberto, onFechar }) {
   const { user, usuarioDados, atualizarUsuario } = useAuth()
   const [passoAtual, setPassoAtual] = useState(0)
   const [encerrado, setEncerrado] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const tentouPersistirRef = useRef(false)
+
+  // Rever pelo Perfil monta o componente de novo (condicional), então
+  // o passo já nasce no primeiro a cada abertura manual.
+
+  // Se a pessoa já concluiu/pulou neste aparelho mas a escrita na
+  // conta falhou na época (marcador local presente, flag ausente),
+  // tenta gravar na conta de novo, em silêncio, uma vez por montagem.
+  // Assim o "uma vez só" vale também nos outros aparelhos.
+  useEffect(() => {
+    if (aberto !== undefined) return
+    if (!user?.uid || !usuarioDados) return
+    if (usuarioDados.tutorialVisto === true) return
+    if (!tutorialVistoLocal(user.uid)) return
+    if (tentouPersistirRef.current) return
+    tentouPersistirRef.current = true
+    marcarTutorialVisto(user.uid)
+  }, [aberto, user?.uid, usuarioDados])
 
   // Modo controlado (`aberto` definido) ou automático (primeiro acesso).
   const deveExibir =
-    aberto !== undefined ? aberto === true : deveMostrarTutorial(usuarioDados) && !encerrado
+    aberto !== undefined
+      ? aberto === true
+      : deveMostrarTutorial(usuarioDados, user?.uid) && !encerrado
 
   if (!user || !usuarioDados || !deveExibir) return null
 
@@ -39,15 +66,25 @@ export default function Tutorial({ aberto, onFechar }) {
   const ehPrimeiro = passoAtual === 0
   const IconePasso = passo.Icone
 
-  // Concluir ou pular persiste a flag para o tutorial não reaparecer.
-  // Usa atualizarUsuario (AuthContext) quando disponível, com
-  // fallback direto para marcarTutorialVisto.
+  // Concluir ou pular marca como visto para o tutorial nunca mais
+  // aparecer sozinho: marcador local na hora (reserva neste aparelho)
+  // + flag `tutorialVisto` na conta (vale em qualquer aparelho). Se a
+  // escrita na conta falhar, tenta direto no Firestore; se ainda
+  // falhar, o marcador local segura neste aparelho e a próxima
+  // montagem tenta de novo (efeito acima).
   const encerrar = async () => {
+    if (salvando) return
+    setSalvando(true)
+    marcarTutorialVistoLocal(user.uid)
+    let persistiu = false
     if (atualizarUsuario) {
-      await atualizarUsuario({ tutorialVisto: true })
-    } else {
+      const res = await atualizarUsuario({ tutorialVisto: true })
+      persistiu = res?.sucesso === true
+    }
+    if (!persistiu) {
       await marcarTutorialVisto(user.uid)
     }
+    setSalvando(false)
     setEncerrado(true)
     if (onFechar) onFechar()
   }
@@ -72,8 +109,9 @@ export default function Tutorial({ aberto, onFechar }) {
           <button
             type="button"
             onClick={encerrar}
+            disabled={salvando}
             aria-label="Pular tutorial"
-            className="flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-white px-2 py-1 rounded-lg"
+            className="flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-white px-2 py-1 rounded-lg disabled:opacity-50"
           >
             Pular <X className="w-4 h-4" />
           </button>
@@ -120,7 +158,8 @@ export default function Tutorial({ aberto, onFechar }) {
             <button
               type="button"
               onClick={encerrar}
-              className="flex-1 flex items-center justify-center gap-2 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90"
+              disabled={salvando}
+              className="flex-1 flex items-center justify-center gap-2 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90 disabled:opacity-50"
             >
               <Check className="w-4 h-4" /> Começar a treinar!
             </button>

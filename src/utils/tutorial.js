@@ -55,9 +55,39 @@ export const PASSOS_TUTORIAL = [
 ]
 
 // Diz se o tutorial deve ser exibido para este usuário (primeiro acesso).
-export function deveMostrarTutorial(usuarioDados) {
+// Só aparece se a conta nunca marcou `tutorialVisto` E este aparelho
+// também não tem o marcador local (ver abaixo).
+export function deveMostrarTutorial(usuarioDados, uid) {
   if (!usuarioDados) return false
-  return usuarioDados.tutorialVisto !== true
+  if (usuarioDados.tutorialVisto === true) return false
+  if (uid && tutorialVistoLocal(uid)) return false
+  return true
+}
+
+// Marcador local de reserva (por conta, neste aparelho): concluir ou
+// pular grava aqui na hora, antes de confirmar a escrita na conta. Se
+// a escrita no Firestore falhar (offline, regra, rede), o tour não
+// reaparece neste aparelho no próximo login — e o componente tenta
+// gravar na conta de novo ao montar. A fonte principal continua sendo
+// a flag `tutorialVisto` na conta, que vale em qualquer aparelho.
+const CHAVE_LOCAL = (uid) => `gymwars:tutorialVisto:${uid}`
+
+export function tutorialVistoLocal(uid) {
+  if (!uid) return false
+  try {
+    return localStorage.getItem(CHAVE_LOCAL(uid)) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function marcarTutorialVistoLocal(uid) {
+  if (!uid) return
+  try {
+    localStorage.setItem(CHAVE_LOCAL(uid), '1')
+  } catch {
+    // Sem localStorage (modo privado etc.): a flag da conta segura.
+  }
 }
 
 // Marca o tutorial como visto (conclusão ou pulo). Nunca lança erro.

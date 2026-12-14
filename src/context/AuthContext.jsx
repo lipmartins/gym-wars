@@ -150,6 +150,9 @@ export function AuthProvider({ children }) {
         xpTemporada: 0,
         mesTemporada: currentMonthKey(),
         moedas: 0,
+        // Tour de boas-vindas: nasce não visto; concluir ou pular
+        // grava true e ele nunca mais aparece sozinho (Tutorial.jsx).
+        tutorialVisto: false,
         dataUltimoCheckin: '',
         checkinsTotal: 0,
         streak: 0,
