@@ -600,7 +600,7 @@ export function buscarVideoExercicio(nomeExercicio) {
       // Supino com halteres não é o supino com barra do vídeo.
       if (entrada.nome === 'Supino Reto com Barra' && alvo.includes('halter')) continue
       // Puxada com triângulo é outra pegada, não a frontal do vídeo.
-      if (entrada.nome.startsWith('Puxada') && alvo.includes('triangulo')) continue
+      if (entrada.nome === 'Puxada Alta Frontal' && alvo.includes('triangulo')) continue
       // Crucifixo invertido no aparelho é ombro posterior, não peito.
       if (entrada.nome.startsWith('Peck Deck') && alvo.includes('invertido')) continue
       return entrada
