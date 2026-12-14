@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
+import EstadoVazio from '../components/EstadoVazio'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, sabadoSP } from '../utils/loja'
@@ -938,7 +939,17 @@ export default function HomeScreen({ onNavigate }) {
           </p>
         ) : grupos.length === 0 ? (
           <div className="space-y-3">
-            <p className="text-sm text-gray-300">Você ainda não participa de nenhum grupo.</p>
+            <EstadoVazio
+              simples
+              icone="fa-shield"
+              titulo="Você ainda não participa de nenhum clã."
+              texto="Entre ou crie um clã para compartilhar seus check-ins com o grupo."
+              acaoLabel="Ver clãs"
+              onAcao={() => {
+                setShareModalOpen(false)
+                if (onNavigate) onNavigate('grupos')
+              }}
+            />
             <button
               onClick={() => setShareModalOpen(false)}
               className="w-full bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all"

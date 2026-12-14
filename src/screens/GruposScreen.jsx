@@ -26,12 +26,14 @@ import {
   responderConviteCla,
 } from '../utils/convitesCla'
 import Modal from '../components/Modal'
+import EstadoVazio from '../components/EstadoVazio'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
   
   const [nomeGrupo, setNomeGrupo] = useState('')
+  const nomeGrupoRef = useRef(null)
   const [grupos, setGrupos] = useState([])
   const [meusAmigosDetalhe, setMeusAmigosDetalhe] = useState([])
   const [loading, setLoading] = useState(false)
@@ -501,6 +503,7 @@ export default function GruposScreen({ onNavigate }) {
         <h3 className="font-bold text-white text-sm">Criar novo Clã</h3>
         <form onSubmit={handleCriarGrupo} className="flex gap-2">
           <input
+            ref={nomeGrupoRef}
             type="text"
             placeholder="Nome do Clã"
             value={nomeGrupo}
@@ -534,7 +537,16 @@ export default function GruposScreen({ onNavigate }) {
             </button>
           </div>
         ) : grupos.length === 0 ? (
-          <p className="text-xs text-gray-500">Você ainda não participa de nenhum clã.</p>
+          <EstadoVazio
+            icone="fa-shield"
+            titulo="Você ainda não participa de nenhum clã."
+            texto="Crie o seu clã aqui em cima e convide seus amigos, ou peça um convite para entrar no clã de alguém. O chat e os desafios do grupo aparecem aqui."
+            acaoLabel="Criar meu clã"
+            onAcao={() => {
+              nomeGrupoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              nomeGrupoRef.current?.focus()
+            }}
+          />
         ) : (
           <div className="space-y-3">
             {grupos.map((grupo) => {

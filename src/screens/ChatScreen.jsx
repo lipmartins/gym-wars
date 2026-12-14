@@ -7,6 +7,7 @@ import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpe
 import { assinarNotificacoes, criarNotificacao, marcarNotificacaoComoLida } from '../utils/notificacoes'
 import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
 import { ehFotoSegura, prepararFotoParaChat } from '../utils/photoStorage'
+import EstadoVazio from '../components/EstadoVazio'
 
 // Hora da mensagem: HH:mm se for hoje, dd/MM HH:mm se for outro dia.
 function formatarHoraMensagem(createdAt) {
@@ -574,7 +575,14 @@ export default function ChatScreen({ context, onNavigate }) {
             </button>
           </div>
         ) : mensagensVisiveis.length === 0 ? (
-          <p className="text-xs text-gray-500 text-center mt-4">Nenhuma mensagem ainda. Diga olá!</p>
+          <EstadoVazio
+            simples
+            icone="fa-comment"
+            titulo="Nenhuma mensagem ainda."
+            texto="Diga olá e comece a conversa — as mensagens aparecem aqui."
+            acaoLabel="Escrever mensagem"
+            onAcao={() => textareaRef.current?.focus()}
+          />
         ) : (
           <>
           {(mensagens.length >= 50 || mensagensAntigas.length > 0) && temMaisAntigas && (

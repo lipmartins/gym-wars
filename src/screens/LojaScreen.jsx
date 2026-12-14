@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import FaixaBanner from '../components/FaixaBanner'
 import Avatar from '../components/Avatar'
+import EstadoVazio from '../components/EstadoVazio'
 import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import {
   ITENS_LOJA, CONJUNTOS_LOJA, buscarItemPorId, comprarItem,
@@ -904,7 +905,13 @@ export default function LojaScreen({ onNavigate }) {
       })}
 
       {itensFiltrados.length === 0 && (
-        <p className="text-sm text-gray-400 text-center">Nenhum item nesta categoria.</p>
+        <EstadoVazio
+          icone="fa-store"
+          titulo="Nenhum item nesta categoria."
+          texto="Esta categoria está vazia por enquanto. Dê uma olhada nas outras abas da loja."
+          acaoLabel="Ver banners"
+          onAcao={() => setFiltro('banner')}
+        />
       )}
 
       {/* Conjuntos combinando: vários itens por menos que a soma.

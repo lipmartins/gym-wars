@@ -31,6 +31,7 @@ import {
 } from '../utils/evolucao'
 import { mesclarHistoricoPeso, resumirPeso, formatarPeso, formatarVariacaoPeso } from '../utils/peso'
 import GraficoPeso from '../components/GraficoPeso'
+import EstadoVazio from '../components/EstadoVazio'
 
 export default function EvolucaoScreen({ onNavigate }) {
   const { usuarioDados, user } = useAuth()
@@ -431,9 +432,11 @@ export default function EvolucaoScreen({ onNavigate }) {
             <Loader2 className="w-4 h-4 animate-spin" /> Carregando seus registros...
           </div>
         ) : registros.length === 0 ? (
-          <div className="bg-cardBg p-6 rounded-2xl border border-gray-800 text-center text-gray-500 text-xs">
-            Nenhum registro de evolução salvo ainda. Tire ou envie sua primeira sequência acima!
-          </div>
+          <EstadoVazio
+            icone="fa-chart-line"
+            titulo="Nenhum registro de evolução ainda."
+            texto="Tire ou envie sua primeira sequência de fotos acima. Os registros aparecem aqui, com data e peso, para você comparar sua evolução ao longo do tempo."
+          />
         ) : (
           <div className="space-y-4">
             {registrosVisiveis.map((reg) => {

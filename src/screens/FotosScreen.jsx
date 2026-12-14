@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
+import EstadoVazio from '../components/EstadoVazio'
 
 const POSICOES = [
   { id: 'frente', label: 'Frente' },
@@ -95,7 +96,11 @@ export default function FotosScreen() {
         </h3>
         <div className="space-y-3">
           {historico.length === 0 ? (
-            <p className="text-xs text-gray-500 italic">Nenhuma foto registrada ainda.</p>
+            <EstadoVazio
+              icone="fa-camera"
+              titulo="Nenhuma foto registrada ainda."
+              texto="Use os botões acima para registrar frente, lado e costas. Cada foto fica salva aqui com a data, sem apagar o histórico anterior."
+            />
           ) : (
             historico.map((f, i) => (
               <div key={i} className="bg-cardBg p-3 rounded-xl border border-gray-800 flex items-center justify-between">

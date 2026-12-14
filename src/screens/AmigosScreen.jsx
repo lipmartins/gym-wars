@@ -9,6 +9,7 @@ import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import FeedAmigos from '../components/FeedAmigos'
+import EstadoVazio from '../components/EstadoVazio'
 import { ModalDesafiarDuelo } from '../components/ModalDuelo'
 import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
 import { 
@@ -727,6 +728,7 @@ export default function AmigosScreen({ onNavigate, context }) {
             <h3 className="font-bold text-white text-xs">Pesquisar e Adicionar Usuários</h3>
             <div className="relative">
               <input
+                id="busca-amigos"
                 type="text"
                 placeholder="Pesquisar por nome ou @nickname..."
                 value={nickBusca}
@@ -937,7 +939,17 @@ export default function AmigosScreen({ onNavigate, context }) {
             {carregandoAmigos ? (
               <p className="text-xs text-gray-500 italic">Carregando amigos...</p>
             ) : amigosDetalhes.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">Você ainda não possui amigos adicionados.</p>
+              <EstadoVazio
+                icone="fa-user-group"
+                titulo="Você ainda não tem amigos adicionados."
+                texto="Procure pelo @nickname ou leia o QR Code de um amigo aqui em cima. Com amigos, você disputa o ranking, duelos e o feed de check-ins."
+                acaoLabel="Procurar amigos"
+                onAcao={() => {
+                  const campo = document.getElementById('busca-amigos')
+                  campo?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  campo?.focus()
+                }}
+              />
             ) : (
               <div className="space-y-2">
                 {amigosDetalhes.map((amigo) => (
@@ -994,9 +1006,21 @@ export default function AmigosScreen({ onNavigate, context }) {
           {carregandoAmigos ? (
             <p className="text-xs text-gray-500 italic">Carregando conversas...</p>
           ) : amigosDetalhes.length === 0 ? (
-            <p className="text-xs text-gray-500 italic">Adicione amigos na aba Amigos para iniciar conversas.</p>
+            <EstadoVazio
+              icone="fa-comment"
+              titulo="Nenhuma conversa ainda."
+              texto="Adicione amigos primeiro — depois é só tocar num amigo para conversar aqui."
+              acaoLabel="Adicionar amigos"
+              onAcao={() => setAbaAtiva('amigos')}
+            />
           ) : conversasVisiveis.length === 0 ? (
-            <p className="text-xs text-gray-500 italic">Nenhuma conversa ativa. As conversas apagadas voltam a aparecer quando chegar uma mensagem nova.</p>
+            <EstadoVazio
+              icone="fa-comment"
+              titulo="Nenhuma conversa ativa."
+              texto="Toque num amigo para começar uma conversa. Conversas apagadas voltam a aparecer quando chegar uma mensagem nova."
+              acaoLabel="Ver amigos"
+              onAcao={() => setAbaAtiva('amigos')}
+            />
           ) : (
             <div className="space-y-2">
               {conversasVisiveis.map((amigo) => (
