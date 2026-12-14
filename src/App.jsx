@@ -90,17 +90,23 @@ function profundidadeAtual() {
 // Rota inicial. Se a pessoa acabou de sair explicitamente e o App
 // remontou depois do logout (telas de verificação/erro do
 // AuthContext substituem o App), o destino antigo não é reaproveitado
-// para a próxima conta: volta ao Início já na abertura.
+// para a próxima conta: volta ao Início já na abertura. Só o `ref` do
+// convite sobrevive: quem saiu da tela de confirmação para criar
+// outra conta (e-mail digitado errado) não perde a indicação — o App
+// guarda o ref ao montar e o perfil novo nasce com `indicadoPor`.
+// Parâmetros de pagamento NÃO sobrevivem (são da conta anterior).
 function rotaInicial() {
   try {
     if (window.sessionStorage.getItem(CHAVE_LOGOUT_EXPLICITO)) {
       window.sessionStorage.removeItem(CHAVE_LOGOUT_EXPLICITO);
+      const ref = new URLSearchParams(window.location.search).get('ref');
+      const busca = ref ? `?ref=${encodeURIComponent(ref)}` : '';
       window.history.replaceState(
         { gymWars: true, profundidade: 0, contexto: null },
         '',
-        '/inicio'
+        `/inicio${busca}`
       );
-      return analisarLocalizacao('/inicio', '');
+      return analisarLocalizacao('/inicio', busca);
     }
   } catch {
     // Sem sessionStorage, segue a rota da URL normalmente.

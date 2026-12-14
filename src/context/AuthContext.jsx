@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { MailCheck, Send, LogOut, AlertTriangle, X, CheckCircle2, Loader2, RefreshCw, WifiOff } from 'lucide-react'
+import { MailCheck, Send, LogOut, CheckCircle2, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -20,6 +20,7 @@ import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
 import { migrarPerfilPrivado } from '../utils/perfilPrivado'
 import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
 import { lerRefConvite, limparRefConvite, resolverUidPorNickname } from '../utils/convites'
+import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
 
 const AuthContext = createContext({})
 
@@ -40,16 +41,31 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
-  // E-mail da conta nova (criada após a regra de verificação) que ainda
-  // não confirmou o e-mail. Enquanto estiver preenchido, o app fica
-  // bloqueado na tela de confirmação (o App nem chega a renderizar).
+  // E-mail da conta de e-mail/senha que ainda não confirmou o e-mail
+  // (conta nova OU antiga — a regra vale para todas). Enquanto estiver
+  // preenchido, o app fica bloqueado na tela de confirmação (o App nem
+  // chega a renderizar). A decisão é pura e fica em
+  // utils/verificacaoEmail.js: só bloqueia provider password com
+  // emailVerified=false e sem Google vinculado; anônimo nunca bloqueia.
   const [bloqueioVerificacao, setBloqueioVerificacao] = useState(null)
-  // Conta ANTIGA (sem o campo exigeVerificacaoEmail) e não verificada:
-  // não bloqueia — só mostra o banner de aviso dentro do app.
-  const [avisoVerificacaoAntiga, setAvisoVerificacaoAntiga] = useState(false)
+  // Link de redefinição de senha aberto (?mode=resetPassword&oobCode=):
+  // o fluxo de nova senha precisa funcionar MESMO com a conta bloqueada
+  // por e-mail não confirmado — senão quem esqueceu a senha e nunca
+  // confirmou o e-mail fica sem saída. Enquanto o fluxo está ativo, a
+  // tela de bloqueio não substitui o app; a AuthScreen avisa quando ele
+  // termina (concluirFluxoResetSenha) e o bloqueio volta se a conta
+  // continuar não confirmada.
+  const [fluxoResetSenhaAtivo, setFluxoResetSenhaAtivo] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      return params.get('mode') === 'resetPassword' && Boolean(params.get('oobCode'))
+    } catch {
+      return false
+    }
+  })
   // Verdadeiro enquanto a regra de verificação está sendo checada
   // (login/cadastro). Enquanto isso o app não renderiza, para uma conta
-  // nova não verificada nunca ver as telas principais, nem por um instante.
+  // não verificada nunca ver as telas principais, nem por um instante.
   const [verificandoAcesso, setVerificandoAcesso] = useState(false)
   // Falha ao carregar o perfil DEPOIS do login (rede, App Check, regras):
   // a sessão continua viva e o app mostra a tela de erro com "Tentar de
@@ -99,12 +115,14 @@ export function AuthProvider({ children }) {
     const userSnap = await getDoc(userRef)
 
     if (!userSnap.exists()) {
-      // Contas criadas por e-mail/senha nascem NÃO verificadas e passam a
-      // exigir a confirmação do e-mail para entrar no app. Contas do Google
-      // já chegam verificadas (o Google verifica o e-mail), então não
-      // recebem a exigência. Contas antigas (criadas antes desta regra)
-      // não têm o campo e nunca são bloqueadas — só recebem um aviso.
-      const loginSenha = (userAuth.providerData || []).some((p) => p.providerId === 'password')
+      // Contas criadas por e-mail/senha nascem NÃO verificadas e exigem
+      // a confirmação do e-mail para entrar no app (o perfil já nasce no
+      // cadastro, antes da confirmação — é o que guarda nome, objetivo
+      // e o convite `indicadoPor`). O campo exigeVerificacaoEmail é só
+      // registro histórico: quem decide o bloqueio é
+      // deveBloquearEmailNaoConfirmado(user), que vale também para
+      // contas antigas sem o campo e nunca bloqueia Google/anônimo.
+      const exigeVerificacao = deveBloquearEmailNaoConfirmado(userAuth)
       // `dadosExtras` pode trazer `objetivo` (e, por segurança, `email`):
       // os dois são dados pessoais e vão para o documento privado
       // (users/{uid}/privado/dados), nunca para o documento público.
@@ -143,7 +161,7 @@ export function AuthProvider({ children }) {
         uid: userAuth.uid,
         nome: userAuth.displayName || dadosExtras.nome || nicknameGerado,
         nickname: nicknameGerado,
-        exigeVerificacaoEmail: loginSenha && !userAuth.emailVerified,
+        exigeVerificacaoEmail: exigeVerificacao,
         emailVerificado: !!userAuth.emailVerified,
         nivel: 1,
         xp: 0,
@@ -331,10 +349,12 @@ export function AuthProvider({ children }) {
   }
 
   // Reenvia o e-mail de verificação para o usuário atualmente logado.
-  // Usado pela tela de bloqueio e pelo banner de conta antiga.
+  // Usado pela tela de bloqueio. Erros genéricos de propósito
+  // (anti-enumeração): a resposta nunca revela se o e-mail tem conta —
+  // quem está na tela de bloqueio já está logado na própria conta.
   const reenviarEmailVerificacao = async () => {
     const currentUser = auth.currentUser
-    if (!currentUser) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
+    if (!currentUser || currentUser.isAnonymous) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
     try {
       await sendEmailVerification(currentUser, actionCodeSettings)
       return { sucesso: true }
@@ -347,66 +367,71 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // "Já confirmei": recarrega o usuário e verifica se o e-mail foi
-  // confirmado. Se sim, libera o acesso e marca o perfil como verificado.
+  // "Já confirmei, verificar de novo": recarrega o usuário (reload) e,
+  // se o e-mail foi confirmado, força um ID Token novo
+  // (getIdToken(true)) para a claim email_verified valer já nas regras
+  // do Firestore e nas APIs (compra de moedas/IA), sem exigir
+  // logout/login. Libera o acesso e marca o perfil como verificado.
+  // Conta com Google vinculado também libera aqui (deveBloquear=false),
+  // mesmo com emailVerified ainda false no objeto local.
   const confirmarVerificacao = async () => {
     const currentUser = auth.currentUser
-    if (!currentUser) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
+    if (!currentUser || currentUser.isAnonymous) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
     try {
       await currentUser.reload()
     } catch (err) {
       console.error('Erro ao recarregar usuário:', err)
       return { sucesso: false, erro: 'Não foi possível verificar agora. Tente novamente.' }
     }
-    if (!auth.currentUser?.emailVerified) {
+    if (deveBloquearEmailNaoConfirmado(auth.currentUser)) {
       return { sucesso: false, erro: 'Ainda não identificamos a confirmação. Verifique sua caixa de entrada (e o spam) e tente novamente.' }
     }
     try {
-      await updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true })
+      await auth.currentUser.getIdToken(true)
     } catch (err) {
-      console.error('Erro ao marcar e-mail como verificado:', err)
+      // Token novo falhou (rede): o e-mail JÁ está confirmado, então o
+      // acesso é liberado mesmo assim — a claim email_verified entra no
+      // próximo refresh automático do token (até ~1h). Travar a pessoa
+      // aqui por causa do token seria prender conta legítima.
+      console.error('Erro ao renovar o token após confirmar o e-mail:', err)
     }
-    setBloqueioVerificacao(null)
-    setAvisoVerificacaoAntiga(false)
     // O listener de auth não dispara de novo (não houve troca de sessão),
-    // então a escuta do perfil precisa ser iniciada aqui. Se a criação do
-    // perfil falhar, não pode travar o botão em "Verificando...": loga o
-    // erro e segue — a escuta já é iniciada logo depois.
+    // então a escuta do perfil precisa ser iniciada aqui. Criar o perfil
+    // ANTES de marcar emailVerificado: se a criação no cadastro falhou
+    // (conta órfã de perfil), é aqui que ele nasce — já verificado e com
+    // o convite `ref` ainda guardado. Falha aqui não pode travar o botão
+    // em "Verificando...": loga o erro e segue — a escuta já é iniciada
+    // logo depois e o próximo login tenta de novo.
     try {
       await criarPerfilUsuarioSeNaoExiste(auth.currentUser)
     } catch (err) {
       console.error('Erro ao criar perfil ao confirmar verificação:', err)
     }
+    if (auth.currentUser?.emailVerified) {
+      try {
+        await updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true })
+      } catch (err) {
+        console.error('Erro ao marcar e-mail como verificado:', err)
+      }
+    }
+    setBloqueioVerificacao(null)
+    setErroCarregamento(false)
     iniciarEscutaPerfil(auth.currentUser)
     return { sucesso: true }
   }
 
-  // Checagem usada pelo banner de conta antiga: se o e-mail já foi
-  // confirmado, some com o aviso (sem bloquear nada).
-  const verificarEmailConfirmado = async () => {
-    const currentUser = auth.currentUser
-    if (!currentUser) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
-    try {
-      await currentUser.reload()
-    } catch (err) {
-      console.error('Erro ao recarregar usuário:', err)
-      return { sucesso: false, erro: 'Não foi possível verificar agora. Tente novamente.' }
+  // A AuthScreen avisa que o fluxo de redefinição de senha terminou
+  // (concluiu ou cancelou): a tela de bloqueio volta a valer se a conta
+  // continuar não confirmada. Se a redefinição encerrou a sessão
+  // (signOut na AuthScreen), limpa o bloqueio já aqui para não piscar a
+  // tela de confirmação antes de o listener de auth processar a saída.
+  const concluirFluxoResetSenha = () => {
+    setFluxoResetSenhaAtivo(false)
+    if (!auth.currentUser) {
+      setBloqueioVerificacao(null)
+      setUser(null)
+      setUsuarioDados(null)
     }
-    if (!auth.currentUser?.emailVerified) {
-      return { sucesso: false, erro: 'E-mail ainda não confirmado.' }
-    }
-    try {
-      await updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true })
-    } catch (err) {
-      console.error('Erro ao marcar e-mail como verificado:', err)
-    }
-    setAvisoVerificacaoAntiga(false)
-    return { sucesso: true }
-  }
-
-  // Fecha o banner de conta antiga (só nesta sessão; ele volta no próximo login).
-  const dispensarAvisoVerificacao = () => {
-    setAvisoVerificacaoAntiga(false)
   }
 
   // Captura o retorno do redirecionamento do Google
@@ -452,115 +477,96 @@ export function AuthProvider({ children }) {
   }, [])
 
   // Escuta autenticação e sincroniza em tempo real com o Firestore.
-  // Aplica a regra de verificação de e-mail:
-  // - conta NOVA (perfil com exigeVerificacaoEmail) e e-mail não
-  //   confirmado -> bloqueia o acesso (tela de confirmação);
-  // - conta ANTIGA (sem o campo) e e-mail não confirmado -> libera o
-  //   acesso, só mostra o banner de aviso;
-  // - login com Google já conta como verificado (emailVerified = true).
-  // Carrega a sessão de um usuário já autenticado: garante o perfil,
-  // aplica a regra de verificação e inicia a escuta em tempo real.
-  // Lança erro se a leitura/criação do perfil falhar — quem chama decide
-  // o que mostrar (o listener e o "Tentar de novo" mostram a tela de
-  // erro SEM deslogar; ver erroCarregamento).
+  // Aplica a regra de verificação de e-mail para TODA conta de
+  // e-mail/senha não confirmada (nova ou antiga):
+  // - password + emailVerified=false, sem Google vinculado -> bloqueia
+  //   o acesso (tela de confirmação), em qualquer rota;
+  // - Google (mesmo vinculado a uma conta de senha), visitante anônimo
+  //   e e-mail já confirmado -> nunca bloqueia.
+  // A decisão é pura (utils/verificacaoEmail.js) e NÃO depende de ler o
+  // perfil: falha de rede/regras ao carregar o perfil nunca libera uma
+  // conta não confirmada (fail-closed).
+  // Carrega a sessão de um usuário já autenticado: aplica a regra,
+  // garante o perfil e inicia a escuta em tempo real.
   const carregarSessao = async (currentUser, emCadastro) => {
     encerrarEscutaPerfil()
     setUser(currentUser)
 
-    // Caminho rápido (conta já verificada — Google ou e-mail
-    // confirmado): a escuta do perfil começa NA HORA e a primeira
-    // pintura vem do cache persistente do aparelho, sem esperar
-    // getDoc + reload() na rede. Antes, essas duas idas à rede (mais o
-    // token do App Check) seguravam a tela de carregamento por
-    // segundos mesmo com tudo em cache. Garantir o perfil e as
-    // migrações rodam em segundo plano; a regra de verificação não
-    // se aplica a quem já está verificado.
-    if (!emCadastro && currentUser.emailVerified) {
+    // Visitante anônimo (perfil público compartilhável): não tem
+    // perfil, não cria documento e nunca é bloqueado. Sem escuta de
+    // perfil — antes, a escuta de um documento inexistente/negado
+    // podia derrubar o visitante na tela de erro de carregamento.
+    if (currentUser.isAnonymous) {
       setBloqueioVerificacao(null)
-      setAvisoVerificacaoAntiga(false)
-      iniciarEscutaPerfil(currentUser)
-      setErroCarregamento(false)
-      ;(async () => {
-        try {
-          await criarPerfilUsuarioSeNaoExiste(currentUser)
-          const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
-          const perfil = perfilSnap.data() || {}
-          if (perfil.exigeVerificacaoEmail === true && !perfil.emailVerificado) {
-            updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
-              console.error('Erro ao marcar e-mail como verificado:', err)
-            )
-          }
-          migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
-          migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
-        } catch (err) {
-          console.error('Erro nas tarefas de fundo da sessão:', err)
-        }
-      })()
-      return
-    }
-
-    // Garante que o documento existe antes de ler a regra.
-    // Durante o cadastro quem cria é o cadastrarEmail, COM nome e
-    // objetivo do formulário — se o listener criasse aqui (sem
-    // dadosExtras), o perfil nasceria com o objetivo padrão e o
-    // escolhido no cadastro seria ignorado.
-    if (!emCadastro) {
-      await criarPerfilUsuarioSeNaoExiste(currentUser)
-    }
-    const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
-    const perfil = perfilSnap.data() || {}
-
-    // Recarrega para ter o emailVerified atualizado (o objeto pode
-    // estar desatualizado se o usuário confirmou em outra aba).
-    try {
-      await currentUser.reload()
-    } catch (err) {
-      console.error('Erro ao recarregar usuário:', err)
-    }
-    const verificado = auth.currentUser?.emailVerified === true
-    const ehContaNova = perfil.exigeVerificacaoEmail === true
-    const ehLoginSenha = (currentUser.providerData || []).some((p) => p.providerId === 'password')
-
-    // Durante o cadastro o bloqueio é aplicado no fim do cadastrarEmail;
-    // aqui só garantimos que o perfil existe.
-    if (!emCadastro && ehContaNova && !verificado) {
-      setBloqueioVerificacao(currentUser.email)
-      setAvisoVerificacaoAntiga(false)
       setUsuarioDados(null)
       setErroCarregamento(false)
       return
     }
 
-    setBloqueioVerificacao(null)
-    if (!verificado && ehLoginSenha) {
-      // Conta antiga sem verificação: acesso liberado, só o aviso.
-      setAvisoVerificacaoAntiga(true)
-    } else {
-      setAvisoVerificacaoAntiga(false)
-      // Conta nova que acabou de ser verificada (ou login com Google):
-      // mantém o perfil marcado como verificado.
-      if (ehContaNova && !perfil.emailVerificado) {
-        updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
-          console.error('Erro ao marcar e-mail como verificado:', err)
-        )
+    // Durante o cadastro quem cria o perfil (com nome/objetivo do
+    // formulário), envia a confirmação e aplica o bloqueio é o
+    // cadastrarEmail. Aqui só registramos o usuário; a renderização
+    // segura as telas principais enquanto a decisão não sai (ver o
+    // retorno do provedor).
+    if (emCadastro) return
+
+    // Candidata a bloqueio pelo objeto local: recarrega antes de
+    // decidir, porque o objeto pode estar desatualizado (a pessoa
+    // confirmou o e-mail em outra aba/aparelho ou vinculou o Google).
+    // Se o reload falhar (sem rede), vale o objeto local: bloqueia
+    // (fail-closed) e a tela de confirmação oferece verificar de
+    // novo, reenviar e sair — nunca libera sem confirmar.
+    if (deveBloquearEmailNaoConfirmado(currentUser)) {
+      try {
+        await currentUser.reload()
+      } catch (err) {
+        console.error('Erro ao recarregar usuário:', err)
+      }
+      if (deveBloquearEmailNaoConfirmado(auth.currentUser || currentUser)) {
+        setBloqueioVerificacao((auth.currentUser || currentUser).email)
+        setUsuarioDados(null)
+        setErroCarregamento(false)
+        return
+      }
+      // Confirmou fora daqui: renova o token para a claim
+      // email_verified valer já (regras/APIs), sem exigir novo login.
+      try {
+        await auth.currentUser?.getIdToken(true)
+      } catch (err) {
+        console.error('Erro ao renovar o token após confirmar o e-mail:', err)
       }
     }
 
-    // Migração dos tokens de push antigos (campo público
-    // users/{uid}.fcmTokens) para a subcoleção privada
-    // users/{uid}/fcmTokens. Roda em segundo plano e não bloqueia o
-    // login; é idempotente e nunca lança erro.
-    migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
-
-    // Migração dos dados pessoais (e-mail, peso, fotos antigas,
-    // objetivo) do documento público para users/{uid}/privado/dados.
-    // Roda em segundo plano e não bloqueia o login; é idempotente e
-    // nunca lança erro.
-    migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
-
-    // Escuta atualizações do Firestore em tempo real (XP, Nível, Checkin)
+    // Caminho rápido (Google, anônimo já tratado acima, e-mail
+    // confirmado ou Google vinculado): a escuta do perfil começa NA
+    // HORA e a primeira pintura vem do cache persistente do aparelho,
+    // sem esperar getDoc + reload() na rede. Garantir o perfil e as
+    // migrações rodam em segundo plano.
+    setBloqueioVerificacao(null)
     iniciarEscutaPerfil(currentUser)
     setErroCarregamento(false)
+    ;(async () => {
+      try {
+        await criarPerfilUsuarioSeNaoExiste(currentUser)
+        const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
+        const perfil = perfilSnap.data() || {}
+        // Só marca verificado quem está verificado de verdade: conta
+        // com Google vinculado e emailVerified=false entra, mas o
+        // perfil não pode afirmar uma confirmação que não houve.
+        if (currentUser.emailVerified && perfil.exigeVerificacaoEmail === true && !perfil.emailVerificado) {
+          updateDoc(doc(db, 'users', currentUser.uid), { emailVerificado: true }).catch((err) =>
+            console.error('Erro ao marcar e-mail como verificado:', err)
+          )
+        }
+        // Migrações em segundo plano, idempotentes e sem bloquear o
+        // login: tokens de push antigos para a subcoleção privada e
+        // dados pessoais do documento público para o privado.
+        migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+        migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
+      } catch (err) {
+        console.error('Erro nas tarefas de fundo da sessão:', err)
+      }
+    })()
   }
 
   // "Tentar de novo" da tela de erro de carregamento: recarrega a
@@ -595,15 +601,15 @@ export function AuthProvider({ children }) {
           setUser(null)
           setUsuarioDados(null)
           setBloqueioVerificacao(null)
-          setAvisoVerificacaoAntiga(false)
           setErroCarregamento(false)
           return
         }
 
-        // Conta verificada entra pelo caminho rápido (cache primeiro):
-        // sem a tela cheia de carregamento. A tela só aparece para
-        // quem ainda precisa passar pela checagem de verificação.
-        if (!emCadastro && !currentUser.emailVerified) setVerificandoAcesso(true)
+        // Quem não é candidata a bloqueio (Google, anônimo, e-mail
+        // confirmado) entra pelo caminho rápido (cache primeiro): sem
+        // a tela cheia de carregamento. Ela só aparece para conta de
+        // senha não confirmada, enquanto o reload decide.
+        if (!emCadastro && deveBloquearEmailNaoConfirmado(currentUser)) setVerificandoAcesso(true)
         await carregarSessao(currentUser, emCadastro)
       } catch (err) {
         // Falha ao criar/ler o perfil (rede, App Check, regras) NÃO
@@ -614,7 +620,16 @@ export function AuthProvider({ children }) {
         // cadastrarEmail, que aplica o bloqueio no fim.
         console.error('Erro ao carregar sessão do usuário:', err)
         if (!emCadastro) {
-          setErroCarregamento(true)
+          // Fail-closed: se a conta é de senha não confirmada, a tela
+          // é a de confirmação — nunca a de erro com caminho para o
+          // app, e nunca o app em si.
+          if (deveBloquearEmailNaoConfirmado(currentUser)) {
+            setBloqueioVerificacao(currentUser.email)
+            setUsuarioDados(null)
+            setErroCarregamento(false)
+          } else {
+            setErroCarregamento(true)
+          }
         }
       } finally {
         // A tela de carregamento sempre some, mesmo com erro. Durante o
@@ -776,12 +791,20 @@ export function AuthProvider({ children }) {
         // A tela de confirmação permite reenviar o e-mail.
         console.warn('Não foi possível enviar o e-mail de verificação agora; o usuário poderá reenviar pela tela de confirmação.', err)
       }
-      await criarPerfilUsuarioSeNaoExiste(newUser, { nome, objetivo, exigeVerificacaoEmail: true, emailVerificado: false })
+      try {
+        await criarPerfilUsuarioSeNaoExiste(newUser, { nome, objetivo, exigeVerificacaoEmail: true, emailVerificado: false })
+      } catch (err) {
+        // A conta já foi criada e a pessoa está logada: falhar o
+        // cadastro aqui deixaria a sessão viva SEM bloqueio e o app
+        // abriria para e-mail não confirmado. O perfil nasce depois,
+        // ao confirmar o e-mail (confirmarVerificacao) ou no próximo
+        // login já confirmado — o `ref` do convite continua guardado.
+        console.error('Erro ao criar o perfil no cadastro; ele será criado ao confirmar o e-mail:', err)
+      }
 
       encerrarEscutaPerfil()
       setUsuarioDados(null)
-      setBloqueioVerificacao(newUser.email)
-      setAvisoVerificacaoAntiga(false)
+      setBloqueioVerificacao(deveBloquearEmailNaoConfirmado(newUser) ? newUser.email : null)
 
       return userCredential
     } finally {
@@ -825,27 +848,40 @@ export function AuthProvider({ children }) {
     adicionarXp,
     atualizarUsuario,
     logout,
-    // Verificação de e-mail (item 6)
+    // Verificação de e-mail (bloqueio de conta não confirmada)
     bloqueioVerificacao,
-    avisoVerificacaoAntiga,
     reenviarEmailVerificacao,
     confirmarVerificacao,
-    verificarEmailConfirmado,
-    dispensarAvisoVerificacao,
+    concluirFluxoResetSenha,
     // Falha ao carregar o perfil (sessão mantida, tela de erro)
     erroCarregamento,
     tentarCarregarSessaoNovamente
   }
 
+  // Conta de senha não confirmada NUNCA monta o app (nem atrás de um
+  // overlay, onde as telas já buscariam dados): enquanto a decisão
+  // está pendente (reload no login/cadastro/abertura) mostra só o
+  // carregamento; decidida, mostra a tela de confirmação em qualquer
+  // rota — a URL fica intacta, então confirmar libera na tela que a
+  // pessoa queria abrir (deep link, /loja?pagamento=..., ?ref=...).
+  // Única exceção: o fluxo de redefinição de senha pelo link do
+  // e-mail, que precisa funcionar mesmo bloqueado.
+  const candidataBloqueio = deveBloquearEmailNaoConfirmado(user)
+  const mostrarBloqueio = !fluxoResetSenhaAtivo && (bloqueioVerificacao || candidataBloqueio)
+  const decisaoPendente = mostrarBloqueio && !bloqueioVerificacao && (loading || verificandoAcesso)
+
   return (
     <AuthContext.Provider value={value}>
-      {bloqueioVerificacao ? (
-        <TelaVerificacaoEmail email={bloqueioVerificacao} />
+      {decisaoPendente ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 text-white">
+          <p className="animate-pulse text-lg font-bold">A carregar Gym Wars...</p>
+        </div>
+      ) : mostrarBloqueio ? (
+        <TelaVerificacaoEmail email={bloqueioVerificacao || user?.email} />
       ) : erroCarregamento && user ? (
         <TelaErroCarregamento />
       ) : (
         <>
-          {avisoVerificacaoAntiga && user && <BannerAvisoVerificacao />}
           {!loading && children}
           {verificandoAcesso && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 text-white">
@@ -916,16 +952,23 @@ function TelaErroCarregamento() {
   )
 }
 
-// Tela de "confirme seu e-mail": bloqueia o acesso de contas novas
-// (criadas por e-mail/senha) até a confirmação. O usuário continua
-// logado, então "Já confirmei" pode recarregar o usuário com reload()
-// e checar emailVerified, e "Reenviar" funciona sem pedir a senha.
+// Tela de "confirme seu e-mail": bloqueia o acesso de qualquer conta
+// de e-mail/senha (nova ou antiga) até a confirmação, em qualquer
+// rota. O usuário continua logado, então "Já confirmei, verificar de
+// novo" pode recarregar o usuário com reload() e checar
+// emailVerified, "Reenviar" funciona sem pedir a senha e "Sair /
+// trocar de conta" é a saída de quem digitou o e-mail errado no
+// cadastro (sair e criar outra conta com o e-mail certo).
 function TelaVerificacaoEmail({ email }) {
   const { reenviarEmailVerificacao, confirmarVerificacao, logout } = useAuth()
   const [verificando, setVerificando] = useState(false)
   const [reenviando, setReenviando] = useState(false)
+  const [saindo, setSaindo] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [msg, setMsg] = useState({ tipo: '', texto: '' })
+  // Travas por ref contra clique repetido: o estado (disabled) só vale
+  // depois do próximo render, um toque duplo rápido passaria por ele.
+  const acaoEmAndamentoRef = useRef(false)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -967,7 +1010,8 @@ function TelaVerificacaoEmail({ email }) {
   }, [])
 
   const handleConfirmar = async () => {
-    if (verificando) return
+    if (verificando || acaoEmAndamentoRef.current) return
+    acaoEmAndamentoRef.current = true
     setVerificando(true)
     setMsg({ tipo: '', texto: '' })
     try {
@@ -978,26 +1022,47 @@ function TelaVerificacaoEmail({ email }) {
       // Se deu certo, o bloqueio é liberado e o app abre sozinho.
     } finally {
       // Sempre destrava o botão, mesmo se a checagem lançar erro.
+      acaoEmAndamentoRef.current = false
       setVerificando(false)
     }
   }
 
   const handleReenviar = async () => {
-    if (reenviando || cooldown > 0) return
+    if (reenviando || cooldown > 0 || acaoEmAndamentoRef.current) return
+    acaoEmAndamentoRef.current = true
     setReenviando(true)
     setMsg({ tipo: '', texto: '' })
-    const res = await reenviarEmailVerificacao()
-    if (res.sucesso) {
-      setMsg({ tipo: 'sucesso', texto: 'E-mail de confirmação reenviado! Verifique sua caixa de entrada.' })
-      setCooldown(60)
-    } else {
-      setMsg({ tipo: 'erro', texto: res.erro })
+    try {
+      const res = await reenviarEmailVerificacao()
+      if (res.sucesso) {
+        setMsg({ tipo: 'sucesso', texto: 'E-mail de confirmação reenviado! Verifique sua caixa de entrada.' })
+        setCooldown(60)
+      } else {
+        setMsg({ tipo: 'erro', texto: res.erro })
+        // Cooldown curto também no erro: evita rajada de cliques
+        // martelando o envio (o Firebase limita por conta de qualquer
+        // forma, mas a tela não precisa ajudar a bater no limite).
+        setCooldown(15)
+      }
+    } finally {
+      acaoEmAndamentoRef.current = false
+      setReenviando(false)
     }
-    setReenviando(false)
   }
 
   const handleSair = async () => {
-    await logout()
+    if (saindo || acaoEmAndamentoRef.current) return
+    acaoEmAndamentoRef.current = true
+    setSaindo(true)
+    try {
+      // Logout explícito: volta para a tela de login sem reaproveitar
+      // a rota protegida desta conta para a próxima (ver App.jsx).
+      await logout()
+    } catch {
+      setMsg({ tipo: 'erro', texto: 'Não foi possível sair agora. Tente novamente.' })
+      acaoEmAndamentoRef.current = false
+      setSaindo(false)
+    }
   }
 
   return (
@@ -1014,10 +1079,13 @@ function TelaVerificacaoEmail({ email }) {
           <p className="text-xs text-gray-500 mt-2">
             Não encontrou o e-mail? Verifique a caixa de spam ou lixo eletrônico.
           </p>
+          <p className="text-xs text-gray-500 mt-1">
+            Digitou o e-mail errado? Toque em “Sair / trocar de conta” e crie outra conta com o e-mail certo.
+          </p>
         </div>
 
         {msg.texto && (
-          <div className={`p-3 rounded-xl text-xs text-center border ${msg.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+          <div role="alert" aria-live="polite" className={`p-3 rounded-xl text-xs text-center border ${msg.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
             {msg.texto}
           </div>
         )}
@@ -1034,7 +1102,7 @@ function TelaVerificacaoEmail({ email }) {
             ) : (
               <CheckCircle2 className="w-5 h-5" />
             )}
-            {verificando ? 'Verificando...' : 'Já confirmei meu e-mail'}
+            {verificando ? 'Verificando...' : 'Já confirmei, verificar de novo'}
           </button>
           <button
             type="button"
@@ -1048,80 +1116,14 @@ function TelaVerificacaoEmail({ email }) {
           <button
             type="button"
             onClick={handleSair}
-            className="w-full text-gray-400 font-medium p-2 rounded-lg hover:text-white transition-all flex items-center justify-center gap-2 text-xs"
+            disabled={saindo}
+            className="w-full text-gray-400 font-medium p-2 rounded-lg hover:text-white disabled:opacity-50 transition-all flex items-center justify-center gap-2 text-xs"
           >
             <LogOut className="w-4 h-4" />
-            Sair e usar outra conta
+            {saindo ? 'Saindo...' : 'Sair / trocar de conta'}
           </button>
         </div>
       </div>
-    </div>
-  )
-}
-
-// Banner para contas ANTIGAS não verificadas: avisa e permite reenviar
-// o e-mail, mas nunca bloqueia o acesso ao app.
-function BannerAvisoVerificacao() {
-  const { reenviarEmailVerificacao, verificarEmailConfirmado, dispensarAvisoVerificacao } = useAuth()
-  const [carregando, setCarregando] = useState(false)
-  const [msg, setMsg] = useState('')
-
-  const handleReenviar = async () => {
-    if (carregando) return
-    setCarregando(true)
-    setMsg('')
-    const res = await reenviarEmailVerificacao()
-    setMsg(res.sucesso ? 'E-mail de confirmação enviado! Verifique sua caixa de entrada.' : res.erro)
-    setCarregando(false)
-  }
-
-  const handleJaConfirmei = async () => {
-    if (carregando) return
-    setCarregando(true)
-    setMsg('')
-    const res = await verificarEmailConfirmado()
-    if (!res.sucesso) {
-      setMsg(res.erro)
-    }
-    // Se deu certo, o banner some sozinho.
-    setCarregando(false)
-  }
-
-  return (
-    <div className="bg-amber-500/10 border-b border-amber-500/40 text-amber-200 px-3 py-2">
-      <div className="max-w-md mx-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span className="flex-1 min-w-[180px]">
-          Seu e-mail ainda não foi confirmado. Confirme para proteger sua conta.
-        </span>
-        <button
-          type="button"
-          onClick={handleReenviar}
-          disabled={carregando}
-          className="font-bold underline underline-offset-2 disabled:opacity-50"
-        >
-          Reenviar e-mail
-        </button>
-        <button
-          type="button"
-          onClick={handleJaConfirmei}
-          disabled={carregando}
-          className="font-bold underline underline-offset-2 disabled:opacity-50"
-        >
-          Já confirmei
-        </button>
-        <button
-          type="button"
-          onClick={dispensarAvisoVerificacao}
-          aria-label="Fechar aviso"
-          className="p-1 rounded hover:bg-amber-500/20"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-      {msg && (
-        <p className="max-w-md mx-auto text-[11px] mt-1 text-amber-200/80">{msg}</p>
-      )}
     </div>
   )
 }

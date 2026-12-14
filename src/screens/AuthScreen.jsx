@@ -64,7 +64,7 @@ function registrarErroAuth(e) {
 }
 
 export default function AuthScreen({ onResetFinalizado } = {}) {
-  const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha } = useAuth()
+  const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha, concluirFluxoResetSenha } = useAuth()
   const [aba, setAba] = useState('login')
   const [loading, setLoading] = useState(false)
   const [erroMsg, setErroMsg] = useState('')
@@ -258,7 +258,11 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
       setErroMsg('')
       setMsgReset({ tipo: 'sucesso', texto: 'Senha redefinida! Entre com sua nova senha.' })
       // Avisa o App que o reset terminou: ao entrar, a rota da URL
-      // (destino preservado) assume normalmente.
+      // (destino preservado) assume normalmente. E avisa o
+      // AuthContext: a exceção do fluxo de reset acabou — se a conta
+      // continuar com e-mail não confirmado, a tela de bloqueio volta
+      // no próximo login (a sessão foi encerrada acima).
+      if (concluirFluxoResetSenha) concluirFluxoResetSenha()
       if (onResetFinalizado) onResetFinalizado()
     } catch (err) {
       registrarErroAuth(err)
@@ -337,6 +341,9 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
               setCodigoReset(null); setMsgReset({ tipo: '', texto: '' })
               // Logado, cancelar volta para a rota atual do app;
               // deslogado, fica no login. Sem recarregar a página.
+              // Conta bloqueada por e-mail não confirmado volta para a
+              // tela de confirmação (exceção do reset encerrada).
+              if (concluirFluxoResetSenha) concluirFluxoResetSenha()
               if (onResetFinalizado) onResetFinalizado()
             }}
             className="w-full text-gray-400 font-medium p-1 rounded-lg hover:text-white transition-all text-xs"
