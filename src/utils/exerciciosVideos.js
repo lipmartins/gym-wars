@@ -316,7 +316,7 @@ const BIBLIOTECA = [
     dica: 'Comece sem peso até pegar o equilíbrio.',
   },
   {
-    padroes: ['elevacao de gemeos', 'elevacao de panturrilha', 'panturrilha em pe'],
+    padroes: ['elevacao de gemeos em pe', 'elevacao de panturrilha', 'panturrilha em pe'],
     nome: 'Elevação de Panturrilha em Pé',
     video: '/exercicios/elevacao-panturrilha.mp4',
     musculo: 'Panturrilhas',
