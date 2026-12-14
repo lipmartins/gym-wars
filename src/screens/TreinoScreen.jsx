@@ -5,6 +5,7 @@ import Modal from '../components/Modal'
 // Garante o caminho correto das constantes (lib/constants ou constants dependendo da tua estrutura)
 import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATEGORIAS } from '../lib/constants'
 import { registrarCarga, formatarCarga } from '../utils/recordes'
+import { buscarVideoExercicio } from '../utils/exerciciosVideos'
 import { normalizarPlanoAlimentar, planoAlimentarVazio } from '../utils/planoAlimentar'
 
 export default function TreinoScreen({ onNavigate }) {
@@ -31,6 +32,9 @@ export default function TreinoScreen({ onNavigate }) {
   const [seriesInput, setSeriesInput] = useState('')
   const [repeticoesInput, setRepeticoesInput] = useState('')
   const [salvandoCarga, setSalvandoCarga] = useState(false)
+
+  // Animação do exercício (biblioteca de vídeos): entrada aberta no modal
+  const [videoExercicio, setVideoExercicio] = useState(null)
 
   // Normalizador de chaves de dias da semana
   const normalizarChaveDia = (str = '') => {
@@ -305,6 +309,18 @@ export default function TreinoScreen({ onNavigate }) {
                     lista.map((ex, idx) => (
                       <div key={idx} className="flex justify-between items-center bg-gray-900 p-2 rounded border border-gray-800/50">
                         <span className="text-gray-200 font-medium flex-1 min-w-0">{ex}</span>
+                        {/* Animação de como executar (só quando há vídeo na biblioteca). */}
+                        {buscarVideoExercicio(ex) && (
+                          <button
+                            onClick={() => setVideoExercicio(buscarVideoExercicio(ex))}
+                            title="Ver como executar"
+                            aria-label={`Ver como executar ${ex}`}
+                            className="text-brand text-xs hover:text-white min-h-[44px] min-w-[44px] px-2 cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                          >
+                            <i className="fa-solid fa-circle-play text-base"></i>
+                            <span className="hidden sm:inline">Como executar</span>
+                          </button>
+                        )}
                         {/* Sem "Registrar carga" em dia de descanso. */}
                         {!ex.trim().toLowerCase().startsWith('descanso') && (
                           <button
@@ -406,17 +422,31 @@ export default function TreinoScreen({ onNavigate }) {
 
           <div className="space-y-1 max-h-60 overflow-y-auto">
             {(bancoExercicios[categoriaSel] || []).map((ex) => (
-              <button
+              <div
                 key={ex}
-                onClick={() => {
-                  adicionarExercicio(ex)
-                  setDiaSelecionado(null)
-                }}
-                className="w-full text-left text-xs bg-gray-900 hover:bg-gray-800 border border-gray-800 p-3 rounded-lg flex items-center justify-between text-gray-200 cursor-pointer"
+                className="w-full text-xs bg-gray-900 border border-gray-800 rounded-lg flex items-center text-gray-200"
               >
-                <span>{ex}</span>
-                <i className="fa-solid fa-plus text-brand"></i>
-              </button>
+                <button
+                  onClick={() => {
+                    adicionarExercicio(ex)
+                    setDiaSelecionado(null)
+                  }}
+                  className="flex-1 text-left p-3 min-h-[44px] flex items-center justify-between hover:bg-gray-800 rounded-lg cursor-pointer"
+                >
+                  <span>{ex}</span>
+                  <i className="fa-solid fa-plus text-brand"></i>
+                </button>
+                {buscarVideoExercicio(ex) && (
+                  <button
+                    onClick={() => setVideoExercicio(buscarVideoExercicio(ex))}
+                    title="Ver como executar"
+                    aria-label={`Ver como executar ${ex}`}
+                    className="text-brand hover:text-white min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center shrink-0"
+                  >
+                    <i className="fa-solid fa-circle-play text-base"></i>
+                  </button>
+                )}
+              </div>
             ))}
           </div>
 
@@ -496,6 +526,38 @@ export default function TreinoScreen({ onNavigate }) {
             {salvandoCarga ? 'Salvando...' : 'Salvar carga'}
           </button>
         </div>
+      </Modal>
+
+      <Modal
+        open={!!videoExercicio}
+        onClose={() => setVideoExercicio(null)}
+        title={videoExercicio?.nome || 'Como executar'}
+      >
+        {videoExercicio && (
+          <div className="space-y-3">
+            <video
+              key={videoExercicio.video}
+              src={videoExercicio.video}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="w-full max-h-[55vh] object-cover rounded-xl border border-gray-800 bg-black"
+            />
+            <p className="text-xs text-gray-300">
+              <span className="font-bold text-brand">Músculo trabalhado:</span> {videoExercicio.musculo}
+              <span className="text-gray-500"> (em vermelho na animação)</span>
+            </p>
+            <ol className="space-y-1.5 text-xs text-gray-200 list-decimal list-inside">
+              {videoExercicio.comoFazer.map((passo, i) => (
+                <li key={i}>{passo}</li>
+              ))}
+            </ol>
+            <p className="text-xs text-gray-300 bg-brand/10 border border-brand/30 rounded-lg p-2.5">
+              <i className="fa-solid fa-lightbulb text-brand mr-1"></i> {videoExercicio.dica}
+            </p>
+          </div>
+        )}
       </Modal>
     </section>
   )
