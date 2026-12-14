@@ -15,13 +15,15 @@
 //  PRINCÍPIOS
 //  - Menor privilégio: cada coleção só permite o que o código realmente faz.
 //  - XP e moedas têm teto por escrita, aplicado DE FATO em updateProprio
-//    (CR-1, dez/2026): XP/xpTemporada no máximo +100 por escrita; moedas
-//    só crescem junto com o XP (1:1, mesmo teto) e só caem numa compra ou
-//    presente (no máximo 1.500, o preço do item mais caro); atributos no
-//    máximo +10 por escrita; checkinsTotal +1 por escrita; streak +1 ou
-//    recomeço em 1. Itens da loja só entram em itensComprados pelo preço
-//    do catálogo (CR-2). Isso NÃO elimina a fraude: quem souber usar o
-//    console do navegador pode repetir escritas de +100. A proteção real
+//    (CR-1, dez/2026; apertado em 14 dez 2026): XP/xpTemporada no máximo
+//    +50 por escrita (o check-in, maior ganho legítimo numa escrita só);
+//    moedas só crescem junto com o XP (1:1, mesmo teto) e só caem numa
+//    compra ou presente (no máximo 1.500, o preço do item mais caro);
+//    atributos no máximo força +10 / resistência +5 / disciplina +3 por
+//    escrita (valores do check-in); checkinsTotal +1 por escrita; streak
+//    +1 ou recomeço em 1. Itens da loja só entram em itensComprados pelo
+//    preço do catálogo (CR-2). Isso NÃO elimina a fraude: quem souber usar
+//    o console do navegador pode repetir escritas de +50. A proteção real
 //    exige Cloud Functions (ver relatorio.md, achado P0-2).
 //  - Rodada de dez/2026 (scan 10/12, achados AL/M/B): equipar só o
 //    comprado (AL-3), semana/mês validados (AL-6/AL-7), check-in
@@ -389,18 +391,27 @@ service cloud.firestore {
           && (novo.get('mesTemporada', null) == null || mesValido(novo.get('mesTemporada', '')))
           && (!chaves.hasAny(['nickname']) || nicknameValido(novo.nickname))
           // CR-1 — tetos por ESCRITA (delta contra o valor antigo), não
-          // faixas absolutas no valor novo: o maior ganho legítimo numa
-          // só escrita é o check-in (+50 XP). Repetir escritas de +100
-          // continua possível — a proteção real exige Cloud Functions.
+          // faixas absolutas no valor novo. Teto de XP = +50, o maior
+          // ganho legítimo numa escrita só: check-in +50 (CHECKIN_XP,
+          // utils/xp.js); meta no máximo +35 (esteira 20 + bônus dia
+          // perfeito 15 na mesma transação, utils/metas.js); duelo +30;
+          // missão +10. Nenhum fluxo soma ganhos numa escrita só —
+          // conquista (+50 moedas/conquista) e referral (+100 moedas)
+          // são escritas separadas, sem XP (ver moedasBonusValido).
+          // Repetir escritas de +50 continua possível — a proteção
+          // real exige Cloud Functions.
           // `deltaNum` usa request.resource.data (valor pós-incremento,
           // pois increment() já está aplicado quando a regra avalia).
-          && (!chaves.hasAny(['xp']) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 100))
-          && (!chaves.hasAny(['xpTemporada']) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 100))
+          && (!chaves.hasAny(['xp']) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 50))
+          && (!chaves.hasAny(['xpTemporada']) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 50))
           && (!chaves.hasAny(['xpMensal']) || xpMensalValido(chaves))
           && (!chaves.hasAny(['moedas']) || moedasValido())
+          // Atributos: teto por campo = valor do check-in (CHECKIN_FORCA
+          // 10 / CHECKIN_RES 5 / CHECKIN_DISC 3 em lib/constants.ts);
+          // metas dão no máximo força 3 / resistência 5 / disciplina 2.
           && (!chaves.hasAny(['forca']) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
-          && (!chaves.hasAny(['resistencia']) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 10))
-          && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 10))
+          && (!chaves.hasAny(['resistencia']) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 5))
+          && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 3))
           // Check-in de verdade: checkinsTotal +1 só junto com uma
           // dataUltimoCheckin NOVA (dataUltimoCheckinValida exige data
           // estritamente maior que a anterior e no máximo amanhã UTC).
@@ -537,7 +548,7 @@ service cloud.firestore {
       function xpMensalValido(chaves) {
         let novo = request.resource.data.get('xpMensal', 0);
         let dXp = deltaNum('xp');
-        return dXp >= 0 && dXp <= 100
+        return dXp >= 0 && dXp <= 50
           && ((chaves.hasAny(['mesXp'])
                 && mesAtualValido(request.resource.data.get('mesXp', ''))
                 && novo == dXp)
@@ -547,7 +558,7 @@ service cloud.firestore {
                       || mesAtualValido(request.resource.data.get('mesXp', '')))));
       }
 
-      // Moedas: só crescem junto com o XP (1:1, mesmo teto de +100) e só
+      // Moedas: só crescem junto com o XP (1:1, mesmo teto de +50) e só
       // caem numa compra ou presente (no máximo 1.500, o preço do item
       // mais caro). O crédito do Mercado Pago é feito pelo servidor
       // (Admin SDK) e não passa por estas regras.
@@ -575,7 +586,7 @@ service cloud.firestore {
         // custavam orçamento de avaliação em toda escrita com moedas e,
         // somados ao resto do caminho de compra, estouravam o limite de
         // 1000 expressões das regras (bug da caixa, 11 dez 2026).
-        return (dMoedas >= -1500 && dMoedas <= 100 && dMoedas <= deltaNum('xp'))
+        return (dMoedas >= -1500 && dMoedas <= 50 && dMoedas <= deltaNum('xp'))
           || moedasBonusValido(dMoedas);
       }
 
@@ -1914,7 +1925,8 @@ service cloud.firestore {
     // =========================================================================
     // LEITURA: qualquer usuário autenticado (o placar é público no app).
     // CRIAÇÃO/ATUALIZAÇÃO: cada um só mexe na PRÓPRIA linha (participantes
-    // [uid]): no máximo +1 check-in e +100 XP por escrita. AL-6: o id da
+    // [uid]): no máximo +1 check-in e +50 XP por escrita (check-in é a
+    // maior ação registrada, MAX_XP_POR_ACAO em utils/desafios.js). AL-6: o id da
     // semana tem que ser uma data ISO válida e recente (semana corrente
     // ou anterior, nunca futura) — antes dava para criar o placar de
     // qualquer semana, passada ou futura. LIMITAÇÃO: as regras não contam
@@ -1931,7 +1943,7 @@ service cloud.firestore {
         && request.resource.data.participantes[request.auth.uid].checkins <= 1
         && request.resource.data.participantes[request.auth.uid].xp is number
         && request.resource.data.participantes[request.auth.uid].xp >= 0
-        && request.resource.data.participantes[request.auth.uid].xp <= 100
+        && request.resource.data.participantes[request.auth.uid].xp <= 50
         && request.resource.data.keys().hasOnly(['semanaInicio', 'participantes']);
       allow update: if isAuth()
         && semanaRecente(semanaId)
@@ -1948,7 +1960,7 @@ service cloud.firestore {
         && request.resource.data.participantes[request.auth.uid].xp
              - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) >= 0
         && request.resource.data.participantes[request.auth.uid].xp
-             - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) <= 100;
+             - resource.data.participantes.get(request.auth.uid, {}).get('xp', 0) <= 50;
       allow delete: if false;
     }
 
