@@ -4,6 +4,7 @@ import {
   initializeAuth,
   indexedDBLocalPersistence,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
 } from 'firebase/auth'
 import {
@@ -91,6 +92,9 @@ let auth
 try {
   auth = initializeAuth(app, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    // Sem o resolver, signInWithPopup/Redirect lança
+    // auth/argument-error (o getAuth o incluía por padrão).
+    popupRedirectResolver: browserPopupRedirectResolver,
   })
 } catch {
   // Auth já inicializado (HMR/segunda importação): reaproveita.
