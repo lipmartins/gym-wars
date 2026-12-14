@@ -5,7 +5,8 @@ import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import EstadoVazio from '../components/EstadoVazio'
 import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, CHECKIN_XP } from '../lib/constants'
-import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
+import { nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarResumosPorListaIds } from '../utils/resumoPerfil'
 import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, sabadoSP } from '../utils/loja'
 import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
 import { registrarAcaoSemanal } from '../utils/desafios'
@@ -113,7 +114,7 @@ export default function HomeScreen({ onNavigate }) {
           setRanking(cacheRankingHome.lista)
           setCarregandoRanking(false)
         }
-        const usuarios = await buscarUsuariosPorListaIds(uids, (doCache) => {
+        const usuarios = await buscarResumosPorListaIds(uids, (doCache) => {
           if (!cancelado && doCache.length > 0) {
             setRanking([...doCache].sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0)))
             setCarregandoRanking(false)

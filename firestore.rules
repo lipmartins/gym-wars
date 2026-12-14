@@ -1472,6 +1472,47 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // resumos/{uid} — resumo leve de perfil para Home/Ranking
+    // =========================================================================
+    // Só os campos que as listas exibem (nickname, avatar, XP, itens
+    // equipados...), sem foto de check-in/treino/plano do documento
+    // completo — baixar até 50 perfis inteiros era o maior custo de
+    // rede do ranking. Cada um sincroniza o PRÓPRIO resumo ao abrir o
+    // app; os valores são amarrados ao documento real em users/{uid}
+    // (xp/xpTemporada do resumo nunca passam dos do perfil, nickname
+    // idêntico), então o resumo não vira atalho para forjar posição.
+    // Leitura igual à do perfil público; listagem só nas consultas
+    // limitadas do app (listaConsultaApp) ou admin.
+    function resumoValido(uid) {
+      let perfil = get(/databases/$(database)/documents/users/$(uid)).data;
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'uid', 'nickname', 'nome', 'photoURL', 'xp', 'xpTemporada',
+          'mesTemporada', 'xpMensal', 'mesMensal', 'streak',
+          'dataUltimoCheckin', 'checkinsTotal', 'itensEquipados',
+          'atualizadoEm'
+        ])
+        && d.uid == uid
+        && d.nickname == perfil.get('nickname', '')
+        && d.get('xp', 0) is number
+        && d.get('xp', 0) >= 0
+        && d.get('xp', 0) <= perfil.get('xp', 0)
+        && d.get('xpTemporada', 0) is number
+        && d.get('xpTemporada', 0) >= 0
+        && d.get('xpTemporada', 0) <= perfil.get('xpTemporada', 0)
+        && (!('photoURL' in d) || (d.photoURL is string && d.photoURL.size() <= 60000))
+        && (!('itensEquipados' in d) || d.itensEquipados is map)
+        && (!('nome' in d) || (d.nome is string && d.nome.size() <= 100));
+    }
+
+    match /resumos/{uid} {
+      allow get: if isAuth();
+      allow list: if isAdmin() || listaConsultaApp();
+      allow create, update: if isOwner(uid) && resumoValido(uid);
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // =========================================================================
     // usuarios/{userId} — coleção LEGADA (não é usada pelo código atual)
     // =========================================================================
     // O código atual não lê nem escreve aqui (só existe a pasta

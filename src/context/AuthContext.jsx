@@ -21,6 +21,7 @@ import { migrarPerfilPrivado } from '../utils/perfilPrivado'
 import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
 import { lerRefConvite, limparRefConvite, resolverUidPorNickname } from '../utils/convites'
 import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
+import { sincronizarResumo } from '../utils/resumoPerfil'
 
 const AuthContext = createContext({})
 
@@ -285,6 +286,10 @@ export function AuthProvider({ children }) {
         if (docSnap.exists()) {
           perfilPublicoRef.current = docSnap.data()
           aplicarDadosCombinados()
+          // Resumo leve para Home/Ranking (best-effort, com trava de
+          // mudança dentro de sincronizarResumo): mantém resumos/{uid}
+          // em dia sem escrita a cada snapshot.
+          sincronizarResumo(currentUser.uid, perfilPublicoRef.current)
         }
       },
       (error) => {

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calcularProgressoRPG } from '../lib/constants'
-import { buscarUsuariosPorListaIds, carregarRanking, deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
+import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
+import { buscarResumosPorListaIds, carregarRankingResumos } from '../utils/resumoPerfil'
 import {
   LIMITE_EXIBICAO,
   arquivarMesAnteriorSeNecessario,
@@ -52,7 +53,7 @@ export default function RankingScreen({ onNavigate }) {
     let cancelado = false
 
     async function carregarTodos() {
-      return carregarRanking(50, (doCache) => {
+      return carregarRankingResumos(50, (doCache) => {
         if (!cancelado && doCache.length > 0) {
           cacheRanking.todos = doCache
           setRanking(doCache)
@@ -64,7 +65,7 @@ export default function RankingScreen({ onNavigate }) {
     async function carregarAmigos() {
       const uids = [user?.uid, ...amigosUids].filter(Boolean)
       const unicos = [...new Set(uids)]
-      const usuarios = await buscarUsuariosPorListaIds(unicos, (doCache) => {
+      const usuarios = await buscarResumosPorListaIds(unicos, (doCache) => {
         if (!cancelado && doCache.length > 0) {
           setRanking([...doCache].sort((a, b) => (b.xpTemporada || 0) - (a.xpTemporada || 0)))
           setCarregando(false)
