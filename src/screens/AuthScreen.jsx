@@ -33,6 +33,14 @@ function traduzirErroAuth(e) {
   return map[code] || e?.message || 'Erro inesperado.'
 }
 
+// Validação de formato do e-mail no cliente: sem ela, "not-an-email"
+// ia direto ao Firebase e a tela não mostrava feedback nenhum (a
+// validação nativa do navegador não dispara de forma consistente).
+// Só formato — não revela se o e-mail tem conta (anti-enumeração).
+function emailValido(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())
+}
+
 export default function AuthScreen() {
   const { loginGoogle, loginEmail, cadastrarEmail, redefinirSenha } = useAuth()
   const [aba, setAba] = useState('login')
@@ -113,6 +121,10 @@ export default function AuthScreen() {
       setErroMsg('Preencha todos os campos!')
       return
     }
+    if (!emailValido(logEmail)) {
+      setErroMsg('Digite um e-mail válido.')
+      return
+    }
     setLoading(true)
     setErroMsg('')
     try {
@@ -138,6 +150,10 @@ export default function AuthScreen() {
     if (enviandoRedefinir) return
     if (!emailRedefinir.trim()) {
       setMsgRedefinir({ tipo: 'erro', texto: 'Digite seu e-mail.' })
+      return
+    }
+    if (!emailValido(emailRedefinir)) {
+      setMsgRedefinir({ tipo: 'erro', texto: 'Digite um e-mail válido.' })
       return
     }
     setEnviandoRedefinir(true)
@@ -172,6 +188,10 @@ export default function AuthScreen() {
     if (loading) return
     if (!regNome || !regEmail || !regSenha) {
       setErroMsg('Preencha todos os campos!')
+      return
+    }
+    if (!emailValido(regEmail)) {
+      setErroMsg('Digite um e-mail válido.')
       return
     }
     if (!senhaForte(regSenha)) {
@@ -233,13 +253,13 @@ export default function AuthScreen() {
       </div>
 
       {erroMsg && (
-        <div className="bg-red-500/10 border border-red-500/40 text-red-400 p-3 rounded-xl text-xs text-center">
+        <div role="alert" aria-live="polite" className="bg-red-500/10 border border-red-500/40 text-red-400 p-3 rounded-xl text-xs text-center">
           {erroMsg}
         </div>
       )}
 
       {msgReset.texto && !codigoReset && (
-        <div className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+        <div role="alert" aria-live="polite" className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
           {msgReset.texto}
         </div>
       )}
@@ -274,7 +294,7 @@ export default function AuthScreen() {
             />
           </div>
           {msgReset.texto && (
-            <div className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+            <div role="alert" aria-live="polite" className={`p-3 rounded-xl text-xs text-center border ${msgReset.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
               {msgReset.texto}
             </div>
           )}
@@ -317,7 +337,7 @@ export default function AuthScreen() {
 
       {aba === 'login' ? (
         <div className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
-          <form onSubmit={handleLogin} className="space-y-3">
+          <form onSubmit={handleLogin} noValidate className="space-y-3">
             <div>
               <label className="text-xs text-gray-400 block mb-1">E-mail</label>
               <input
@@ -368,7 +388,7 @@ export default function AuthScreen() {
           </button>
 
           {mostrarRedefinir && (
-            <form onSubmit={handleRedefinirSenha} className="space-y-3 bg-gray-900 border border-gray-700 p-3 rounded-lg">
+            <form onSubmit={handleRedefinirSenha} noValidate className="space-y-3 bg-gray-900 border border-gray-700 p-3 rounded-lg">
               <p className="text-xs text-gray-400 leading-relaxed">
                 Digite seu e-mail e enviaremos um link para redefinir sua senha.
               </p>
@@ -384,7 +404,7 @@ export default function AuthScreen() {
                 />
               </div>
               {msgRedefinir.texto && (
-                <div className={`p-3 rounded-xl text-xs text-center border ${msgRedefinir.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
+                <div role="alert" aria-live="polite" className={`p-3 rounded-xl text-xs text-center border ${msgRedefinir.tipo === 'erro' ? 'bg-red-500/10 border-red-500/40 text-red-400' : 'bg-green-500/10 border-green-500/40 text-green-400'}`}>
                   {msgRedefinir.texto}
                 </div>
               )}
@@ -406,7 +426,7 @@ export default function AuthScreen() {
           )}
         </div>
       ) : (
-        <form onSubmit={handleCadastro} className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
+        <form onSubmit={handleCadastro} noValidate className="space-y-3 bg-cardBg p-4 rounded-xl border border-gray-800 fade-in">
           <div>
             <label className="text-xs text-gray-400 block mb-1">Nome Completo</label>
             <input
