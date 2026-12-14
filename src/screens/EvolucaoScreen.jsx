@@ -472,7 +472,7 @@ export default function EvolucaoScreen({ onNavigate }) {
                     <button
                       onClick={() => excluirRegistro(reg)}
                       disabled={excluindoId === reg.id}
-                      className="text-red-400 hover:text-red-300 p-1.5 rounded-lg bg-red-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                      className="text-red-400 hover:text-red-300 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-red-500/10 transition-colors cursor-pointer disabled:opacity-50"
                       title="Excluir registro"
                     >
                       {excluindoId === reg.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
@@ -529,7 +529,7 @@ function SlotFoto({ titulo, foto, onClicar, onRemover }) {
                 e.stopPropagation()
                 onRemover()
               }}
-              className="absolute top-1 right-1 bg-black/70 text-red-400 p-1 rounded-full hover:bg-black cursor-pointer"
+              className="absolute top-1 right-1 bg-black/70 text-red-400 h-11 w-11 flex items-center justify-center rounded-full hover:bg-black cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
             </button>

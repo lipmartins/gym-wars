@@ -267,7 +267,7 @@ export default function TreinoScreen({ onNavigate }) {
       <div className="flex bg-cardBg p-1 rounded-xl border border-gray-800">
         <button
           onClick={() => setAbaAtiva('treino')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+          className={`flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
             abaAtiva === 'treino' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
@@ -275,7 +275,7 @@ export default function TreinoScreen({ onNavigate }) {
         </button>
         <button
           onClick={() => setAbaAtiva('dieta')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+          className={`flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
             abaAtiva === 'dieta' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
@@ -310,13 +310,13 @@ export default function TreinoScreen({ onNavigate }) {
                           <button
                             onClick={() => abrirModalRecorde(ex)}
                             title="Registrar carga"
-                            className="text-brand text-xs hover:text-white p-1 cursor-pointer flex items-center gap-1 shrink-0"
+                            className="text-brand text-xs hover:text-white min-h-[44px] min-w-[44px] px-2 cursor-pointer flex items-center justify-center gap-1 shrink-0"
                           >
                             <i className="fa-solid fa-trophy"></i>
                             <span className="hidden sm:inline">Registrar carga</span>
                           </button>
                         )}
-                        <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 p-1 cursor-pointer shrink-0">
+                        <button onClick={() => removerExercicio(diaKey, idx)} className="text-red-400 text-xs hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer shrink-0 flex items-center justify-center">
                           <i className="fa-solid fa-trash"></i>
                         </button>
                       </div>
@@ -325,7 +325,7 @@ export default function TreinoScreen({ onNavigate }) {
                 </div>
                 <button
                   onClick={() => setDiaSelecionado(diaKey)}
-                  className="text-xs text-brand font-bold mt-2 inline-block hover:underline cursor-pointer"
+                  className="text-xs text-brand font-bold mt-1 min-h-[44px] px-1 inline-flex items-center hover:underline cursor-pointer"
                 >
                   + Adicionar Exercício
                 </button>
@@ -392,7 +392,7 @@ export default function TreinoScreen({ onNavigate }) {
                 <button
                   key={catKey}
                   onClick={() => setCategoriaSel(catKey)}
-                  className={`text-xs px-3 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer ${
+                  className={`text-xs px-3 min-h-[44px] rounded-lg border flex items-center gap-1.5 cursor-pointer ${
                     categoriaSel === catKey ? 'bg-brand/10 border-brand text-brand' : 'bg-gray-900 border-gray-800 text-gray-400'
                   }`}
                 >
@@ -424,11 +424,11 @@ export default function TreinoScreen({ onNavigate }) {
               placeholder="Exercício personalizado..."
               value={exercicioCustom}
               onChange={(e) => setExercicioCustom(e.target.value)}
-              className="flex-1 bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+              className="flex-1 min-h-[44px] bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
             />
             <button
               onClick={handleAdicionarCustomizado}
-              className="bg-brand text-black font-bold text-xs px-3 py-2 rounded-lg cursor-pointer hover:opacity-90"
+              className="bg-brand text-black font-bold text-xs px-3 min-h-[44px] rounded-lg cursor-pointer hover:opacity-90"
             >
               Adicionar
             </button>
@@ -456,7 +456,7 @@ export default function TreinoScreen({ onNavigate }) {
                 placeholder="Ex.: 40"
                 value={cargaInput}
                 onChange={(e) => setCargaInput(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+                className="w-full min-h-[44px] bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
               />
             </label>
             <label className="space-y-1">
@@ -469,7 +469,7 @@ export default function TreinoScreen({ onNavigate }) {
                 placeholder="Ex.: 3"
                 value={seriesInput}
                 onChange={(e) => setSeriesInput(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+                className="w-full min-h-[44px] bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
               />
             </label>
             <label className="space-y-1">
@@ -482,14 +482,14 @@ export default function TreinoScreen({ onNavigate }) {
                 placeholder="Ex.: 10"
                 value={repeticoesInput}
                 onChange={(e) => setRepeticoesInput(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
+                className="w-full min-h-[44px] bg-gray-900 border border-gray-800 text-xs text-white p-2 rounded-lg focus:outline-none focus:border-brand"
               />
             </label>
           </div>
           <button
             onClick={salvarCarga}
             disabled={salvandoCarga}
-            className="w-full bg-brand text-black font-bold text-xs px-3 py-2.5 rounded-lg cursor-pointer hover:opacity-90 disabled:opacity-50"
+            className="w-full bg-brand text-black font-bold text-xs px-3 min-h-[44px] rounded-lg cursor-pointer hover:opacity-90 disabled:opacity-50"
           >
             {salvandoCarga ? 'Salvando...' : 'Salvar carga'}
           </button>
