@@ -33,6 +33,7 @@ import BottomNav from './components/BottomNav';
 import BannerOffline from './components/BannerOffline';
 import CentroNotificacoes from './components/CentroNotificacoes';
 import { PopupConviteDuelo } from './components/ModalDuelo';
+import ModalLembreteCheckin from './components/ModalLembreteCheckin';
 import Tutorial from './components/Tutorial';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
@@ -577,6 +578,10 @@ export default function App() {
 
       {/* Pop-up de convite de duelo recebido (aceitar/recusar) */}
       <PopupConviteDuelo />
+
+      {/* Oferta única do lembrete inteligente de check-in (após login
+          com e-mail confirmado; some para sempre se recusar) */}
+      <ModalLembreteCheckin />
 
       {/* Barra de menu fixa na parte inferior */}
       <BottomNav abaAtiva={abaBottomNav} onNavigate={handleNavigate} />

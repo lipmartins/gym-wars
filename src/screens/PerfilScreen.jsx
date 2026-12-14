@@ -15,7 +15,13 @@ import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corN
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { compartilharPerfil } from '../utils/perfilPublico'
-import { podeInstalar, aoMudarInstalacao, instalarApp, ehIOS } from '../utils/instalarApp'
+import { podeInstalar, aoMudarInstalacao, instalarApp, ehIOS, jaInstalado } from '../utils/instalarApp'
+import {
+  pushConfigurado,
+  estadoPermissaoPush,
+  solicitarPermissaoPush,
+  removerTokenPush,
+} from '../utils/pushNotificacoes'
 
 // Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
 // curtos são os gravados no documento privado; os rótulos são os exibidos
@@ -73,6 +79,56 @@ export default function PerfilScreen({ onNavigate }) {
       toast.showToast('Gym Wars instalado! Procure o ícone na tela inicial.', 'success')
     } else if (resultado === 'indisponivel') {
       toast.showToast('Abra o menu do navegador e toque em "Instalar aplicativo".', 'success')
+    }
+  }
+
+  // Lembrete inteligente de check-in: botão discreto no menu para
+  // ativar/desativar quando quiser (a oferta automática aparece uma
+  // vez após o login — ModalLembreteCheckin). Some enquanto a chave
+  // VAPID não estiver configurada, para não oferecer o que não funciona.
+  const [lembreteAtivo, setLembreteAtivo] = useState(
+    () => estadoPermissaoPush() === 'granted'
+  )
+  const [alternandoLembrete, setAlternandoLembrete] = useState(false)
+  useEffect(() => {
+    setLembreteAtivo(
+      estadoPermissaoPush() === 'granted' && usuarioDados?.lembreteCheckinAtivo !== false
+    )
+  }, [usuarioDados?.lembreteCheckinAtivo])
+
+  const handleAlternarLembrete = async () => {
+    if (!user?.uid || alternandoLembrete) return
+    if (ehIOS() && !jaInstalado()) {
+      toast.showToast(
+        'No iPhone o lembrete só funciona com o app na tela inicial: Compartilhar → "Adicionar à Tela de Início".',
+        'success'
+      )
+      return
+    }
+    setAlternandoLembrete(true)
+    try {
+      if (lembreteAtivo) {
+        await removerTokenPush(user.uid)
+        await atualizarDadosPrivados(user.uid, { lembreteCheckinAtivo: false }).catch(() => {})
+        setLembreteAtivo(false)
+        toast.showToast('Lembrete de treino desativado.', 'success')
+      } else if (estadoPermissaoPush() === 'denied') {
+        toast.showToast(
+          'As notificações estão bloqueadas para o Gym Wars. Libere nos ajustes do aparelho e tente de novo.',
+          'error'
+        )
+      } else {
+        const resultado = await solicitarPermissaoPush(user.uid)
+        if (resultado.sucesso) {
+          await atualizarDadosPrivados(user.uid, { lembreteCheckinAtivo: true }).catch(() => {})
+          setLembreteAtivo(true)
+          toast.showToast('Lembrete de treino ativado! 💪', 'success')
+        } else {
+          toast.showToast(resultado.motivo || 'Não foi possível ativar o lembrete.', 'error')
+        }
+      }
+    } finally {
+      setAlternandoLembrete(false)
     }
   }
 
@@ -615,6 +671,15 @@ export default function PerfilScreen({ onNavigate }) {
             ...(mostrarInstalar
               ? [{ id: 'instalar-app', label: 'Instalar aplicativo', icon: 'fa-download' }]
               : []),
+            // Lembrete inteligente de check-in (aviso no celular antes
+            // do horário típico de treino): alterna ativar/desativar.
+            ...(pushConfigurado()
+              ? [{
+                  id: 'lembrete-treino',
+                  label: lembreteAtivo ? 'Desativar lembrete de treino' : 'Ativar lembrete de treino',
+                  icon: 'fa-bell',
+                }]
+              : []),
             // Painel do admin: entrada discreta, SÓ para o dono do app.
             // Para qualquer outro usuário este item nem existe no menu.
             ...(isAdminUid(user?.uid)
@@ -623,7 +688,7 @@ export default function PerfilScreen({ onNavigate }) {
           ].map((item) => (
             <button
               key={item.id}
-              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : item.id === 'instalar-app' ? handleInstalarApp() : onNavigate && onNavigate(item.id)}
+              onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : item.id === 'instalar-app' ? handleInstalarApp() : item.id === 'lembrete-treino' ? handleAlternarLembrete() : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
               {item.Icone ? (

@@ -87,11 +87,16 @@ function urlDaNotificacao(data) {
 // Mensagem recebida com o app fechado ou em segundo plano: mostra a
 // notificação do sistema. O `data.rota` (quando enviado pelo emissor)
 // abre a aba correspondente ao tocar na notificação.
+// O emissor manda mensagem SÓ DE DADOS (data.titulo/data.corpo, sem
+// payload `notification`) para a notificação aparecer uma única vez,
+// sempre por aqui — com payload de notificação o navegador também
+// exibiria por conta própria e duplicaria.
 messaging.onBackgroundMessage((payload) => {
   const notificacao = payload.notification || {}
-  const titulo = notificacao.title || 'Gym Wars'
+  const dados = payload.data || {}
+  const titulo = notificacao.title || dados.titulo || 'Gym Wars'
   const opcoes = {
-    body: notificacao.body || '',
+    body: notificacao.body || dados.corpo || '',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     data: {

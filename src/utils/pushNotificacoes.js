@@ -39,6 +39,19 @@ import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebas
 
 const CHAVE_VAPID = import.meta.env.VITE_FIREBASE_VAPID_KEY || ''
 
+// A chave pública VAPID já foi configurada (Vercel/.env)? Sem ela não
+// adianta oferecer o lembrete — o pedido de permissão falharia.
+export function pushConfigurado() {
+  return Boolean(CHAVE_VAPID)
+}
+
+// Estado atual da permissão: 'granted' | 'denied' | 'default' |
+// 'indisponivel' (navegador sem Notification, ex.: iOS não instalado).
+export function estadoPermissaoPush() {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'indisponivel'
+  return Notification.permission
+}
+
 let _messaging = null
 let _modMessaging = null
 let _suporteVerificado = null
