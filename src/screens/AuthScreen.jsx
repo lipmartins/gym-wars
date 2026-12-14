@@ -29,8 +29,13 @@ function traduzirErroAuth(e) {
     'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
     'auth/expired-action-code': 'Este link de redefinição expirou. Peça um novo em "Esqueci minha senha".',
     'auth/invalid-action-code': 'Este link de redefinição é inválido ou já foi usado. Peça um novo em "Esqueci minha senha".',
+    'auth/cancelled-popup-request': 'O login com Google foi interrompido. Tente novamente.',
+    'auth/web-storage-unsupported': 'Este navegador não permite concluir o login com Google. Abra o app pelo ícone da tela inicial ou entre com e-mail e senha.',
+    'auth/internal-error': 'Não foi possível concluir o login agora. Tente novamente em instantes.',
   }
-  return map[code] || e?.message || 'Erro inesperado.'
+  // Nunca mostrar a mensagem crua do Firebase (inglês, técnica) ao
+  // usuário: código desconhecido vira orientação genérica em pt-BR.
+  return map[code] || 'Não foi possível concluir agora. Tente novamente em instantes.'
 }
 
 // Validação de formato do e-mail no cliente: sem ela, "not-an-email"

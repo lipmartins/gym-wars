@@ -28,9 +28,29 @@ if (!apiKeyFirebase) {
   )
 }
 
+// authDomain no PRÓPRIO domínio do app em produção (14 dez 2026): com o
+// padrão *.firebaseapp.com, o login Google no iPhone (PWA e navegador
+// embutido) caía na página "Unable to process request due to missing
+// initial state... signInWithRedirect in a storage-partitioned browser
+// environment" — o Safari particiona o armazenamento entre o domínio
+// do app e o do handler. A correção oficial do Firebase é servir o
+// handler no mesmo domínio: o vercel.json faz rewrite de /__/auth/*
+// para o firebaseapp.com e aqui o authDomain vira o domínio do app.
+// Só no domínio de produção: em localhost/preview vale a variável de
+// ambiente (ou o padrão), porque esses domínios não estão nos
+// domínios autorizados do Firebase Auth. Se VITE_FIREBASE_AUTH_DOMAIN
+// estiver definida na Vercel apontando para *.firebaseapp.com, ela é
+// ignorada em produção de propósito — o ideal é atualizá-la para
+// gym-wars-np98.vercel.app ou removê-la.
+const DOMINIO_PRODUCAO = 'gym-wars-np98.vercel.app'
+const authDomain =
+  typeof window !== 'undefined' && window.location.hostname === DOMINIO_PRODUCAO
+    ? DOMINIO_PRODUCAO
+    : import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gym-wars-71b27.firebaseapp.com'
+
 const firebaseConfig = {
   apiKey: apiKeyFirebase || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gym-wars-71b27.firebaseapp.com',
+  authDomain,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gym-wars-71b27',
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'gym-wars-71b27.appspot.com',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '975648055135',

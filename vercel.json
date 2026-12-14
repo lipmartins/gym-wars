@@ -41,6 +41,10 @@
   ],
   "rewrites": [
     {
+      "destination": "https://gym-wars-71b27.firebaseapp.com/__/auth/$1",
+      "source": "/__/auth/(.*)"
+    },
+    {
       "destination": "/api/$1",
       "source": "/api/(.*)"
     },
