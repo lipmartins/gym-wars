@@ -286,7 +286,7 @@ export function buscarVideoExercicio(nomeExercicio) {
   for (const entrada of BIBLIOTECA) {
     if (entrada.padroes.some((padrao) => alvo.includes(padrao))) {
       // Supino com halteres não é o supino com barra do vídeo.
-      if (entrada.nome.startsWith('Supino') && alvo.includes('halter')) continue
+      if (entrada.nome === 'Supino Reto com Barra' && alvo.includes('halter')) continue
       // Puxada com triângulo é outra pegada, não a frontal do vídeo.
       if (entrada.nome.startsWith('Puxada') && alvo.includes('triangulo')) continue
       return entrada
