@@ -377,7 +377,7 @@ service cloud.firestore {
             + 'itensComprados,itemEquipado,itensEquipados,'
             + 'ultimaPosicaoRanking,escudos,caixasAbertas,'
             + 'notificacoesConquistasSincronizadas,notificacoesDispensadas,'
-            + 'bonusConviteRecebido,convitesResgatados,'
+            + 'bonusConviteRecebido,convitesResgatados,missaoSemanalIA,'
             + 'ultimoConviteResgatado,email,historicoPeso,historicoFotos,'
             + 'evolucaoCorporal,pesoSemanaRegistro,objetivo').split(','))
           && !chaves.hasAny(['uid', 'criadoEm'])
@@ -431,6 +431,15 @@ service cloud.firestore {
           && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
           && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
           && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
+          // Missão semanal da IA: mapa enxuto ou nulo. O XP (+30) já
+          // passa pelo teto geral de +50/escrita acima.
+          && (!chaves.hasAny(['missaoSemanalIA'])
+              || novo.get('missaoSemanalIA', null) == null
+              || (novo.missaoSemanalIA is map
+                  && novo.missaoSemanalIA.keys().hasOnly(['titulo','descricao','semana','aceitaEm','concluidaSemana'])
+                  && novo.missaoSemanalIA.titulo is string && novo.missaoSemanalIA.titulo.size() <= 80
+                  && novo.missaoSemanalIA.descricao is string && novo.missaoSemanalIA.descricao.size() <= 300
+                  && novo.missaoSemanalIA.semana is string && novo.missaoSemanalIA.semana.size() <= 10))
           && (!chaves.hasAny(['conquistas']) || conquistasValidas())
           && (!chaves.hasAny(['itensComprados']) || itensCompradosValidos())
           // AL-11/M-3/M-14: academia, localização do último check-in, liga

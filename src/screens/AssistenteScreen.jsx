@@ -4,6 +4,13 @@ import { useToast } from '../context/ToastContext'
 import { enviarMensagemChatIA } from '../utils/geminiService'
 import { normalizarPlanoAlimentar } from '../utils/planoAlimentar'
 import { nomeExibicao } from '../utils/firestoreHelpers'
+import {
+  MISSAO_SEMANAL_IA_XP,
+  missaoSemanalAtiva,
+  missaoSemanalConcluida,
+  aceitarMissaoSemanalIA,
+  concluirMissaoSemanalIA,
+} from '../utils/missaoSemanalIA'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 
@@ -76,11 +83,23 @@ export default function AssistenteScreen() {
   // mapeia as variantes para as chaves canônicas e mantém o limite
   // de 50 KB e a rejeição de não-objeto/array.
 
-  const handleSend = async () => {
-    if (!input.trim() || loading) return
+  const CHIPS_RAPIDOS = [
+    'Treino de hoje',
+    'Trocar um exercício',
+    'O que comer agora',
+    'Montar treino',
+    'Montar dieta',
+    'Missão da semana',
+  ]
 
-    const userMsg = { id: Date.now(), sender: 'user', text: input }
-    const historicoAtualizado = [...messages, userMsg]
+  // historicoBase: no "Tentar de novo" reenviamos o MESMO histórico
+  // (sem duplicar a mensagem do usuário) e substituímos a bolha de erro.
+  const handleSend = async (textoPronto, historicoBase) => {
+    const texto = typeof textoPronto === 'string' ? textoPronto : input
+    if (!texto.trim() || loading) return
+
+    const historicoAtualizado = historicoBase
+      || [...messages, { id: Date.now(), sender: 'user', text: texto }]
 
     setMessages(historicoAtualizado)
     setInput('')
@@ -93,7 +112,7 @@ export default function AssistenteScreen() {
       // então valem para as duas telas de assistente. Aqui fica só a
       // segunda camada: normalizarTreino/normalizarPlanoAlimentar
       // limitam o tamanho do que é salvo no perfil.
-      const { texto, novoPlano } = await enviarMensagemChatIA(historicoAtualizado, usuarioDados)
+      const { texto, novoPlano, erro } = await enviarMensagemChatIA(historicoAtualizado, usuarioDados)
       let mensagemRetorno = texto
       let treinoMantido = false
 
@@ -175,7 +194,14 @@ export default function AssistenteScreen() {
       if (treinoMantido) {
         mensagemRetorno += '\n\nSeu treino atual foi mantido — o plano novo não foi salvo por cima dele.'
       }
-      setMessages((prev) => [...prev, { id: Date.now() + 1, sender: 'ia', text: mensagemRetorno }])
+      setMessages((prev) => [...prev, {
+        id: Date.now() + 1,
+        sender: 'ia',
+        text: mensagemRetorno,
+        erro: !!erro,
+        historicoRetry: erro ? historicoAtualizado : null,
+        missaoProposta: novoPlano?.tipo === 'missao' ? novoPlano.missao : null,
+      }])
     } catch (error) {
       console.error('Erro no envio da mensagem:', error)
       setMessages((prev) => [
@@ -187,8 +213,41 @@ export default function AssistenteScreen() {
     }
   }
 
+  const missaoAtiva = missaoSemanalAtiva(usuarioDados)
+  const missaoFeita = missaoSemanalConcluida(usuarioDados)
+
+  const aceitarMissao = async (msg) => {
+    const r = await aceitarMissaoSemanalIA(user?.uid, msg.missaoProposta)
+    if (r.sucesso) {
+      toast.showToast('Missão da semana aceita!', 'success')
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, missaoProposta: null, missaoAceita: true } : m)))
+    } else {
+      toast.showToast(r.erro || 'Não consegui salvar a missão.', 'error')
+    }
+  }
+
+  const concluirMissao = async () => {
+    const r = await concluirMissaoSemanalIA(user?.uid)
+    if (r.sucesso) toast.showToast(`Missão concluída! +${r.xpGanho} XP`, 'success')
+    else if (r.jaConcluida) toast.showToast('Missão já concluída nesta semana.', 'success')
+    else toast.showToast(r.erro || 'Não consegui concluir a missão.', 'error')
+  }
+
   return (
     <div className="flex flex-col h-[calc(100vh-140px)]">
+      {missaoAtiva && (
+        <div className="mx-2 mt-2 p-3 rounded-xl bg-cardBg border border-brand/40 text-xs text-gray-200">
+          <div className="font-bold text-brand">🎯 Missão da semana: {missaoAtiva.titulo}</div>
+          <div className="mt-1">{missaoAtiva.descricao}</div>
+          {missaoFeita ? (
+            <div className="mt-2 text-emerald-400 font-bold">✓ Concluída (+{MISSAO_SEMANAL_IA_XP} XP)</div>
+          ) : (
+            <button onClick={concluirMissao} className="mt-2 bg-brand text-black px-3 py-1.5 rounded-lg font-bold cursor-pointer">
+              Concluir missão (+{MISSAO_SEMANAL_IA_XP} XP)
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto space-y-3 p-2">
         {messages.map((m) => (
           <div
@@ -200,6 +259,24 @@ export default function AssistenteScreen() {
             }`}
           >
             {m.sender === 'ia' ? renderizarTextoIA(m.text) : m.text}
+            {m.erro && m.historicoRetry && (
+              <button
+                onClick={() => handleSend(null, m.historicoRetry)}
+                disabled={loading}
+                className="block mt-2 bg-brand text-black px-3 py-1.5 rounded-lg font-bold disabled:opacity-50 cursor-pointer"
+              >
+                Tentar de novo
+              </button>
+            )}
+            {m.missaoProposta && (
+              <button
+                onClick={() => aceitarMissao(m)}
+                className="block mt-2 bg-brand text-black px-3 py-1.5 rounded-lg font-bold cursor-pointer"
+              >
+                Aceitar missão (+{MISSAO_SEMANAL_IA_XP} XP ao concluir)
+              </button>
+            )}
+            {m.missaoAceita && <div className="mt-2 text-emerald-400 font-bold">✓ Missão aceita — boa semana, guerreiro!</div>}
           </div>
         ))}
         {loading && (
@@ -207,6 +284,19 @@ export default function AssistenteScreen() {
             <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> Processando seu pedido...
           </div>
         )}
+      </div>
+
+      <div className="flex gap-2 px-2 pb-2 overflow-x-auto">
+        {CHIPS_RAPIDOS.map((chip) => (
+          <button
+            key={chip}
+            onClick={() => handleSend(chip)}
+            disabled={loading}
+            className="shrink-0 text-xs px-3 py-1.5 rounded-full bg-cardBg border border-gray-700 text-gray-200 disabled:opacity-50 cursor-pointer"
+          >
+            {chip}
+          </button>
+        ))}
       </div>
 
       <div className="flex gap-2 p-2 bg-cardBg rounded-xl border border-gray-800">
@@ -219,7 +309,7 @@ export default function AssistenteScreen() {
           className="flex-1 bg-transparent text-xs text-white focus:outline-none px-2"
         />
         <button
-          onClick={handleSend}
+          onClick={() => handleSend()}
           disabled={loading}
           className="bg-brand text-black p-2.5 rounded-lg text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
