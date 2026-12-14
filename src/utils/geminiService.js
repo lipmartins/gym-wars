@@ -1,4 +1,5 @@
 import { nomeExibicao } from './firestoreHelpers'
+import { calcularProgressoRPG } from './rpg'
 import { auth } from '../firebase'
 
 // ---------------------------------------------------------------------------
@@ -93,7 +94,7 @@ function validarNovoPlano(plano) {
     return null
   }
 
-  const TIPOS_VALIDOS = ['treino', 'dieta', 'ambos']
+  const TIPOS_VALIDOS = ['treino', 'dieta', 'ambos', 'missao']
   if (!TIPOS_VALIDOS.includes(plano.tipo)) return null
 
   const DIAS_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
@@ -163,12 +164,59 @@ function validarNovoPlano(plano) {
   if (plano.tipo === 'dieta' && !dietaValida) return null
   if (plano.tipo === 'ambos' && (!treinoValido || !dietaValida)) return null
 
+  // Missão semanal da IA: só título + descrição curtos. O XP é fixo
+  // no app (utils/missaoSemanalIA.js), nunca vem do modelo.
+  if (plano.tipo === 'missao') {
+    const m = plano.missao
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+    const titulo = typeof m.titulo === 'string' ? m.titulo.trim().slice(0, 80) : ''
+    const descricao = typeof m.descricao === 'string' ? m.descricao.trim().slice(0, 300) : ''
+    if (!titulo || !descricao) return null
+    return { tipo: 'missao', missao: { titulo, descricao } }
+  }
+
   const sanitizado = { tipo: plano.tipo }
   if (treinoValido) sanitizado.treinoMensal = treinoValido
   if (dietaValida) sanitizado.planoAlimentar = dietaValida
   return sanitizado
 }
 
+
+
+// Contexto de progresso do PRÓPRIO atleta para o prompt (14 dez 2026):
+// só campos que o cliente já tem em usuarioDados (público + privado do
+// dono mesclados pelo AuthContext) — nenhuma leitura nova. Dado que
+// não existe é omitido; a IA é instruída a não inventar números.
+function contextoProgresso(usuarioDados) {
+  if (!usuarioDados) return ''
+  const linhas = []
+  const xp = Number(usuarioDados.xp)
+  if (Number.isFinite(xp) && xp >= 0) {
+    linhas.push(`- Nível ${calcularProgressoRPG(xp).nivel} (${xp} XP no total)`)
+  }
+  const streak = Number(usuarioDados.streak)
+  if (Number.isFinite(streak) && streak > 0) {
+    linhas.push(`- Sequência atual: ${streak} dia(s) seguidos de check-in`)
+  }
+  if (typeof usuarioDados.dataUltimoCheckin === 'string' && usuarioDados.dataUltimoCheckin) {
+    linhas.push(`- Último check-in: ${usuarioDados.dataUltimoCheckin}`)
+  }
+  const hist = usuarioDados.historicoDias
+  if (hist && typeof hist === 'object') {
+    let treinos7d = 0
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(); d.setDate(d.getDate() - i)
+      const chave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      if (String(hist[chave] || '').includes('treinou')) treinos7d += 1
+    }
+    linhas.push(`- Treinos nos últimos 7 dias: ${treinos7d}`)
+  }
+  const pesos = Array.isArray(usuarioDados.historicoPeso) ? usuarioDados.historicoPeso : []
+  const ultimoPeso = [...pesos].filter((i) => i && Number(i.peso) > 0).sort((a, b) => String(a.data).localeCompare(String(b.data))).pop()
+  if (ultimoPeso) linhas.push(`- Peso mais recente registrado: ${ultimoPeso.peso} kg (${ultimoPeso.data})`)
+  if (!linhas.length) return ''
+  return `\nProgresso atual do atleta (use nos conselhos, sem inventar números além destes):\n${linhas.join('\n')}\n`
+}
 
 /**
  * Envia mensagem para a API do Gemini e retorna a resposta formatada juntamente com novo plano se solicitado.
@@ -198,12 +246,13 @@ export async function enviarMensagemChatIA(historicoMensagens = [], usuarioDados
     }
   }
   ultimaChamadaEm = agora
-  registrarUsoDiario(usoDiario.usos + 1)
+  // O contador diário só é registrado em caso de SUCESSO (mais abaixo):
+  // erro do servidor/rede não consome a cota do atleta.
 
   const promptSistema = `
 Você é o Mestre da IA, personal trainer e nutricionista de alta performance.
 Atleta: ${nomeExibicao(usuarioDados)} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
-
+${contextoProgresso(usuarioDados)}
 RESPONDA SEMPRE COM JSON PURO, SEM TEXTO FORA DO JSON, NESTE FORMATO:
 {
   "texto": "resposta em texto para o atleta",
@@ -230,6 +279,8 @@ REGRAS DE RESPOSTA (FORMATO JSON):
 2. Se o usuário pedir para gerar/ajustar DIETA/ALIMENTAÇÃO: preencha "tipo": "dieta" e a chave "planoAlimentar" usando EXATAMENTE estas chaves: "cafeDaManha", "almoco", "lanche", "jantar", "ceia" e "dicaEspecial" — nunca use "refeicao1", "refeicao2" etc.
 3. Se pedir ambos: preencha "tipo": "ambos" e envie ambas as chaves.
 4. Para perguntas gerais, dúvidas ou conversas simples, defina "novoPlano": null.
+5. Se o usuário pedir uma MISSÃO DA SEMANA: preencha "tipo": "missao" e "missao": { "titulo": "título curto", "descricao": "o que fazer na semana, em 1-2 frases" }, personalizada pelo progresso e objetivo dele. Não mencione valor de XP (o app define).
+6. SEJA ENXUTO para a resposta nunca ser cortada: "texto" com no máximo 3 frases; cada dia do treino com no máximo 6 exercícios, só "Nome — séries x repetições" (sem explicações por exercício); dieta com frases curtas por refeição.
 `
 
   // Mapeia histórico mantendo o formato aceito pela API do Gemini.
@@ -274,8 +325,18 @@ REGRAS DE RESPOSTA (FORMATO JSON):
 
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
-      throw new Error(data.erro || `Status HTTP: ${response.status}`)
+      // Mensagem específica do servidor (limite diário, IA
+      // sobrecarregada, sessão expirada...) — nunca mais o genérico
+      // para tudo. `erro: true` faz a tela mostrar "Tentar de novo".
+      ultimaChamadaEm = 0
+      return {
+        texto: `⚠️ ${data.erro || 'A IA não respondeu agora. Tente novamente em instantes.'}`,
+        novoPlano: null,
+        erro: true,
+        codigo: data.codigo || `http_${response.status}`,
+      }
     }
+    registrarUsoDiario(lerUsoDiario().usos + 1)
 
     const rawText = data.texto || ''
 
@@ -320,15 +381,23 @@ REGRAS DE RESPOSTA (FORMATO JSON):
       }
     }
 
+    ultimaChamadaEm = 0
     return {
-      texto: 'Não foi possível interpretar a resposta da IA.',
-      novoPlano: null
+      texto: '⚠️ A IA devolveu uma resposta vazia. Toque em "Tentar de novo" ou reformule o pedido.',
+      novoPlano: null,
+      erro: true,
+      codigo: 'resposta_vazia',
     }
   } catch (error) {
+    // Só chega aqui falha de rede/timeout do fetch ou do getIdToken —
+    // status HTTP do servidor é tratado acima com mensagem própria.
     console.error('Erro ao comunicar com a API do Gemini:', error)
+    ultimaChamadaEm = 0
     return {
-      texto: '⚠️ Não consegui processar o pedido. Tente novamente em instantes.',
-      novoPlano: null
+      texto: '⚠️ Sem conexão com a IA agora. Verifique sua internet e toque em "Tentar de novo".',
+      novoPlano: null,
+      erro: true,
+      codigo: 'rede',
     }
   }
 }
