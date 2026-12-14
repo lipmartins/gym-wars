@@ -38,6 +38,13 @@
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <link rel="preconnect" href="https://www.google.com" />
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+    <!-- Origens do Firebase chamadas logo na abertura (Auth, Firestore
+         e App Check): sem preconnect, a primeira leitura paga DNS +
+         TLS de cada uma em série no celular. -->
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://content-firebaseappcheck.googleapis.com" crossorigin />
 
     <!-- Fontes e ícones SEM bloquear a primeira pintura: o CSS externo
          entra como media="print" (não bloqueia) e vira "all" ao

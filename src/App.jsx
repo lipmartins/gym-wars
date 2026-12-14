@@ -172,23 +172,29 @@ export default function App() {
 
   // Pré-carga em tempo ocioso das telas das abas principais: depois que
   // a Home já abriu e o celular está livre, baixa os chunks de Perfil,
-  // Evolução, Treino, Ranking, Amigos e Clãs para o toque na aba ser
-  // instantâneo (sem competir com o carregamento inicial).
+  // Evolução, Treino e Ranking para o toque na aba ser instantâneo
+  // (sem competir com o carregamento inicial). Amigos e Clãs ficam
+  // FORA de propósito: a tela de Amigos puxa a biblioteca de QR Code
+  // e as duas juntas somam ~75 KB que competiam com a rede/CPU do
+  // celular logo após a abertura (relato de lentidão em 14 dez 2026).
+  // Em conexão lenta ou economia de dados, nenhuma pré-carga roda.
   useEffect(() => {
     if (!usuarioReal) return undefined;
+    const conexao = navigator.connection;
+    if (conexao?.saveData || /(^|-)2g$/.test(conexao?.effectiveType || '')) {
+      return undefined;
+    }
     const preCarregar = () => {
       import('./screens/PerfilScreen');
-      import('./screens/EvolucaoScreen');
-      import('./screens/TreinoScreen');
       import('./screens/RankingScreen');
-      import('./screens/AmigosScreen');
-      import('./screens/GruposScreen');
+      import('./screens/TreinoScreen');
+      import('./screens/EvolucaoScreen');
     };
     if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(preCarregar, { timeout: 4000 });
+      const id = window.requestIdleCallback(preCarregar, { timeout: 8000 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(preCarregar, 2500);
+    const id = window.setTimeout(preCarregar, 6000);
     return () => window.clearTimeout(id);
   }, [usuarioReal]);
 

@@ -109,7 +109,7 @@ export function AuthProvider({ children }) {
     if (!userAuth) return
     // Sessão anônima (rota pública /perfil/<nick>): não cria perfil —
     // o visitante só está vendo um perfil público, sem conta no app.
-    if (userAuth.isAnonymous) return
+    if (userAuth.isAnonymous) return null
 
     const userRef = doc(db, 'users', userAuth.uid)
     const userSnap = await getDoc(userRef)
@@ -188,7 +188,7 @@ export function AuthProvider({ children }) {
       } catch (err) {
         console.error('Erro ao criar os dados privados do perfil:', err)
       }
-      return
+      return novoPerfil
     }
 
     // Documento existente: preencher apenas os campos que faltam.
@@ -242,6 +242,9 @@ export function AuthProvider({ children }) {
         console.error('Erro ao gravar objetivo/nome do cadastro:', err)
       }
     }
+    // Devolve o perfil já lido: quem chama (tarefas de fundo da sessão)
+    // não precisa reler o documento inteiro de novo na rede.
+    return dados
   }
 
   // Encerra as escutas do perfil no Firestore (troca de usuário / logout).
@@ -547,9 +550,7 @@ export function AuthProvider({ children }) {
     setErroCarregamento(false)
     ;(async () => {
       try {
-        await criarPerfilUsuarioSeNaoExiste(currentUser)
-        const perfilSnap = await getDoc(doc(db, 'users', currentUser.uid))
-        const perfil = perfilSnap.data() || {}
+        const perfil = (await criarPerfilUsuarioSeNaoExiste(currentUser)) || {}
         // Só marca verificado quem está verificado de verdade: conta
         // com Google vinculado e emailVerified=false entra, mas o
         // perfil não pode afirmar uma confirmação que não houve.
