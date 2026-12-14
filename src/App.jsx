@@ -496,7 +496,9 @@ export default function App() {
   const esqueleto = (
     <div className="min-h-screen bg-darkBg text-white pb-20">
       <header className="max-w-md mx-auto p-4 pb-0 flex items-center justify-between">
-        <div className="h-6 w-32 rounded-lg bg-gray-800 animate-pulse" />
+        <span className="font-black text-lg text-white">
+          Gym <span className="text-[#00FF87]">Wars</span>
+        </span>
         <div className="h-8 w-8 rounded-full bg-gray-800 animate-pulse" />
       </header>
       <main className="max-w-md mx-auto p-4 space-y-4" aria-label="A carregar Gym Wars...">

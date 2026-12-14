@@ -22,6 +22,7 @@ import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
 import { lerRefConvite, limparRefConvite, resolverUidPorNickname } from '../utils/convites'
 import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
 import { sincronizarResumo } from '../utils/resumoPerfil'
+import TelaAbertura from '../components/TelaAbertura'
 
 const AuthContext = createContext({})
 
@@ -879,19 +880,27 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={value}>
       {decisaoPendente ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 text-white">
-          <p className="animate-pulse text-lg font-bold">A carregar Gym Wars...</p>
-        </div>
+        <TelaAbertura />
       ) : mostrarBloqueio ? (
         <TelaVerificacaoEmail email={bloqueioVerificacao || user?.email} />
       ) : erroCarregamento && user ? (
         <TelaErroCarregamento />
+      ) : loading ? (
+        // Abertura: enquanto a sessão resolve (IndexedDB + eventual
+        // renovação de token/App Check na rede), mostra a splash da
+        // marca — NUNCA tela vazia. Antes, este ramo renderizava só
+        // `{!loading && children}`, ou seja, nada: a splash do HTML
+        // sumia quando o React montava e ficava preto até o Auth
+        // responder (~9s no vídeo do dono, 14 dez 2026). As telas
+        // continuam sem montar antes da decisão (bloqueio de e-mail
+        // não confirmado segue fail-closed); só a pintura muda.
+        <TelaAbertura />
       ) : (
         <>
-          {!loading && children}
+          {children}
           {verificandoAcesso && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 text-white">
-              <p className="animate-pulse text-lg font-bold">A carregar Gym Wars...</p>
+            <div className="fixed inset-0 z-50">
+              <TelaAbertura />
             </div>
           )}
         </>
