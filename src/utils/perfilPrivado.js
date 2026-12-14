@@ -12,6 +12,12 @@
 //   - objetivo: objetivo do atleta (Emagrecer / Ganhar Massa / etc.).
 //   - academia: academia cadastrada para verificar o check-in (AL-11);
 //   - ultimoCheckinLocalizacao: GPS do último check-in (AL-11).
+//   - historicoHorasCheckin: hora dos últimos check-ins (lembrete
+//     inteligente — o servidor lê via Admin para calcular o padrão);
+//   - lembreteCheckinAtivo: a pessoa aceitou o lembrete no celular;
+//   - lembreteCheckinUltimoEnvio: dia do último lembrete enviado
+//     (escrito pelo servidor; precisa estar na allowlist das regras
+//     para as escritas do cliente no privado não quebrarem).
 //
 // NOTA M-12: não há nenhum caminho de deleteDoc do documento privado
 // pelo cliente — apagar os dados pessoais só é possível campo a campo
@@ -44,6 +50,9 @@ export const CAMPOS_PRIVADOS = [
   'objetivo',
   'academia',
   'ultimoCheckinLocalizacao',
+  'historicoHorasCheckin',
+  'lembreteCheckinAtivo',
+  'lembreteCheckinUltimoEnvio',
 ]
 
 export function privadoDocRef(uid) {

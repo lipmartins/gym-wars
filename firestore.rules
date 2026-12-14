@@ -1423,7 +1423,9 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly([
             'email', 'historicoPeso', 'pesoSemanaRegistro',
             'evolucaoCorporal', 'historicoFotos', 'objetivo',
-            'academia', 'ultimoCheckinLocalizacao'
+            'academia', 'ultimoCheckinLocalizacao',
+            'historicoHorasCheckin', 'lembreteCheckinAtivo',
+            'lembreteCheckinUltimoEnvio'
           ])
           && (!('email' in request.resource.data)
               || request.resource.data.email == request.auth.token.email)
@@ -1450,7 +1452,20 @@ service cloud.firestore {
               || academiaPrivadaValida(request.resource.data.academia))
           && (!('ultimoCheckinLocalizacao' in request.resource.data)
               || request.resource.data.ultimoCheckinLocalizacao == null
-              || localizacaoCheckinValida(request.resource.data.ultimoCheckinLocalizacao));
+              || localizacaoCheckinValida(request.resource.data.ultimoCheckinLocalizacao))
+          // Lembrete inteligente de check-in: histórico de horas (só
+          // tamanho — forma dos itens não é iterável aqui; só o dono
+          // lê/escreve, auto-lixo contido), aceite do lembrete e dia
+          // do último envio (escrito pelo servidor via Admin; está na
+          // allowlist para a escrita do cliente não quebrar depois).
+          && (!('historicoHorasCheckin' in request.resource.data)
+              || (request.resource.data.historicoHorasCheckin is list
+                  && request.resource.data.historicoHorasCheckin.size() <= 30))
+          && (!('lembreteCheckinAtivo' in request.resource.data)
+              || request.resource.data.lembreteCheckinAtivo is bool)
+          && (!('lembreteCheckinUltimoEnvio' in request.resource.data)
+              || (request.resource.data.lembreteCheckinUltimoEnvio is string
+                  && request.resource.data.lembreteCheckinUltimoEnvio.size() <= 10));
       }
 
       // AL-11: academia no privado — { nome, lat, lng, raioM }. Raio

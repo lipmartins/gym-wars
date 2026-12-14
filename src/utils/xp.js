@@ -1,6 +1,7 @@
 import { db, auth } from '../firebase'
 import { doc, getDoc, updateDoc, increment, runTransaction } from 'firebase/firestore'
 import { privadoDocRef } from './perfilPrivado'
+import { agoraSaoPaulo, historicoComCheckin } from './lembreteCheckin'
 import {
   currentMonthKey,
   todayISO,
@@ -140,6 +141,10 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
     const resultado = await runTransaction(db, async (txn) => {
       const userRef = doc(db, 'users', uid)
       const snap = await txn.get(userRef)
+      // Lembrete inteligente: o histórico de horas vive no privado;
+      // ler dentro da transação para o append não perder registro
+      // concorrente. Leitura extra só no check-in (1×/dia).
+      const privadoSnap = await txn.get(privadoDocRef(uid))
 
       if (!snap.exists()) {
         return { sucesso: false, erro: 'Perfil não encontrado.' }
@@ -191,6 +196,18 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         ...(escudoUsado ? { escudos: increment(-1) } : {}),
       })
 
+      // Lembrete inteligente de check-in: grava a HORA deste check-in
+      // (minutos do dia em São Paulo) no histórico privado — é daí que
+      // o servidor aprende o horário típico e manda o aviso no celular
+      // 30–60 min antes (api/lembretes-checkin.js). Mesmo set merge do
+      // GPS abaixo quando há localização; sem GPS, set próprio.
+      const dadosPrivados = privadoSnap.exists() ? privadoSnap.data() : {}
+      const historicoHorasCheckin = historicoComCheckin(
+        dadosPrivados.historicoHorasCheckin,
+        hoje,
+        agoraSaoPaulo().minutos
+      )
+
       // AL-8/AL-11: localização do check-in dentro da MESMA transação,
       // no documento privado (só o dono lê). Se não há localização
       // (sem GPS/permissão/academia), nada é gravado — o check-in vale
@@ -199,6 +216,7 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         txn.set(
           privadoDocRef(uid),
           {
+            historicoHorasCheckin,
             ultimoCheckinLocalizacao: {
               lat: typeof localizacao.lat === 'number' ? localizacao.lat : null,
               lng: typeof localizacao.lng === 'number' ? localizacao.lng : null,
@@ -210,6 +228,8 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
           },
           { merge: true }
         )
+      } else {
+        txn.set(privadoDocRef(uid), { historicoHorasCheckin }, { merge: true })
       }
 
       return { sucesso: true, escudoUsado }
