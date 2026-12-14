@@ -354,6 +354,84 @@ const BIBLIOTECA = [
     ],
     dica: 'Não arqueie a lombar; se arquear, diminua a carga.',
   },
+  {
+    padroes: ['peck deck', 'voador'],
+    nome: 'Peck Deck / Voador',
+    video: '/exercicios/peck-deck.mp4',
+    musculo: 'Peitoral',
+    comoFazer: [
+      'Sente com as costas apoiadas e antebraços nas almofadas.',
+      'Feche os braços à frente do peito apertando o peitoral.',
+      'Segure 1 segundo com as almofadas juntas.',
+      'Abra devagar até sentir alongar, sem soltar o peso.',
+    ],
+    dica: 'Ombros para baixo e para trás durante todo o movimento.',
+  },
+  {
+    padroes: ['remada unilateral', 'serrote'],
+    nome: 'Remada Unilateral com Halter (Serrote)',
+    video: '/exercicios/remada-unilateral-halter.mp4',
+    musculo: 'Dorsais (costas)',
+    comoFazer: [
+      'Um joelho e uma mão apoiados no banco, costas retas.',
+      'Halter na outra mão, braço estendido para baixo.',
+      'Puxe o halter até a lateral da barriga, cotovelo rente ao corpo.',
+      'Desça devagar até estender o braço e repita.',
+    ],
+    dica: 'Não gire o tronco; quem puxa são as costas.',
+  },
+  {
+    padroes: ['cadeira flexora'],
+    nome: 'Cadeira Flexora',
+    video: '/exercicios/cadeira-flexora.mp4',
+    musculo: 'Posteriores de coxa',
+    comoFazer: [
+      'Sentado, rolo acolchoado atrás dos tornozelos.',
+      'Segure nas alças e firme o quadril no banco.',
+      'Dobre os joelhos empurrando o rolo para baixo e para trás.',
+      'Volte devagar até quase estender as pernas.',
+    ],
+    dica: 'Segure 1 segundo no final apertando atrás da coxa.',
+  },
+  {
+    padroes: ['rosca scott'],
+    nome: 'Rosca Scott',
+    video: '/exercicios/rosca-scott.mp4',
+    musculo: 'Bíceps',
+    comoFazer: [
+      'Braços apoiados no banco inclinado, axilas encostadas no topo.',
+      'Segure a barra com as palmas para cima.',
+      'Suba a barra até perto do queixo apertando o bíceps.',
+      'Desça devagar, sem estender totalmente os cotovelos.',
+    ],
+    dica: 'Não tire os braços do apoio em nenhum momento.',
+  },
+  {
+    padroes: ['triceps frances'],
+    nome: 'Tríceps Francês',
+    video: '/exercicios/triceps-frances.mp4',
+    musculo: 'Tríceps',
+    comoFazer: [
+      'Segure o halter com as duas mãos acima da cabeça.',
+      'Cotovelos apontando para cima e perto da cabeça.',
+      'Desça o halter atrás da nuca dobrando só os cotovelos.',
+      'Estenda os braços de volta apertando o tríceps.',
+    ],
+    dica: 'Cotovelos fechados: se abrirem muito, diminua a carga.',
+  },
+  {
+    padroes: ['elevacao frontal com halteres', 'elevacao frontal halteres'],
+    nome: 'Elevação Frontal com Halteres',
+    video: '/exercicios/elevacao-frontal-halteres.mp4',
+    musculo: 'Ombros (deltoide frontal)',
+    comoFazer: [
+      'Em pé, halteres na frente das coxas.',
+      'Levante os halteres à frente até a altura dos ombros.',
+      'Braços quase estendidos, sem balançar o tronco.',
+      'Desça devagar até a posição inicial.',
+    ],
+    dica: 'Suba só até a linha dos ombros, sem passar dela.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
@@ -367,6 +445,8 @@ export function buscarVideoExercicio(nomeExercicio) {
       if (entrada.nome === 'Supino Reto com Barra' && alvo.includes('halter')) continue
       // Puxada com triângulo é outra pegada, não a frontal do vídeo.
       if (entrada.nome.startsWith('Puxada') && alvo.includes('triangulo')) continue
+      // Crucifixo invertido no aparelho é ombro posterior, não peito.
+      if (entrada.nome.startsWith('Peck Deck') && alvo.includes('invertido')) continue
       return entrada
     }
   }
