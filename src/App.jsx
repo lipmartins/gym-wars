@@ -48,7 +48,7 @@ const ModalLembreteCheckin = lazy(() => import('./components/ModalLembreteChecki
 const Tutorial = lazy(() => import('./components/Tutorial'));
 // Ícone do sino-placeholder enquanto o CentroNotificacoes não monta
 // (mesmo tamanho/visual do botão real, para não deslocar o layout).
-import { Bell } from 'lucide-react';
+import { Bell, House, UserX } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
 import {
@@ -585,7 +585,7 @@ export default function App() {
           onClick={() => handleNavigate(usuarioReal ? 'home' : 'entrar')}
           className="font-black text-lg text-white flex items-center gap-2 hover:text-brand transition-colors cursor-pointer"
         >
-          <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+          <House className="icone text-brand text-sm" aria-hidden="true" /> Gym Wars
         </button>
       </header>
       <main className="max-w-md mx-auto p-4">{conteudo}</main>
@@ -619,7 +619,7 @@ export default function App() {
           title="Início"
           className="font-black text-lg text-white flex items-center gap-2 hover:text-brand transition-colors cursor-pointer"
         >
-          <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
+          <House className="icone text-brand text-sm" aria-hidden="true" /> Gym Wars
         </button>
         {extrasProntos ? (
           <Suspense fallback={sinoPlaceholder}>
@@ -674,7 +674,7 @@ export default function App() {
     if (perfilAnonimoFalhouNick === perfilPublicoNick) {
       return shellVisitante(
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-          <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+          <UserX className="icone text-3xl text-gray-600" aria-hidden="true" />
           <p className="text-sm text-gray-400 font-bold">Não foi possível abrir o perfil sem entrar.</p>
           <p className="text-xs text-gray-500">Faça login no Gym Wars para ver este perfil.</p>
           <button

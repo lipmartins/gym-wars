@@ -433,7 +433,7 @@ export default function EvolucaoScreen({ onNavigate }) {
           </div>
         ) : registros.length === 0 ? (
           <EstadoVazio
-            icone="fa-chart-line"
+            icone="chart-line"
             titulo="Nenhum registro de evolução ainda."
             texto="Tire ou envie sua primeira sequência de fotos acima. Os registros aparecem aqui, com data e peso, para você comparar sua evolução ao longo do tempo."
           />

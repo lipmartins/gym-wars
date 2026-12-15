@@ -95,8 +95,8 @@ const TITULO_COMPLEMENTOS = [
   'da Força', 'do Ritmo', 'da Persistência', 'do Novo Ciclo',
 ]
 const TITULO_ICONES = [
-  'fa-crown', 'fa-medal', 'fa-shield-halved', 'fa-dumbbell', 'fa-star',
-  'fa-fire', 'fa-bolt', 'fa-gem', 'fa-trophy', 'fa-sun',
+  'crown', 'medal', 'shield-half', 'dumbbell', 'star',
+  'flame', 'zap', 'gem', 'trophy', 'sun',
 ]
 
 // Banners: nome composto + símbolo (emoji) sobre o degradê da paleta.
@@ -107,7 +107,7 @@ const BANNER_NOMES = [
   'Terra Prometida', 'Vigia', 'Trono', 'Eclipse',
 ]
 const BANNER_SIMBOLOS = ['☀️', '🌅', '🦁', '🐺', '🦅', '🐉', '⚔️', '🛡️', '🏔️', '🌊', '🔥', '❄️', '🌙', '⭐', '👑', '💎', '🦍', '🐂', '🌋', '🎯']
-const BANNER_ICONES = ['fa-image', 'fa-sun', 'fa-mountain', 'fa-shield-halved', 'fa-crown', 'fa-star']
+const BANNER_ICONES = ['image', 'sun', 'mountain', 'shield-half', 'crown', 'star']
 
 // Molduras: sufixo de nobreza sobre a cor da paleta.
 const MOLDURA_SUFIXOS = [
@@ -242,7 +242,7 @@ function gerarDoTipo(dataStr, tipo) {
       return montar(slot, {
         nome: `Tema ${p.nome}`,
         descricao: descricaoExclusiva(dataStr, 'Cor de destaque única para o app inteiro.'),
-        icone: 'fa-palette',
+        icone: 'palette',
         cor: p.cor,
       })
     })
@@ -256,7 +256,7 @@ function gerarDoTipo(dataStr, tipo) {
       return montar(slot, {
         nome: `Moldura ${p.nome} ${sufixos[i]}`,
         descricao: descricaoExclusiva(dataStr, 'Um anel único ao redor do seu avatar.'),
-        icone: 'fa-circle',
+        icone: 'circle',
         cor: p.cor,
       })
     })
@@ -268,7 +268,7 @@ function gerarDoTipo(dataStr, tipo) {
       return montar(slot, {
         nome: `Nick ${p.nome}`,
         descricao: descricaoExclusiva(dataStr, 'Seu @nickname numa cor que não volta.'),
-        icone: 'fa-font',
+        icone: 'type',
         cor: p.cor,
       })
     })

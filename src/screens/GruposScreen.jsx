@@ -27,6 +27,7 @@ import {
 } from '../utils/convitesCla'
 import Modal from '../components/Modal'
 import EstadoVazio from '../components/EstadoVazio'
+import { LogOut, Mail, MailOpen, Shield, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react'
 
 export default function GruposScreen({ onNavigate }) {
   const { user, usuarioDados } = useAuth()
@@ -453,14 +454,14 @@ export default function GruposScreen({ onNavigate }) {
   return (
     <section className="space-y-4">
       <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
-        <i className="fa-solid fa-shield-cat"></i> Clãs & Grupos
+        <Shield className="icone" aria-hidden="true" /> Clãs & Grupos
       </h2>
 
       {/* Convites recebidos para entrar em clãs */}
       {convitesVisiveis.length > 0 && (
         <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
           <h3 className="font-bold text-white text-sm flex items-center gap-2">
-            <i className="fa-solid fa-envelope-open-text text-brand"></i> Convites para clãs
+            <MailOpen className="icone text-brand" aria-hidden="true" /> Convites para clãs
           </h3>
           <div className="space-y-2">
             {convitesVisiveis.map((convite) => {
@@ -538,7 +539,7 @@ export default function GruposScreen({ onNavigate }) {
           </div>
         ) : grupos.length === 0 ? (
           <EstadoVazio
-            icone="fa-shield"
+            icone="shield"
             titulo="Você ainda não participa de nenhum clã."
             texto="Crie o seu clã aqui em cima e convide seus amigos, ou peça um convite para entrar no clã de alguém. O chat e os desafios do grupo aparecem aqui."
             acaoLabel="Criar meu clã"
@@ -573,7 +574,7 @@ export default function GruposScreen({ onNavigate }) {
                         onClick={() => setGrupoSelecionado(isSelected ? null : grupo)}
                         className="bg-gray-800 text-gray-300 text-xs px-3 py-1.5 rounded-lg border border-gray-700 hover:text-white"
                       >
-                        <i className="fa-solid fa-users-gear mr-1"></i>
+                        <UsersRound className="icone mr-1" aria-hidden="true" />
                         {isSelected ? 'Ocultar' : 'Membros'}
                       </button>
 
@@ -603,7 +604,7 @@ export default function GruposScreen({ onNavigate }) {
                       {souCriador && (
                       <div className="space-y-2">
                         <p className="text-xs font-bold text-brand flex items-center gap-1">
-                          <i className="fa-solid fa-user-plus"></i> Convidar Amigos Rápidos:
+                          <UserPlus className="icone" aria-hidden="true" /> Convidar Amigos Rápidos:
                         </p>
                         {meusAmigosDetalhe.length === 0 ? (
                           <p className="text-[11px] text-gray-500 italic">Você não tem amigos adicionados ainda.</p>
@@ -644,7 +645,7 @@ export default function GruposScreen({ onNavigate }) {
                       {souCriador && convitesEnviados.length > 0 && (
                         <div className="space-y-2">
                           <p className="text-xs font-bold text-brand flex items-center gap-1">
-                            <i className="fa-solid fa-envelope"></i> Convites enviados:
+                            <Mail className="icone" aria-hidden="true" /> Convites enviados:
                           </p>
                           <div className="space-y-1.5">
                             {convitesEnviados.map((convite) => {
@@ -749,7 +750,7 @@ export default function GruposScreen({ onNavigate }) {
                                   className="text-red-400 hover:text-red-300 text-[11px]"
                                   title="Remover do Clã"
                                 >
-                                  <i className="fa-solid fa-user-minus"></i> Remover
+                                  <UserMinus className="icone" aria-hidden="true" /> Remover
                                 </button>
                               )}
                             </div>
@@ -764,7 +765,7 @@ export default function GruposScreen({ onNavigate }) {
                         onClick={() => handleSairDoCla(grupo)}
                         className="w-full bg-red-500/10 text-red-400 border border-red-500/30 font-bold text-xs px-3 py-2.5 rounded-lg hover:bg-red-500/20 flex items-center justify-center gap-1.5"
                       >
-                        <i className="fa-solid fa-right-from-bracket"></i> Sair do clã
+                        <LogOut className="icone" aria-hidden="true" /> Sair do clã
                       </button>
 
                       {/* Apagar o clã: só o líder, com rótulo, dentro do
@@ -775,7 +776,7 @@ export default function GruposScreen({ onNavigate }) {
                           onClick={() => handleApagarGrupo(grupo)}
                           className="w-full bg-red-500 text-white font-bold text-xs px-3 py-2.5 rounded-lg hover:bg-red-600 flex items-center justify-center gap-1.5"
                         >
-                          <i className="fa-solid fa-trash"></i> Apagar clã
+                          <Trash2 className="icone" aria-hidden="true" /> Apagar clã
                         </button>
                       )}
 

@@ -6,6 +6,8 @@ import { db } from '../firebase'
 import { todayISO } from '../lib/constants'
 import { CONQUISTAS, gerarIdConquistas, filtrarConquistasValidas } from '../utils/rpg'
 import { notificarConquista } from '../utils/notificacoes'
+import { ArrowLeft, CircleCheck, Trophy } from 'lucide-react'
+import Icone from '../components/Icone'
 
 // Tela de conquistas (troféus): mostra as 8 conquistas do app,
 // desbloqueia as que o usuário já atingiu, persiste no Firestore
@@ -91,7 +93,7 @@ export default function ConquistasScreen({ onNavigate }) {
       {/* Cabeçalho */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <h2 className="font-bold text-lg text-white flex items-center gap-2">
-          <i className="fa-solid fa-trophy text-brand"></i> Conquistas
+          <Trophy className="icone text-brand" aria-hidden="true" /> Conquistas
         </h2>
         <p className="text-sm text-gray-400">
           {desbloqueadas.length} de {CONQUISTAS.length} conquistas desbloqueadas
@@ -114,7 +116,7 @@ export default function ConquistasScreen({ onNavigate }) {
               className={`bg-cardBg p-4 rounded-xl border border-gray-800 flex items-center gap-4 ${desbloqueada ? '' : 'opacity-50'}`}
             >
               <span className={`text-2xl w-10 text-center ${desbloqueada ? conquista.cor : 'text-gray-500'}`}>
-                <i className={`fa-solid ${desbloqueada ? conquista.icone : 'fa-lock'}`}></i>
+                <Icone nome={desbloqueada ? conquista.icone : 'lock'} />
               </span>
               <div className="flex-1 min-w-0">
                 <h3 className={`font-bold text-sm ${desbloqueada ? 'text-white' : 'text-gray-400'}`}>
@@ -124,7 +126,7 @@ export default function ConquistasScreen({ onNavigate }) {
               </div>
               {desbloqueada && (
                 <span className="text-emerald-400 text-sm shrink-0">
-                  <i className="fa-solid fa-circle-check"></i>
+                  <CircleCheck className="icone" aria-hidden="true" />
                 </span>
               )}
             </div>
@@ -137,7 +139,7 @@ export default function ConquistasScreen({ onNavigate }) {
         onClick={() => onNavigate && onNavigate('perfil')}
         className="w-full bg-gray-900/50 border border-gray-800 font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 text-gray-200 hover:border-brand transition-colors"
       >
-        <i className="fa-solid fa-arrow-left text-brand"></i> Voltar para o perfil
+        <ArrowLeft className="icone text-brand" aria-hidden="true" /> Voltar para o perfil
       </button>
     </section>
   )

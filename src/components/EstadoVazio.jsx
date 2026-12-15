@@ -1,4 +1,5 @@
 import React from 'react'
+import { Camera, ChartLine, MessageCircle, Shield, Store, Users } from 'lucide-react'
 
 // Estado vazio padrão do Gym Wars (mesmo visual do ranking sem amigos,
 // que foi o exemplo aprovado): ícone, título curto, explicação do que
@@ -7,14 +8,26 @@ import React from 'react'
 // carregar — carregando e vazio de verdade são coisas diferentes.
 //
 // <EstadoVazio
-//   icone="fa-shield"
+//   icone="shield"
 //   titulo="Você ainda não participa de nenhum clã."
 //   texto="Crie o seu ou peça um convite..."
 //   acaoLabel="Criar meu clã"
 //   onAcao={...}
 // />
 // `simples` tira o cartão (para dentro de modal ou de outro card).
+// O mapa é enxuto de propósito: este componente entra na abertura
+// (via Home), então só carrega os desenhos que os chamadores usam.
+const ICONES = {
+  camera: Camera,
+  'chart-line': ChartLine,
+  'message-circle': MessageCircle,
+  shield: Shield,
+  store: Store,
+  users: Users,
+}
+
 export default function EstadoVazio({ icone, titulo, texto, acaoLabel, onAcao, simples = false }) {
+  const Desenho = ICONES[icone]
   return (
     <div
       className={
@@ -23,7 +36,7 @@ export default function EstadoVazio({ icone, titulo, texto, acaoLabel, onAcao, s
           : 'bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2'
       }
     >
-      {icone && <i className={`fa-solid ${icone} text-3xl text-gray-600 block`}></i>}
+      {Desenho && <Desenho className="icone text-3xl text-gray-600 block mx-auto" aria-hidden="true" />}
       <p className="text-sm text-gray-400 font-bold">{titulo}</p>
       {texto && <p className="text-xs text-gray-500">{texto}</p>}
       {acaoLabel && onAcao && (

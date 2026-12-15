@@ -1,4 +1,5 @@
 import React from 'react'
+import { Dumbbell, House, ShieldHalf, Target, Trophy, User, Users } from 'lucide-react'
 
 // Menu inferior: Início (onde fica o check-in diário) + os 5 atalhos
 // do vídeo antigo (Perfil, Evolução, Treino, Amigos e Clãs).
@@ -10,13 +11,13 @@ import React from 'react'
 // primeiro item para a Home — e o check-in — estarem sempre a 1 toque.
 export default function BottomNav({ abaAtiva, onNavigate }) {
   const abas = [
-    { id: 'home', label: 'Início', icon: 'fa-house' },
-    { id: 'perfil', label: 'Perfil', icon: 'fa-user' },
-    { id: 'evolucao', label: 'Evolução', icon: 'fa-bullseye' },
-    { id: 'treinos', label: 'Treino', icon: 'fa-dumbbell' },
-    { id: 'ranking', label: 'Ranking', icon: 'fa-trophy' },
-    { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
-    { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
+    { id: 'home', label: 'Início', icon: House },
+    { id: 'perfil', label: 'Perfil', icon: User },
+    { id: 'evolucao', label: 'Evolução', icon: Target },
+    { id: 'treinos', label: 'Treino', icon: Dumbbell },
+    { id: 'ranking', label: 'Ranking', icon: Trophy },
+    { id: 'amigos', label: 'Amigos', icon: Users },
+    { id: 'grupos', label: 'Clãs', icon: ShieldHalf },
   ]
 
   return (
@@ -32,7 +33,7 @@ export default function BottomNav({ abaAtiva, onNavigate }) {
               isActive ? 'text-brand font-bold' : 'text-gray-400 hover:text-white'
             }`}
           >
-            <i className={`fa-solid ${aba.icon} text-base`}></i>
+            <aba.icon className="icone text-base" aria-hidden="true" />
             <span>{aba.label}</span>
           </button>
         )

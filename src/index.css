@@ -2,6 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Ícones lucide que substituíram a fonte de ícones antiga: o tamanho
+   segue o font-size do contexto (classes text-*), como acontecia com
+   o glifo da fonte, e o traço um pouco mais grosso aproxima o peso
+   dos símbolos sólidos de antes. Quem já usava lucide com w-/h-
+   explícitos não usa esta classe e não muda. */
+.icone {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+  stroke-width: 2.5;
+}
+
 /* Cor de destaque do app (verde padrão). O AuthContext atualiza esta
    variável com a cor do tema equipado na Loja (ex.: Tema Fogo vira
    239 68 68) e o `brand` do Tailwind lê daqui — por isso o tema muda

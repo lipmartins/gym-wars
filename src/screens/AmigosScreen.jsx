@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { QrCode, ScanLine, Copy, Check, X, Image } from 'lucide-react'
+import { QrCode, ScanLine, Copy, Check, X, Image, ChevronRight, HandFist, Heart, MessageCircle, MessagesSquare, Search, Send, Trash2, UserPlus, Users } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
 import { notificarConviteAmizade, assinarNotificacoes, marcarTodasComoLidas } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
@@ -670,7 +670,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-heart"></i> Feed
+          <Heart className="icone" fill="currentColor" aria-hidden="true" /> Feed
         </button>
 
         <button
@@ -681,7 +681,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-user-group"></i> Amigos
+          <Users className="icone" aria-hidden="true" /> Amigos
           {(solicitacoesRecebidas.length > 0) && (
             <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
               {solicitacoesRecebidas.length}
@@ -697,7 +697,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-comments"></i> Mensagens
+          <MessagesSquare className="icone" aria-hidden="true" /> Mensagens
           {(notificacoesMensagem.length > 0) && (
             <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
               {notificacoesMensagem.length}
@@ -730,7 +730,7 @@ export default function AmigosScreen({ onNavigate, context }) {
             onClick={() => onNavigate && onNavigate('convite')}
             className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all"
           >
-            <i className="fa-solid fa-user-plus"></i> Convidar amigos — ganhe 100 moedas por indicação
+            <UserPlus className="icone" aria-hidden="true" /> Convidar amigos — ganhe 100 moedas por indicação
           </button>
 
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
@@ -748,7 +748,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                 }}
                 className="w-full bg-gray-900 border border-gray-700 p-2.5 pl-8 rounded-lg text-xs text-white focus:outline-none focus:border-brand"
               />
-              <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-500 text-xs"></i>
+              <Search className="icone absolute left-3 top-3 text-gray-500 text-xs" aria-hidden="true" />
             </div>
 
             {nickBusca.trim() !== '' && (
@@ -890,7 +890,7 @@ export default function AmigosScreen({ onNavigate, context }) {
           {solicitacoesRecebidas.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-brand text-xs flex items-center gap-1">
-                <i className="fa-solid fa-user-plus"></i> Solicitações Recebidas ({solicitacoesRecebidas.length})
+                <UserPlus className="icone" aria-hidden="true" /> Solicitações Recebidas ({solicitacoesRecebidas.length})
               </h3>
               <div className="space-y-2">
                 {solicitacoesRecebidas.map((solic) => (
@@ -915,7 +915,7 @@ export default function AmigosScreen({ onNavigate, context }) {
           {solicitacoesEnviadas.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-yellow-400 text-xs flex items-center gap-1">
-                <i className="fa-solid fa-paper-plane"></i> Solicitações Enviadas ({solicitacoesEnviadas.length})
+                <Send className="icone" aria-hidden="true" /> Solicitações Enviadas ({solicitacoesEnviadas.length})
               </h3>
               <div className="space-y-2">
                 {solicitacoesEnviadas.map((solic) => (
@@ -926,7 +926,7 @@ export default function AmigosScreen({ onNavigate, context }) {
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[10px] font-semibold bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2.5 py-1 rounded-md whitespace-nowrap shrink-0">Pendente</span>
                       <button onClick={() => handleRemoverSolicitacao(solic.id)} className="bg-gray-800 text-gray-400 font-bold text-[11px] px-2 py-1 rounded-lg border border-gray-700 hover:text-red-400 shrink-0">
-                        <i className="fa-solid fa-xmark"></i>
+                        <X className="icone" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -942,14 +942,14 @@ export default function AmigosScreen({ onNavigate, context }) {
                 onClick={() => onNavigate('duelos')}
                 className="text-[11px] font-bold text-brand flex items-center gap-1 hover:underline"
               >
-                <i className="fa-solid fa-hand-fist"></i> Meus duelos
+                <HandFist className="icone" aria-hidden="true" /> Meus duelos
               </button>
             </div>
             {carregandoAmigos ? (
               <p className="text-xs text-gray-500 italic">Carregando amigos...</p>
             ) : amigosDetalhes.length === 0 ? (
               <EstadoVazio
-                icone="fa-user-group"
+                icone="users"
                 titulo="Você ainda não tem amigos adicionados."
                 texto="Procure pelo @nickname ou leia o QR Code de um amigo aqui em cima. Com amigos, você disputa o ranking, duelos e o feed de check-ins."
                 acaoLabel="Procurar amigos"
@@ -991,14 +991,14 @@ export default function AmigosScreen({ onNavigate, context }) {
                             : 'bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30'
                         }`}
                       >
-                        <i className="fa-solid fa-hand-fist"></i>
+                        <HandFist className="icone" aria-hidden="true" />
                         {desafiandoUid === amigo.id ? 'Enviando...' : duelosAtivosUids.has(amigo.id) ? 'Duelo ativo' : 'Desafiar'}
                       </button>
                       <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1 whitespace-nowrap shrink-0">
-                        <i className="fa-solid fa-comment"></i> Chat
+                        <MessageCircle className="icone" aria-hidden="true" /> Chat
                       </button>
                       <button onClick={() => handleExcluirAmigo(amigo.id, nomeExibicao(amigo))} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs shrink-0">
-                        <i className="fa-solid fa-trash"></i>
+                        <Trash2 className="icone" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -1016,7 +1016,7 @@ export default function AmigosScreen({ onNavigate, context }) {
             <p className="text-xs text-gray-500 italic">Carregando conversas...</p>
           ) : amigosDetalhes.length === 0 ? (
             <EstadoVazio
-              icone="fa-comment"
+              icone="message-circle"
               titulo="Nenhuma conversa ainda."
               texto="Adicione amigos primeiro — depois é só tocar num amigo para conversar aqui."
               acaoLabel="Adicionar amigos"
@@ -1024,7 +1024,7 @@ export default function AmigosScreen({ onNavigate, context }) {
             />
           ) : conversasVisiveis.length === 0 ? (
             <EstadoVazio
-              icone="fa-comment"
+              icone="message-circle"
               titulo="Nenhuma conversa ativa."
               texto="Toque num amigo para começar uma conversa. Conversas apagadas voltam a aparecer quando chegar uma mensagem nova."
               acaoLabel="Ver amigos"
@@ -1049,9 +1049,9 @@ export default function AmigosScreen({ onNavigate, context }) {
                       title="Apagar conversa só para mim"
                       className="text-red-400/70 hover:text-red-400 text-xs p-2"
                     >
-                      <i className="fa-solid fa-trash"></i>
+                      <Trash2 className="icone" aria-hidden="true" />
                     </button>
-                    <i className="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+                    <ChevronRight className="icone text-xs text-gray-500" aria-hidden="true" />
                   </div>
                 </div>
               ))}

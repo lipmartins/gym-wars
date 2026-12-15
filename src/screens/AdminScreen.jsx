@@ -3,6 +3,7 @@ import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { calcularProgressoRPG, diasAtrasISO, isAdminUid } from '../lib/constants'
+import { ArrowLeft, ShieldCheck, ShieldHalf } from 'lucide-react'
 
 // Painel do admin — SÓ para o dono do app (Filipe, @lipmartins).
 // Mostra quem usa o app: total de usuários, ativos nos últimos 7 e 30
@@ -88,7 +89,7 @@ export default function AdminScreen({ onNavigate }) {
     return (
       <section className="space-y-5 fade-in">
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-          <i className="fa-solid fa-shield-halved text-3xl text-gray-600"></i>
+          <ShieldHalf className="icone text-3xl text-gray-600" aria-hidden="true" />
           <p className="text-sm text-gray-400 font-bold">Página não encontrada.</p>
           <button
             onClick={() => onNavigate && onNavigate('home')}
@@ -115,7 +116,7 @@ export default function AdminScreen({ onNavigate }) {
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-brand flex items-center gap-2">
-          <i className="fa-solid fa-user-shield"></i> Painel do Admin
+          <ShieldCheck className="icone" aria-hidden="true" /> Painel do Admin
         </h2>
         <p className="text-xs text-gray-400">
           Quem usa o Gym Wars. Só você vê estes números — nenhum outro usuário tem acesso a esta tela.
@@ -205,7 +206,7 @@ export default function AdminScreen({ onNavigate }) {
         onClick={() => onNavigate && onNavigate('perfil')}
         className="w-full bg-gray-900/60 border border-gray-800 rounded-xl p-3 text-sm font-bold text-gray-200 hover:border-brand transition-colors"
       >
-        <i className="fa-solid fa-arrow-left text-brand"></i> Voltar ao perfil
+        <ArrowLeft className="icone text-brand" aria-hidden="true" /> Voltar ao perfil
       </button>
     </section>
   )

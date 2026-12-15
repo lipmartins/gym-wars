@@ -11,6 +11,7 @@ import { BONUS_VENCEDOR_DUELO, STATUS_DUELO } from '../utils/duelosConstantes'
 // utils/duelos (transações do duelo) só entra por import dinâmico ao
 // responder — o popup em si só precisa das constantes e da consulta.
 import { semanaId } from '../utils/semana'
+import { CalendarDays, ChartLine, HandFist, Trophy } from 'lucide-react'
 
 // Pop-ups de duelo (pedido do Filipe, 11 dez 2026):
 // 1) ModalDesafiarDuelo — ao tocar em "Desafiar", explica os benefícios
@@ -24,27 +25,27 @@ import { semanaId } from '../utils/semana'
 function BeneficiosDuelo() {
   const itens = [
     {
-      icone: 'fa-solid fa-calendar-week',
+      icone: CalendarDays,
       texto: 'Disputa de segunda a domingo: vence quem ganhar mais XP na semana (check-ins, metas, tudo conta).',
     },
     {
-      icone: 'fa-solid fa-trophy',
+      icone: Trophy,
       texto: `O vencedor leva +${BONUS_VENCEDOR_DUELO} XP de bônus no fim da semana. Empate, ninguém leva.`,
     },
     {
-      icone: 'fa-solid fa-chart-line',
+      icone: ChartLine,
       texto: 'Placar ao vivo na tela de Duelos, para acompanhar quem está na frente.',
     },
     {
-      icone: 'fa-solid fa-hand-fist',
+      icone: HandFist,
       texto: 'Só 1 duelo por amigo a cada semana — escolha bem o oponente!',
     },
   ]
   return (
     <ul className="space-y-2.5 text-left">
       {itens.map((item) => (
-        <li key={item.icone} className="flex items-start gap-2.5">
-          <i className={`${item.icone} text-brand text-sm mt-0.5 w-4 text-center shrink-0`}></i>
+        <li key={item.texto} className="flex items-start gap-2.5">
+          <item.icone className="w-4 h-4 text-brand mt-0.5 shrink-0" aria-hidden="true" />
           <span className="text-xs text-gray-300 leading-relaxed">{item.texto}</span>
         </li>
       ))}
@@ -119,7 +120,7 @@ export function ModalDesafiarDuelo({ amigo, enviando = false, onDesafiar, onCanc
             disabled={enviando}
             className="flex-1 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
-            <i className="fa-solid fa-hand-fist"></i>
+            <HandFist className="icone" aria-hidden="true" />
             {enviando ? 'Enviando...' : 'Desafiar'}
           </button>
         </div>
@@ -260,7 +261,7 @@ export function PopupConviteDuelo() {
             disabled={respondendo}
             className="flex-1 bg-brand text-black font-bold text-sm px-4 py-3 rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
-            <i className="fa-solid fa-hand-fist"></i>
+            <HandFist className="icone" aria-hidden="true" />
             {respondendo ? 'Respondendo...' : 'Aceitar'}
           </button>
         </div>

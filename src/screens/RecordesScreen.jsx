@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { EXERCICIO_CATEGORIAS } from '../lib/constants'
 import { listarRecordes, formatarCarga, formatarDataRecorde } from '../utils/recordes'
+import { ArrowLeft, LoaderCircle, Trophy } from 'lucide-react'
+import Icone from '../components/Icone'
 
 // Tela "Meus Recordes": lista os recordes pessoais agrupados por
 // categoria. Os recordes vivem na subcoleção `users/{uid}/recordes`
@@ -70,7 +72,7 @@ export default function RecordesScreen({ onNavigate }) {
     <section className="space-y-4 pb-10 fade-in">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-brand">
-          <i className="fa-solid fa-trophy mr-2"></i> Meus Recordes
+          <Trophy className="icone mr-2" aria-hidden="true" /> Meus Recordes
         </h2>
         <span className="text-xs text-gray-400">{recordes.length} {recordes.length === 1 ? 'recorde' : 'recordes'}</span>
       </div>
@@ -82,12 +84,12 @@ export default function RecordesScreen({ onNavigate }) {
       {carregando ? (
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center">
           <p className="text-sm text-gray-400">
-            <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> Carregando recordes...
+            <LoaderCircle className="icone mr-2 animate-spin" aria-hidden="true" /> Carregando recordes...
           </p>
         </div>
       ) : recordes.length === 0 ? (
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-          <p className="text-3xl text-brand"><i className="fa-solid fa-trophy"></i></p>
+          <p className="text-3xl text-brand"><Trophy className="icone" aria-hidden="true" /></p>
           <p className="text-sm font-bold text-white">Nenhum recorde ainda</p>
           <p className="text-xs text-gray-400">
             Vá até o treino do dia, toque em "Registrar carga" num exercício e salve sua carga.
@@ -102,11 +104,11 @@ export default function RecordesScreen({ onNavigate }) {
         </div>
       ) : (
         grupos.map(({ categoria, lista }) => {
-          const cat = categorias[categoria] || { label: 'Outros', icon: 'fa-dumbbell', color: 'text-gray-400' }
+          const cat = categorias[categoria] || { label: 'Outros', icon: 'dumbbell', color: 'text-gray-400' }
           return (
             <div key={categoria} className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
               <h3 className="font-bold text-sm text-brand">
-                <i className={`fa-solid ${cat.icon} ${cat.color} mr-2`}></i> {cat.label}
+                <Icone nome={cat.icon} className={`${cat.color} mr-2`} /> {cat.label}
               </h3>
               <div className="space-y-1">
                 {lista.map((rec) => (
@@ -137,7 +139,7 @@ export default function RecordesScreen({ onNavigate }) {
         onClick={() => onNavigate && onNavigate('treino')}
         className="w-full bg-gray-900/50 border border-gray-800 font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 text-gray-200 hover:border-brand transition-colors cursor-pointer"
       >
-        <i className="fa-solid fa-arrow-left text-brand"></i> Voltar para o treino
+        <ArrowLeft className="icone text-brand" aria-hidden="true" /> Voltar para o treino
       </button>
     </section>
   )

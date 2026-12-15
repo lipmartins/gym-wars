@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
+import { CircleCheck, CircleX, Info } from 'lucide-react'
 
 const ToastContext = createContext(null)
 
@@ -34,21 +35,24 @@ export function ToastProvider({ children }) {
   }
 
   const icons = { 
-    success: 'fa-circle-check', 
-    error: 'fa-circle-xmark', 
-    info: 'fa-circle-info' 
+    success: CircleCheck, 
+    error: CircleX, 
+    info: Info 
   }
 
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
       <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-xs pointer-events-none">
-        {toasts.map((t) => (
-          <div key={t.id} className={`fade-in ${styles[t.type]} font-bold text-sm px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 pointer-events-auto`}>
-            <i className={`fa-solid ${icons[t.type]}`}></i>
-            <span>{t.message}</span>
-          </div>
-        ))}
+        {toasts.map((t) => {
+          const IconeToast = icons[t.type]
+          return (
+            <div key={t.id} className={`fade-in ${styles[t.type]} font-bold text-sm px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 pointer-events-auto`}>
+              <IconeToast className="icone" aria-hidden="true" />
+              <span>{t.message}</span>
+            </div>
+          )
+        })}
       </div>
     </ToastContext.Provider>
   )

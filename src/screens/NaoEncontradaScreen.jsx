@@ -1,4 +1,5 @@
 import React from 'react'
+import { Compass } from 'lucide-react'
 
 // Página 404: endereço inexistente dentro do app. Mantém o visual das
 // outras telas (cartão escuro, destaque verde) e oferece o caminho de
@@ -8,7 +9,7 @@ export default function NaoEncontradaScreen({ onNavigate, logado }) {
   return (
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-3">
-        <i className="fa-solid fa-compass text-4xl text-gray-600"></i>
+        <Compass className="icone text-4xl text-gray-600" aria-hidden="true" />
         <h2 className="text-lg font-black text-white">Página não encontrada</h2>
         <p className="text-sm text-gray-400 leading-relaxed">
           Esse endereço não existe no Gym Wars. Confira o link ou volte

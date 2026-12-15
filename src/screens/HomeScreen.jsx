@@ -20,6 +20,7 @@ import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { isMetaConcluida } from '../utils/metasEstado'
 import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../firebase'
+import { Brain, Camera, Check, Coins, Dumbbell, Flame, HeartPulse, Info, ListChecks, LoaderCircle, LocateFixed, Lock, MapPin, Share2, ShieldHalf, SwitchCamera, Target, Trash2, Trophy, X } from 'lucide-react'
 
 // Ranking da Home em memória entre visitas à aba: voltar para a Home
 // mostra a lista anterior na hora e atualiza atrás.
@@ -621,14 +622,14 @@ export default function HomeScreen({ onNavigate }) {
               </div>
               <div className="text-right">
                 <span className="text-xs font-bold text-orange-400 block">
-                  <i className="fa-solid fa-fire"></i> {usuarioDados?.streak || 0} {(usuarioDados?.streak || 0) === 1 ? 'dia' : 'dias'}
+                  <Flame className="icone" aria-hidden="true" /> {usuarioDados?.streak || 0} {(usuarioDados?.streak || 0) === 1 ? 'dia' : 'dias'}
                 </span>
                 <span className="text-[11px] font-bold text-yellow-400 block">
-                  <i className="fa-solid fa-coins"></i> {usuarioDados?.moedas || 0} {(usuarioDados?.moedas || 0) === 1 ? 'moeda' : 'moedas'}
+                  <Coins className="icone" aria-hidden="true" /> {usuarioDados?.moedas || 0} {(usuarioDados?.moedas || 0) === 1 ? 'moeda' : 'moedas'}
                 </span>
                 {(usuarioDados?.escudos || 0) > 0 && (
                   <span className="text-[11px] font-bold text-sky-400 block">
-                    <i className="fa-solid fa-shield-halved"></i> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
+                    <ShieldHalf className="icone" aria-hidden="true" /> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
                   </span>
                 )}
                 <span className="text-[10px] text-gray-500">Sequência Atual</span>
@@ -650,19 +651,19 @@ export default function HomeScreen({ onNavigate }) {
         <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-800/80 text-center text-xs">
           <div className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
             <span className="text-red-400 font-bold block">
-              <i className="fa-solid fa-dumbbell"></i> {usuarioDados?.forca || 0}
+              <Dumbbell className="icone" aria-hidden="true" /> {usuarioDados?.forca || 0}
             </span>
             <span className="text-[9px] text-gray-500 uppercase">Força</span>
           </div>
           <div className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
             <span className="text-blue-400 font-bold block">
-              <i className="fa-solid fa-heart-pulse"></i> {usuarioDados?.resistencia || 0}
+              <HeartPulse className="icone" aria-hidden="true" /> {usuarioDados?.resistencia || 0}
             </span>
             <span className="text-[9px] text-gray-500 uppercase">Resistência</span>
           </div>
           <div className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
             <span className="text-purple-400 font-bold block">
-              <i className="fa-solid fa-brain"></i> {usuarioDados?.disciplina || 0}
+              <Brain className="icone" aria-hidden="true" /> {usuarioDados?.disciplina || 0}
             </span>
             <span className="text-[9px] text-gray-500 uppercase">Disciplina</span>
           </div>
@@ -714,9 +715,9 @@ export default function HomeScreen({ onNavigate }) {
                 className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {uploading ? (
-                  <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Enviando...</>
+                  <><LoaderCircle className="icone mr-1 animate-spin" aria-hidden="true" /> Enviando...</>
                 ) : (
-                  <><i className="fa-solid fa-check mr-1"></i> Usar esta foto</>
+                  <><Check className="icone mr-1" aria-hidden="true" /> Usar esta foto</>
                 )}
               </button>
               <button
@@ -724,7 +725,7 @@ export default function HomeScreen({ onNavigate }) {
                 disabled={uploading}
                 className="flex-1 bg-gray-800 border border-gray-700 text-white font-bold p-3 rounded-lg text-sm hover:bg-gray-700 transition-all disabled:opacity-50 cursor-pointer"
               >
-                <i className="fa-solid fa-camera-rotate mr-1"></i> Tirar outra
+                <SwitchCamera className="icone mr-1" aria-hidden="true" /> Tirar outra
               </button>
             </div>
           </div>
@@ -736,14 +737,14 @@ export default function HomeScreen({ onNavigate }) {
               disabled
               className="w-full bg-gray-800/50 border border-gray-700 text-gray-400 font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 cursor-not-allowed"
             >
-              <i className="fa-solid fa-lock text-brand"></i> Check-in de Hoje Concluído! (Liberado Amanhã)
+              <Lock className="icone text-brand" aria-hidden="true" /> Check-in de Hoje Concluído! (Liberado Amanhã)
             </button>
             {fotoCheckinURL && (
               <button
                 onClick={abrirModalCompartilhar}
                 className="w-full text-brand text-xs font-bold py-2 rounded-lg hover:bg-brand/10 transition-all cursor-pointer"
               >
-                <i className="fa-solid fa-share-nodes mr-1"></i> Compartilhar nos grupos
+                <Share2 className="icone mr-1" aria-hidden="true" /> Compartilhar nos grupos
               </button>
             )}
           </div>
@@ -755,11 +756,11 @@ export default function HomeScreen({ onNavigate }) {
               className="w-full bg-brand/10 border border-brand text-brand font-bold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:bg-brand hover:text-black transition-all disabled:opacity-50 cursor-pointer"
             >
               {uploading ? (
-                <><i className="fa-solid fa-spinner fa-spin"></i> Enviando...</>
+                <><LoaderCircle className="icone animate-spin" aria-hidden="true" /> Enviando...</>
               ) : obtendoLocalizacao ? (
-                <><i className="fa-solid fa-location-crosshairs fa-spin"></i> Obtendo localização...</>
+                <><LocateFixed className="icone animate-spin" aria-hidden="true" /> Obtendo localização...</>
               ) : (
-                <><i className="fa-solid fa-camera"></i> Foto na Academia • +{CHECKIN_XP} XP</>
+                <><Camera className="icone" aria-hidden="true" /> Foto na Academia • +{CHECKIN_XP} XP</>
               )}
             </button>
             <p className="text-[11px] text-gray-500 text-center">+10 Força • +5 Resistência • +3 Disciplina</p>
@@ -769,13 +770,13 @@ export default function HomeScreen({ onNavigate }) {
         {/* Selo de verificação do check-in de hoje */}
         {checkinHojeVerificado && (
           <p className="text-xs text-brand font-semibold flex items-center gap-1.5 bg-brand/10 border border-brand/40 rounded-lg px-3 py-2">
-            <i className="fa-solid fa-location-dot"></i>
+            <MapPin className="icone" aria-hidden="true" />
             Check-in verificado na academia{academia?.nome ? ` • ${academia.nome}` : ''}
           </p>
         )}
         {checkinFeitoHoje && !checkinHojeVerificado && (
           <p className="text-xs text-gray-400 font-semibold flex items-center gap-1.5 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2">
-            <i className="fa-solid fa-location-dot"></i>
+            <MapPin className="icone" aria-hidden="true" />
             Check-in de hoje sem verificação de localização
           </p>
         )}
@@ -785,7 +786,7 @@ export default function HomeScreen({ onNavigate }) {
           onClick={abrirModalAcademia}
           className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-3 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand/50 transition-all cursor-pointer"
         >
-          <i className="fa-solid fa-location-dot text-brand"></i>
+          <MapPin className="icone text-brand" aria-hidden="true" />
           {academia?.nome ? `Minha Academia: ${academia.nome}` : 'Minha Academia — cadastrar para verificar o check-in'}
         </button>
       </div>
@@ -794,11 +795,11 @@ export default function HomeScreen({ onNavigate }) {
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-cardBg p-4 rounded-xl border border-gray-800 text-left">
           <p className="text-xs text-gray-400 font-bold mb-1">
-            <i className="fa-solid fa-bullseye text-brand"></i> Objetivo:
+            <Target className="icone text-brand" aria-hidden="true" /> Objetivo:
           </p>
           <p className="text-xs text-brand font-semibold mb-2">{usuarioDados?.objetivo || 'Saúde'}</p>
           <p className="text-xs text-gray-400 font-bold mb-1">
-            <i className="fa-solid fa-dumbbell text-brand"></i> Treino Hoje:
+            <Dumbbell className="icone text-brand" aria-hidden="true" /> Treino Hoje:
           </p>
           <div className="text-xs text-gray-300 leading-relaxed">
             {exerciciosHoje.length === 0 ? (
@@ -810,7 +811,7 @@ export default function HomeScreen({ onNavigate }) {
         </div>
         <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
           <p className="text-xs text-gray-400 font-bold">
-            <i className="fa-solid fa-list-check text-brand"></i> Metas do Dia:
+            <ListChecks className="icone text-brand" aria-hidden="true" /> Metas do Dia:
           </p>
           <p className="text-[9px] text-gray-500">Conclua na aba Metas para ganhar XP.</p>
           <div className="space-y-1 text-[11px] text-gray-300">
@@ -824,7 +825,7 @@ export default function HomeScreen({ onNavigate }) {
                     key={m.id || m.nome}
                     className="w-full flex items-center gap-1.5 text-left rounded px-1 py-2.5"
                   >
-                    <i className={`fa-solid ${feito ? 'fa-check text-brand' : 'fa-xmark text-red-500'}`}></i>
+                    {feito ? <Check className="icone text-brand" aria-hidden="true" /> : <X className="icone text-red-500" aria-hidden="true" />}
                     <span className={feito ? 'line-through text-gray-500' : ''}>{m.nome}</span>
                     <span className="ml-auto text-[10px] text-brand font-bold shrink-0">+{m.xp} XP</span>
                   </div>
@@ -838,7 +839,7 @@ export default function HomeScreen({ onNavigate }) {
       {/* Ranking */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-trophy"></i> Ranking da Temporada
+          <Trophy className="icone" aria-hidden="true" /> Ranking da Temporada
         </h3>
         <div className="space-y-1 text-xs">
           {carregandoRanking ? (
@@ -916,21 +917,21 @@ export default function HomeScreen({ onNavigate }) {
             className="w-full bg-gray-900/50 border border-gray-800 text-gray-300 font-semibold p-3 rounded-lg text-sm flex items-center justify-center gap-2 hover:border-brand/50 transition-all disabled:opacity-50 cursor-pointer"
           >
             {capturandoLocalizacao ? (
-              <><i className="fa-solid fa-location-crosshairs fa-spin text-brand"></i> Capturando localização...</>
+              <><LocateFixed className="icone text-brand animate-spin" aria-hidden="true" /> Capturando localização...</>
             ) : (
-              <><i className="fa-solid fa-location-crosshairs text-brand"></i> Usar minha localização atual</>
+              <><LocateFixed className="icone text-brand" aria-hidden="true" /> Usar minha localização atual</>
             )}
           </button>
 
           {posicaoAcademia && (
             <p className="text-xs text-brand bg-brand/10 border border-brand/40 rounded-lg px-3 py-2 flex items-center gap-1.5">
-              <i className="fa-solid fa-check"></i>
+              <Check className="icone" aria-hidden="true" />
               Localização capturada: {posicaoAcademia.lat.toFixed(5)}, {posicaoAcademia.lng.toFixed(5)}
             </p>
           )}
 
           <p className="text-xs text-gray-400 bg-gray-900/50 border border-gray-800 rounded-lg px-3 py-2 flex items-center gap-2">
-            <i className="fa-solid fa-circle-info text-brand"></i>
+            <Info className="icone text-brand" aria-hidden="true" />
             Raio de verificação: {RAIO_VERIFICACAO_PADRAO_M} m ao redor da academia
           </p>
 
@@ -941,7 +942,7 @@ export default function HomeScreen({ onNavigate }) {
               className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50"
             >
               {salvandoAcademia ? (
-                <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Salvando...</>
+                <><LoaderCircle className="icone mr-1 animate-spin" aria-hidden="true" /> Salvando...</>
               ) : (
                 'Salvar academia'
               )}
@@ -961,7 +962,7 @@ export default function HomeScreen({ onNavigate }) {
               disabled={salvandoAcademia}
               className="w-full text-xs text-red-400 font-semibold py-1 hover:text-red-300 transition-all disabled:opacity-50"
             >
-              <i className="fa-solid fa-trash mr-1"></i> Remover academia cadastrada
+              <Trash2 className="icone mr-1" aria-hidden="true" /> Remover academia cadastrada
             </button>
           )}
         </div>
@@ -971,13 +972,13 @@ export default function HomeScreen({ onNavigate }) {
       <Modal open={shareModalOpen} onClose={() => setShareModalOpen(false)} title="Compartilhar check-in">
         {carregandoGrupos ? (
           <p className="text-xs text-gray-500 text-center py-2">
-            <i className="fa-solid fa-spinner fa-spin mr-1"></i> Carregando seus grupos...
+            <LoaderCircle className="icone mr-1 animate-spin" aria-hidden="true" /> Carregando seus grupos...
           </p>
         ) : grupos.length === 0 ? (
           <div className="space-y-3">
             <EstadoVazio
               simples
-              icone="fa-shield"
+              icone="shield"
               titulo="Você ainda não participa de nenhum clã."
               texto="Entre ou crie um clã para compartilhar seus check-ins com o grupo."
               acaoLabel="Ver clãs"
@@ -1019,7 +1020,7 @@ export default function HomeScreen({ onNavigate }) {
                 className="flex-1 bg-brand text-black font-bold p-3 rounded-lg text-sm hover:opacity-90 transition-all disabled:opacity-50"
               >
                 {compartilhando ? (
-                  <><i className="fa-solid fa-spinner fa-spin mr-1"></i> Compartilhando...</>
+                  <><LoaderCircle className="icone mr-1 animate-spin" aria-hidden="true" /> Compartilhando...</>
                 ) : (
                   'Compartilhar'
                 )}

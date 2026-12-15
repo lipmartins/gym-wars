@@ -9,7 +9,7 @@ import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
-import { Pencil, Swords } from 'lucide-react'
+import { Pencil, Swords, Ban, Bell, Bot, Brain, Calendar, CalendarCheck, CalendarDays, Camera, ChartColumn, Check, CircleHelp, Coins, Download, Dumbbell, Ellipsis, Flame, HeartPulse, ListChecks, LoaderCircle, LogOut, Medal, Menu, Share2, ShieldCheck, ShieldHalf, Store, Target, Trophy, UserPlus, Users, WandSparkles, X } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM, ROTULO_ORIGINAL } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
@@ -22,6 +22,7 @@ import {
   solicitarPermissaoPush,
   removerTokenPush,
 } from '../utils/pushNotificacoes'
+import Icone from '../components/Icone'
 
 // Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
 // curtos são os gravados no documento privado; os rótulos são os exibidos
@@ -240,7 +241,7 @@ export default function PerfilScreen({ onNavigate }) {
     }
     return (
       <span className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center" style={{ backgroundColor: `${item.cor}26`, color: item.cor }}>
-        <i className={`fa-solid ${item.icone} text-[11px]`}></i>
+        <Icone nome={item.icone} className="text-[11px]" />
       </span>
     )
   }
@@ -383,9 +384,9 @@ export default function PerfilScreen({ onNavigate }) {
   }
 
   const atributos = [
-    { nome: 'Força', valor: usuarioDados?.forca || 0, icone: 'fa-dumbbell', cor: 'text-red-400' },
-    { nome: 'Resistência', valor: usuarioDados?.resistencia || 0, icone: 'fa-heart-pulse', cor: 'text-blue-400' },
-    { nome: 'Disciplina', valor: usuarioDados?.disciplina || 0, icone: 'fa-brain', cor: 'text-purple-400' },
+    { nome: 'Força', valor: usuarioDados?.forca || 0, icone: Dumbbell, cor: 'text-red-400' },
+    { nome: 'Resistência', valor: usuarioDados?.resistencia || 0, icone: HeartPulse, cor: 'text-blue-400' },
+    { nome: 'Disciplina', valor: usuarioDados?.disciplina || 0, icone: Brain, cor: 'text-purple-400' },
   ]
 
   return (
@@ -406,7 +407,7 @@ export default function PerfilScreen({ onNavigate }) {
           title="Personalizar perfil"
           className="absolute top-2 right-2 z-10 w-11 h-11 rounded-full bg-black/50 backdrop-blur border border-white/20 text-white flex items-center justify-center hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          <i className="fa-solid fa-ellipsis text-base"></i>
+          <Ellipsis className="icone text-base" aria-hidden="true" />
         </button>
         {/* Véu escuro sobre o banner de fundo: a imagem fica visível por
             baixo do conteúdo, mas o texto continua legível. */}
@@ -426,14 +427,14 @@ export default function PerfilScreen({ onNavigate }) {
               {/* Ícone de câmera: indica que o avatar é tocável */}
               <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-brand text-black flex items-center justify-center border-2 border-cardBg shadow">
                 {trocandoFoto ? (
-                  <i className="fa-solid fa-spinner fa-spin text-xs"></i>
+                  <LoaderCircle className="icone text-xs animate-spin" aria-hidden="true" />
                 ) : (
-                  <i className="fa-solid fa-camera text-xs"></i>
+                  <Camera className="icone text-xs" aria-hidden="true" />
                 )}
               </span>
               {trocandoFoto && (
                 <span className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center">
-                  <i className="fa-solid fa-spinner fa-spin text-white text-xl"></i>
+                  <LoaderCircle className="icone text-white text-xl animate-spin" aria-hidden="true" />
                 </span>
               )}
             </button>
@@ -492,7 +493,7 @@ export default function PerfilScreen({ onNavigate }) {
           {atributos.map((a) => (
             <div key={a.nome} className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
               <span className={`${a.cor} font-bold block`}>
-                <i className={`fa-solid ${a.icone}`}></i> {a.valor}
+                <a.icone className="icone" aria-hidden="true" /> {a.valor}
               </span>
               <span className="text-[9px] text-gray-500 uppercase">{a.nome}</span>
             </div>
@@ -556,7 +557,7 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Troca de objetivo */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-bullseye"></i> Objetivo
+          <Target className="icone" aria-hidden="true" /> Objetivo
         </h3>
         {!editandoObjetivo ? (
           <div className="flex items-center justify-between gap-3">
@@ -604,35 +605,35 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Estatísticas — grade 2x2 como no app antigo */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-chart-simple"></i> Estatísticas
+          <ChartColumn className="icone" aria-hidden="true" /> Estatísticas
         </h3>
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-fire text-orange-400"></i> Sequência
+              <Flame className="icone text-orange-400" aria-hidden="true" /> Sequência
             </p>
             <p className="text-base font-bold text-white">{usuarioDados?.streak || 0} {(usuarioDados?.streak || 0) === 1 ? 'dia' : 'dias'}</p>
             {(usuarioDados?.escudos || 0) > 0 && (
               <p className="text-[11px] font-bold text-sky-400">
-                <i className="fa-solid fa-shield-halved"></i> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
+                <ShieldHalf className="icone" aria-hidden="true" /> {usuarioDados.escudos} {usuarioDados.escudos === 1 ? 'escudo' : 'escudos'}
               </p>
             )}
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-calendar-check text-brand"></i> Check-ins
+              <CalendarCheck className="icone text-brand" aria-hidden="true" /> Check-ins
             </p>
             <p className="text-base font-bold text-white">{usuarioDados?.checkinsTotal || 0}</p>
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-coins text-yellow-400"></i> Moedas
+              <Coins className="icone text-yellow-400" aria-hidden="true" /> Moedas
             </p>
             <p className="text-base font-bold text-white">{usuarioDados?.moedas || 0}</p>
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-bullseye text-brand"></i> Objetivo
+              <Target className="icone text-brand" aria-hidden="true" /> Objetivo
             </p>
             <p className="text-base font-bold text-white truncate">{usuarioDados?.objetivo || 'Não definido'}</p>
           </div>
@@ -647,29 +648,29 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Menu — acesso às demais telas do app */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-bars"></i> Menu
+          <Menu className="icone" aria-hidden="true" /> Menu
         </h3>
         <div className="grid grid-cols-2 gap-2">
           {[
-            { id: 'amigos', label: 'Amigos', icon: 'fa-user-group' },
-            { id: 'convite', label: 'Convidar amigos', icon: 'fa-user-plus' },
-            { id: 'compartilhar-perfil', label: 'Compartilhar perfil', icon: 'fa-share-nodes' },
-            { id: 'grupos', label: 'Clãs', icon: 'fa-shield-halved' },
-            { id: 'assistente', label: 'Assistente IA', icon: 'fa-robot' },
-            { id: 'metas', label: 'Metas', icon: 'fa-list-check' },
-            { id: 'evolucao', label: 'Minha Evolução', icon: 'fa-camera' },
-            { id: 'conquistas', label: 'Conquistas', icon: 'fa-medal' },
-            { id: 'desafios', label: 'Desafios', icon: 'fa-calendar-week' },
+            { id: 'amigos', label: 'Amigos', Icone: Users },
+            { id: 'convite', label: 'Convidar amigos', Icone: UserPlus },
+            { id: 'compartilhar-perfil', label: 'Compartilhar perfil', Icone: Share2 },
+            { id: 'grupos', label: 'Clãs', Icone: ShieldHalf },
+            { id: 'assistente', label: 'Assistente IA', Icone: Bot },
+            { id: 'metas', label: 'Metas', Icone: ListChecks },
+            { id: 'evolucao', label: 'Minha Evolução', Icone: Camera },
+            { id: 'conquistas', label: 'Conquistas', Icone: Medal },
+            { id: 'desafios', label: 'Desafios', Icone: CalendarDays },
             { id: 'duelos', label: 'Duelos 1x1', Icone: Swords },
-            { id: 'recordes', label: 'Meus Recordes', icon: 'fa-trophy' },
-            { id: 'loja', label: 'Loja', icon: 'fa-store' },
-            { id: 'fotos', label: 'Fotos de Evolução', icon: 'fa-camera' },
-            { id: 'calendario', label: 'Calendário', icon: 'fa-calendar' },
-            { id: 'como-funciona', label: 'Como funciona', icon: 'fa-circle-question' },
+            { id: 'recordes', label: 'Meus Recordes', Icone: Trophy },
+            { id: 'loja', label: 'Loja', Icone: Store },
+            { id: 'fotos', label: 'Fotos de Evolução', Icone: Camera },
+            { id: 'calendario', label: 'Calendário', Icone: Calendar },
+            { id: 'como-funciona', label: 'Como funciona', Icone: CircleHelp },
             // Instalar na tela inicial (PWA): só aparece quando dá para
             // instalar e some depois de instalado.
             ...(mostrarInstalar
-              ? [{ id: 'instalar-app', label: 'Instalar aplicativo', icon: 'fa-download' }]
+              ? [{ id: 'instalar-app', label: 'Instalar aplicativo', Icone: Download }]
               : []),
             // Lembrete inteligente de check-in (aviso no celular antes
             // do horário típico de treino): alterna ativar/desativar.
@@ -677,13 +678,13 @@ export default function PerfilScreen({ onNavigate }) {
               ? [{
                   id: 'lembrete-treino',
                   label: lembreteAtivo ? 'Desativar lembrete de treino' : 'Ativar lembrete de treino',
-                  icon: 'fa-bell',
+                  Icone: Bell,
                 }]
               : []),
             // Painel do admin: entrada discreta, SÓ para o dono do app.
             // Para qualquer outro usuário este item nem existe no menu.
             ...(isAdminUid(user?.uid)
-              ? [{ id: 'admin', label: 'Painel do Admin', icon: 'fa-user-shield' }]
+              ? [{ id: 'admin', label: 'Painel do Admin', Icone: ShieldCheck }]
               : []),
           ].map((item) => (
             <button
@@ -691,11 +692,7 @@ export default function PerfilScreen({ onNavigate }) {
               onClick={() => item.id === 'como-funciona' ? setMostrarTutorial(true) : item.id === 'compartilhar-perfil' ? handleCompartilharPerfil() : item.id === 'instalar-app' ? handleInstalarApp() : item.id === 'lembrete-treino' ? handleAlternarLembrete() : onNavigate && onNavigate(item.id)}
               className="flex items-center gap-2 bg-gray-900/50 border border-gray-800 rounded-lg p-3 text-left text-gray-200 font-bold text-xs hover:border-brand transition-colors"
             >
-              {item.Icone ? (
-                <item.Icone className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />
-              ) : (
-                <i className={`fa-solid ${item.icon} text-brand`}></i>
-              )} {item.label}
+              <item.Icone className="icone text-brand shrink-0" aria-hidden="true" /> {item.label}
             </button>
           ))}
         </div>
@@ -710,9 +707,9 @@ export default function PerfilScreen({ onNavigate }) {
           className="w-full bg-red-500/10 border border-red-500 text-red-400 font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 hover:bg-red-500 hover:text-white transition-all disabled:opacity-50"
         >
           {saindo ? (
-            <><i className="fa-solid fa-spinner fa-spin"></i> A sair...</>
+            <><LoaderCircle className="icone animate-spin" aria-hidden="true" /> A sair...</>
           ) : (
-            <><i className="fa-solid fa-right-from-bracket"></i> Sair da conta</>
+            <><LogOut className="icone" aria-hidden="true" /> Sair da conta</>
           )}
         </button>
       </div>
@@ -739,7 +736,7 @@ export default function PerfilScreen({ onNavigate }) {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-brand text-base flex items-center gap-2">
-                <i className="fa-solid fa-wand-magic-sparkles"></i> Personalizar perfil
+                <WandSparkles className="icone" aria-hidden="true" /> Personalizar perfil
               </h3>
               <button
                 type="button"
@@ -747,7 +744,7 @@ export default function PerfilScreen({ onNavigate }) {
                 aria-label="Fechar"
                 className="w-8 h-8 rounded-full bg-gray-900 border border-gray-700 text-gray-300 flex items-center justify-center hover:border-brand"
               >
-                <i className="fa-solid fa-xmark"></i>
+                <X className="icone" aria-hidden="true" />
               </button>
             </div>
 
@@ -833,7 +830,7 @@ export default function PerfilScreen({ onNavigate }) {
                         className="w-full flex items-center gap-3 bg-gray-900/50 border border-gray-800 rounded-lg px-2.5 py-1.5 text-left hover:border-brand transition-colors disabled:opacity-60"
                       >
                         <span className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center bg-gray-800 text-gray-400">
-                          <i className="fa-solid fa-ban text-[11px]"></i>
+                          <Ban className="icone text-[11px]" aria-hidden="true" />
                         </span>
                         <span className="flex-1 min-w-0 text-xs font-bold text-white">
                           <span className="block truncate">{ROTULO_ORIGINAL[tipo].nome}</span>
@@ -841,7 +838,7 @@ export default function PerfilScreen({ onNavigate }) {
                         </span>
                         {!equipado ? (
                           <span className="text-[11px] font-bold text-brand flex items-center gap-1 shrink-0">
-                            <i className="fa-solid fa-check"></i> Em uso
+                            <Check className="icone" aria-hidden="true" /> Em uso
                           </span>
                         ) : equipandoId === `sem-nada-${tipo}` ? (
                           <span className="text-[11px] text-gray-400 shrink-0">Removendo...</span>
@@ -863,7 +860,7 @@ export default function PerfilScreen({ onNavigate }) {
                             <span className="flex-1 min-w-0 text-xs font-bold text-white truncate">{item.nome}</span>
                             {estaEquipado ? (
                               <span className="text-[11px] font-bold text-brand flex items-center gap-1 shrink-0">
-                                <i className="fa-solid fa-check"></i> Equipado
+                                <Check className="icone" aria-hidden="true" /> Equipado
                               </span>
                             ) : equipandoId === item.id ? (
                               <span className="text-[11px] text-gray-400 shrink-0">Equipando...</span>

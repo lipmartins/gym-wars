@@ -13,6 +13,7 @@ import {
 } from '../utils/missaoSemanalIA'
 import { doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
+import { LoaderCircle, Send } from 'lucide-react'
 
 // Renderiza o texto da IA sem markdown cru: **negrito** vira <strong>
 // e o resto da sintaxe (títulos #, crases, links) é limpo. Antes os
@@ -281,7 +282,7 @@ export default function AssistenteScreen() {
         ))}
         {loading && (
           <div className="bg-cardBg text-gray-400 p-3 rounded-xl text-xs border border-gray-800 w-fit animate-pulse">
-            <i className="fa-solid fa-circle-notch fa-spin mr-2"></i> Processando seu pedido...
+            <LoaderCircle className="icone mr-2 animate-spin" aria-hidden="true" /> Processando seu pedido...
           </div>
         )}
       </div>
@@ -313,7 +314,7 @@ export default function AssistenteScreen() {
           disabled={loading}
           className="bg-brand text-black p-2.5 rounded-lg text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
-          <i className="fa-solid fa-paper-plane"></i>
+          <Send className="icone" aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -7,6 +7,8 @@ import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATE
 import { registrarCarga, formatarCarga } from '../utils/recordes'
 import { buscarVideoExercicio } from '../utils/exerciciosVideos'
 import { normalizarPlanoAlimentar, planoAlimentarVazio } from '../utils/planoAlimentar'
+import { CirclePlay, CloudUpload, Coffee, Cookie, Drumstick, Dumbbell, Lightbulb, Moon, Pencil, Plus, Soup, Trash2, Trophy, Utensils } from 'lucide-react'
+import Icone from '../components/Icone'
 
 export default function TreinoScreen({ onNavigate }) {
   const { user, usuarioDados, atualizarUsuario } = useAuth()
@@ -264,7 +266,7 @@ export default function TreinoScreen({ onNavigate }) {
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-brand">Plano de Treino</h2>
         <span className="text-xs text-gray-400 flex items-center gap-1">
-          <i className="fa-solid fa-cloud-arrow-up text-brand"></i> Salvo automático
+          <CloudUpload className="icone text-brand" aria-hidden="true" /> Salvo automático
         </span>
       </div>
 
@@ -275,7 +277,7 @@ export default function TreinoScreen({ onNavigate }) {
             abaAtiva === 'treino' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-dumbbell mr-2"></i> Treino
+          <Dumbbell className="icone mr-2" aria-hidden="true" /> Treino
         </button>
         <button
           onClick={() => setAbaAtiva('dieta')}
@@ -283,7 +285,7 @@ export default function TreinoScreen({ onNavigate }) {
             abaAtiva === 'dieta' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-utensils mr-2"></i> Alimentação
+          <Utensils className="icone mr-2" aria-hidden="true" /> Alimentação
         </button>
       </div>
 
@@ -293,7 +295,7 @@ export default function TreinoScreen({ onNavigate }) {
             onClick={() => onNavigate && onNavigate('recordes')}
             className="w-full bg-cardBg p-3 rounded-xl border border-gray-800 text-xs font-bold text-brand flex items-center justify-center gap-2 hover:border-brand/60 transition-colors cursor-pointer"
           >
-            <i className="fa-solid fa-trophy"></i> Meus Recordes
+            <Trophy className="icone" aria-hidden="true" /> Meus Recordes
           </button>
           {diasChaves.map((diaKey) => {
             const rawLista = treinoMensal[normalizarChaveDia(diaKey)]
@@ -317,7 +319,7 @@ export default function TreinoScreen({ onNavigate }) {
                             aria-label={`Ver como executar ${ex}`}
                             className="text-brand text-xs hover:text-white min-h-[44px] min-w-[44px] px-2 cursor-pointer flex items-center justify-center gap-1 shrink-0"
                           >
-                            <i className="fa-solid fa-circle-play text-base"></i>
+                            <CirclePlay className="icone text-base" aria-hidden="true" />
                             <span className="hidden sm:inline">Como executar</span>
                           </button>
                         )}
@@ -329,12 +331,12 @@ export default function TreinoScreen({ onNavigate }) {
                             aria-label={`Registrar carga de ${ex}`}
                             className="text-brand text-xs hover:text-white min-h-[44px] min-w-[44px] px-2 cursor-pointer flex items-center justify-center gap-1 shrink-0"
                           >
-                            <i className="fa-solid fa-trophy"></i>
+                            <Trophy className="icone" aria-hidden="true" />
                             <span className="hidden sm:inline">Registrar carga</span>
                           </button>
                         )}
                         <button onClick={() => removerExercicio(diaKey, idx)} aria-label={`Remover ${ex} de ${diasNomes[diaKey] || diaKey}`} className="text-red-400 text-xs hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer shrink-0 flex items-center justify-center">
-                          <i className="fa-solid fa-trash"></i>
+                          <Trash2 className="icone" aria-hidden="true" />
                         </button>
                       </div>
                     ))
@@ -357,12 +359,12 @@ export default function TreinoScreen({ onNavigate }) {
         <div className="space-y-3">
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             {[
-              { id: 'cafeDaManha', label: 'Café da Manhã', icon: 'fa-mug-hot' },
-              { id: 'almoco', label: 'Almoço', icon: 'fa-drumstick-bite' },
-              { id: 'lanche', label: 'Lanche da Tarde', icon: 'fa-cookie-bite' },
-              { id: 'jantar', label: 'Jantar', icon: 'fa-bowl-food' },
-              { id: 'ceia', label: 'Ceia', icon: 'fa-moon' },
-            ].map(({ id, label, icon }) => (
+              { id: 'cafeDaManha', label: 'Café da Manhã', icon: Coffee },
+              { id: 'almoco', label: 'Almoço', icon: Drumstick },
+              { id: 'lanche', label: 'Lanche da Tarde', icon: Cookie },
+              { id: 'jantar', label: 'Jantar', icon: Soup },
+              { id: 'ceia', label: 'Ceia', icon: Moon },
+            ].map(({ id, label, icon: IconeRefeicao }) => (
               <div
                 key={id}
                 onClick={() => editarRefeicao(id, planoAlimentar[id])}
@@ -370,9 +372,9 @@ export default function TreinoScreen({ onNavigate }) {
               >
                 <div className="flex justify-between items-center">
                   <span className="text-xs font-bold text-brand block">
-                    <i className={`fa-solid ${icon} mr-1`}></i> {label}
+                    <IconeRefeicao className="icone mr-1" aria-hidden="true" /> {label}
                   </span>
-                  <i className="fa-solid fa-pen text-[10px] text-gray-500"></i>
+                  <Pencil className="icone text-[10px] text-gray-500" aria-hidden="true" />
                 </div>
                 <p className="text-xs text-gray-200">{planoAlimentar[id] || 'Toque para adicionar...'}</p>
               </div>
@@ -384,9 +386,9 @@ export default function TreinoScreen({ onNavigate }) {
             >
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-brand block">
-                  <i className="fa-solid fa-lightbulb mr-1"></i> Dica do Mestre
+                  <Lightbulb className="icone mr-1" aria-hidden="true" /> Dica do Mestre
                 </span>
-                <i className="fa-solid fa-pen text-[10px] text-brand/60"></i>
+                <Pencil className="icone text-[10px] text-brand/60" aria-hidden="true" />
               </div>
               <p className="text-xs text-gray-300 italic">"{planoAlimentar.dicaEspecial || 'Toque para adicionar...'}"</p>
             </div>
@@ -414,7 +416,7 @@ export default function TreinoScreen({ onNavigate }) {
                     categoriaSel === catKey ? 'bg-brand/10 border-brand text-brand' : 'bg-gray-900 border-gray-800 text-gray-400'
                   }`}
                 >
-                  <i className={`fa-solid ${cat.icon} ${cat.color}`}></i> {cat.label}
+                  <Icone nome={cat.icon} className={cat.color} /> {cat.label}
                 </button>
               )
             })}
@@ -434,7 +436,7 @@ export default function TreinoScreen({ onNavigate }) {
                   className="flex-1 text-left p-3 min-h-[44px] flex items-center justify-between hover:bg-gray-800 rounded-lg cursor-pointer"
                 >
                   <span>{ex}</span>
-                  <i className="fa-solid fa-plus text-brand"></i>
+                  <Plus className="icone text-brand" aria-hidden="true" />
                 </button>
                 {buscarVideoExercicio(ex) && (
                   <button
@@ -443,7 +445,7 @@ export default function TreinoScreen({ onNavigate }) {
                     aria-label={`Ver como executar ${ex}`}
                     className="text-brand hover:text-white min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center shrink-0"
                   >
-                    <i className="fa-solid fa-circle-play text-base"></i>
+                    <CirclePlay className="icone text-base" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -554,7 +556,7 @@ export default function TreinoScreen({ onNavigate }) {
               ))}
             </ol>
             <p className="text-xs text-gray-300 bg-brand/10 border border-brand/30 rounded-lg p-2.5">
-              <i className="fa-solid fa-lightbulb text-brand mr-1"></i> {videoExercicio.dica}
+              <Lightbulb className="icone text-brand mr-1" aria-hidden="true" /> {videoExercicio.dica}
             </p>
           </div>
         )}

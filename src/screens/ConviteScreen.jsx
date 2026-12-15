@@ -11,6 +11,26 @@ import {
   resgatarBonusIndicado,
   resgatarRecompensaConvite,
 } from '../utils/convites'
+import { ArrowLeft, Check, Coins, Copy, UserPlus } from 'lucide-react'
+
+// Símbolo do WhatsApp desenhado aqui mesmo (marca não existe no
+// lucide e nada de CDN): balão de conversa preenchido com o telefone
+// recortado na cor do fundo do botão.
+function IconeWhatsApp() {
+  return (
+    <svg className="icone" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"
+      />
+      <path
+        fill="#25d366"
+        transform="translate(5.6 5.6) scale(0.54)"
+        d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"
+      />
+    </svg>
+  )
+}
 
 // Tela de convite com recompensa (Função 4).
 //
@@ -135,12 +155,12 @@ export default function ConviteScreen({ onNavigate }) {
         onClick={() => onNavigate && onNavigate('perfil')}
         className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
       >
-        <i className="fa-solid fa-arrow-left"></i> Voltar ao perfil
+        <ArrowLeft className="icone" aria-hidden="true" /> Voltar ao perfil
       </button>
 
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h2 className="font-bold text-brand text-base flex items-center gap-2">
-          <i className="fa-solid fa-user-plus"></i> Convidar amigos
+          <UserPlus className="icone" aria-hidden="true" /> Convidar amigos
         </h2>
         <p className="text-xs text-gray-400 leading-relaxed">
           Convide amigos para o Gym Wars: quem entra pelo seu link ganha {RECOMPENSA_CONVITE_MOEDAS} moedas
@@ -160,14 +180,14 @@ export default function ConviteScreen({ onNavigate }) {
             disabled={!nickname}
             className="bg-[#25d366] text-black font-bold px-3 py-3 rounded-xl text-xs hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5"
           >
-            <i className="fa-brands fa-whatsapp"></i> WhatsApp
+            <IconeWhatsApp /> WhatsApp
           </button>
           <button
             onClick={handleCopiarLink}
             disabled={!nickname}
             className="bg-gray-900 border border-gray-700 text-white font-bold px-3 py-3 rounded-xl text-xs hover:border-brand disabled:opacity-50 flex items-center justify-center gap-1.5"
           >
-            <i className={`fa-solid ${copiado ? 'fa-check text-brand' : 'fa-copy'}`}></i>
+            {copiado ? <Check className="icone text-brand" aria-hidden="true" /> : <Copy className="icone" aria-hidden="true" />}
             {copiado ? 'Copiado!' : 'Copiar link'}
           </button>
         </div>
@@ -175,7 +195,7 @@ export default function ConviteScreen({ onNavigate }) {
 
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-coins text-yellow-400"></i> Recompensas
+          <Coins className="icone text-yellow-400" aria-hidden="true" /> Recompensas
         </h3>
 
         {/* (a) Bônus próprio — quem foi indicado */}
@@ -185,7 +205,7 @@ export default function ConviteScreen({ onNavigate }) {
             <p className="text-[11px] text-gray-500">Você entrou sem link de convite.</p>
           ) : usuarioDados?.bonusConviteRecebido === true || bonusResgatado ? (
             <p className="text-[11px] text-brand font-bold">
-              <i className="fa-solid fa-check"></i> Bônus resgatado — +{RECOMPENSA_CONVITE_MOEDAS} moedas!
+              <Check className="icone" aria-hidden="true" /> Bônus resgatado — +{RECOMPENSA_CONVITE_MOEDAS} moedas!
             </p>
           ) : (usuarioDados?.checkinsTotal || 0) < CHECKINS_PARA_RECOMPENSA_CONVITE ? (
             <p className="text-[11px] text-gray-500">
@@ -219,7 +239,7 @@ export default function ConviteScreen({ onNavigate }) {
             </p>
           ) : indicacoesPendentes.length === 0 ? (
             <p className="text-[11px] text-brand font-bold">
-              <i className="fa-solid fa-check"></i> Todas as recompensas de indicação já foram resgatadas!
+              <Check className="icone" aria-hidden="true" /> Todas as recompensas de indicação já foram resgatadas!
             </p>
           ) : (
             <div className="space-y-2">

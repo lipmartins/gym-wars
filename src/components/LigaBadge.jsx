@@ -1,5 +1,6 @@
 import React from 'react'
 import { ligaDoXpMensal } from '../utils/ligas'
+import Icone from './Icone'
 
 // Selo pequeno da liga mensal (ícone + nome + cor da liga).
 // Reutilizável no Perfil, no Ranking e em qualquer outra tela.
@@ -20,7 +21,7 @@ export default function LigaBadge({ liga, xpMensal, className = '' }) {
       }}
       title={`Liga ${def.nome}`}
     >
-      <i className={`fa-solid ${def.icone}`}></i> Liga {def.nome}
+      <Icone nome={def.icone} /> Liga {def.nome}
     </span>
   )
 }

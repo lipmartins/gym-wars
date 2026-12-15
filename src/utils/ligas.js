@@ -37,10 +37,10 @@ import { mesAnteriorKey } from './rankingMensal'
 // usuários (AL-7), não só o top 50.
 
 export const LIGAS = [
-  { id: 'bronze', nome: 'Bronze', icone: 'fa-medal', cor: '#CD7F32', min: 0, max: 499 },
-  { id: 'prata', nome: 'Prata', icone: 'fa-award', cor: '#C0C0C0', min: 500, max: 999 },
-  { id: 'ouro', nome: 'Ouro', icone: 'fa-trophy', cor: '#FFD700', min: 1000, max: 1999 },
-  { id: 'diamante', nome: 'Diamante', icone: 'fa-gem', cor: '#4DD8FF', min: 2000, max: null },
+  { id: 'bronze', nome: 'Bronze', icone: 'medal', cor: '#CD7F32', min: 0, max: 499 },
+  { id: 'prata', nome: 'Prata', icone: 'award', cor: '#C0C0C0', min: 500, max: 999 },
+  { id: 'ouro', nome: 'Ouro', icone: 'trophy', cor: '#FFD700', min: 1000, max: 1999 },
+  { id: 'diamante', nome: 'Diamante', icone: 'gem', cor: '#4DD8FF', min: 2000, max: null },
 ]
 
 /**

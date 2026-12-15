@@ -89,15 +89,15 @@ export const BANCO_EXERCICIOS: Record<string, string[]> = {
 export const EXERCICIO_CATEGORIAS: Record<string, { label: string; icon: string; color: string }> = Object.fromEntries(
   Object.keys(BANCO_EXERCICIOS).map((chave) => {
     const meta: Record<string, { label: string; icon: string; color: string }> = {
-      cardio: { label: 'Cardio', icon: 'fa-heart-pulse', color: 'text-red-400' },
-      peito: { label: 'Peito', icon: 'fa-person-running', color: 'text-blue-400' },
-      costas: { label: 'Costas', icon: 'fa-child', color: 'text-green-400' },
-      perna: { label: 'Pernas', icon: 'fa-person-walking', color: 'text-yellow-400' },
-      ombro: { label: 'Ombros', icon: 'fa-user-ninja', color: 'text-purple-400' },
-      bracos: { label: 'Braços', icon: 'fa-dumbbell', color: 'text-pink-400' },
-      trapezio: { label: 'Trapézio', icon: 'fa-person-pulling', color: 'text-orange-400' },
+      cardio: { label: 'Cardio', icon: 'heart-pulse', color: 'text-red-400' },
+      peito: { label: 'Peito', icon: 'person-running', color: 'text-blue-400' },
+      costas: { label: 'Costas', icon: 'person-standing', color: 'text-green-400' },
+      perna: { label: 'Pernas', icon: 'person-walking', color: 'text-yellow-400' },
+      ombro: { label: 'Ombros', icon: 'person-arms-spread', color: 'text-purple-400' },
+      bracos: { label: 'Braços', icon: 'dumbbell', color: 'text-pink-400' },
+      trapezio: { label: 'Trapézio', icon: 'weight', color: 'text-orange-400' },
     };
-    return [chave, meta[chave] ?? { label: chave, icon: 'fa-dumbbell', color: 'text-gray-400' }];
+    return [chave, meta[chave] ?? { label: chave, icon: 'dumbbell', color: 'text-gray-400' }];
   })
 ) as Record<string, { label: string; icon: string; color: string }>;
 
@@ -117,16 +117,16 @@ export const DIAS_SEMANA_NOMES: Record<string, string> = {
 export type MetaAttrs = { forca?: number; resistencia?: number; disciplina?: number };
 
 export const METAS = [
-  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-droplet',        iconColor: 'text-blue-400'   },
-  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-apple',          iconColor: 'text-red-400'    },
-  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, frequencia: 'diaria', attrs: { resistencia: 5 } as MetaAttrs, icon: 'fa-footprints',     iconColor: 'text-yellow-400' },
-  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, frequencia: 'diaria',  attrs: { forca: 3 }       as MetaAttrs, icon: 'fa-dumbbell',       iconColor: 'text-purple-400' },
-  { id: 'salada',  nome: 'Comer salada',                xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-leaf',           iconColor: 'text-green-400'  },
-  { id: 'treino_dia',   nome: 'Completar o treino do dia', xp: 10, frequencia: 'diaria',  attrs: { forca: 2 }       as MetaAttrs, icon: 'fa-person-running', iconColor: 'text-orange-400' },
-  { id: 'sono_7h',      nome: 'Dormir 7h ou mais',        xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'fa-moon',           iconColor: 'text-indigo-400' },
-  { id: 'passos_10k',   nome: '10.000 passos no dia',     xp: 10, frequencia: 'diaria',  attrs: { resistencia: 3 } as MetaAttrs, icon: 'fa-person-walking', iconColor: 'text-emerald-400' },
-  { id: 'alongamento',  nome: 'Alongamento 5 min',        xp: 5,  frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'fa-spa',            iconColor: 'text-teal-400'    },
-  { id: 'peso_semana',  nome: 'Registrar o peso da semana', xp: 5, frequencia: 'semanal', attrs: { disciplina: 1 }  as MetaAttrs, icon: 'fa-weight-scale',   iconColor: 'text-cyan-400'    },
+  { id: 'agua',    nome: 'Beber 2L de água',            xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'droplet',        iconColor: 'text-blue-400'   },
+  { id: 'frutas',  nome: 'Comer duas frutas',           xp: 10, frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'apple',          iconColor: 'text-red-400'    },
+  { id: 'esteira', nome: '20 min de esteira / caminhada', xp: 20, frequencia: 'diaria', attrs: { resistencia: 5 } as MetaAttrs, icon: 'footprints',     iconColor: 'text-yellow-400' },
+  { id: 'abdomen', nome: 'Treinar abdômen',             xp: 10, frequencia: 'diaria',  attrs: { forca: 3 }       as MetaAttrs, icon: 'dumbbell',       iconColor: 'text-purple-400' },
+  { id: 'salada',  nome: 'Comer salada',                xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'leaf',           iconColor: 'text-green-400'  },
+  { id: 'treino_dia',   nome: 'Completar o treino do dia', xp: 10, frequencia: 'diaria',  attrs: { forca: 2 }       as MetaAttrs, icon: 'person-running', iconColor: 'text-orange-400' },
+  { id: 'sono_7h',      nome: 'Dormir 7h ou mais',        xp: 10, frequencia: 'diaria',  attrs: { disciplina: 2 }  as MetaAttrs, icon: 'moon',           iconColor: 'text-indigo-400' },
+  { id: 'passos_10k',   nome: '10.000 passos no dia',     xp: 10, frequencia: 'diaria',  attrs: { resistencia: 3 } as MetaAttrs, icon: 'person-walking', iconColor: 'text-emerald-400' },
+  { id: 'alongamento',  nome: 'Alongamento 5 min',        xp: 5,  frequencia: 'diaria',  attrs: { resistencia: 2 } as MetaAttrs, icon: 'flower-2',            iconColor: 'text-teal-400'    },
+  { id: 'peso_semana',  nome: 'Registrar o peso da semana', xp: 5, frequencia: 'semanal', attrs: { disciplina: 1 }  as MetaAttrs, icon: 'scale',   iconColor: 'text-cyan-400'    },
 ] as const;
 
 // Metas que contam para o bônus "Dia perfeito": só as diárias (a semanal não conta).
@@ -275,14 +275,14 @@ export const MISSAO_XP = 10;
 export type MissaoSurpresa = { id: string; nome: string; descricao: string; icone: string };
 
 export const MISSOES_SURPRESA: MissaoSurpresa[] = [
-  { id: 'agachamentos_30',  nome: '30 agachamentos',          descricao: 'Complete 30 agachamentos (com ou sem peso) em qualquer momento do dia.', icone: 'fa-person-squatting' },
-  { id: 'agua_3l',          nome: '3 litros de água',         descricao: 'Beba 3 litros de água ao longo do dia e mantenha a hidratação em dia.',   icone: 'fa-glass-water' },
-  { id: 'alongamento_15min', nome: '15 min de alongamento',   descricao: 'Dedique 15 minutos a alongar o corpo inteiro, com calma e respiração.',    icone: 'fa-spa' },
-  { id: 'passos_8k',        nome: '8.000 passos',             descricao: 'Caminhe até somar 8.000 passos no dia — vale escada, rua e esteira.',      icone: 'fa-person-walking' },
-  { id: 'flexoes_20',       nome: '20 flexões',               descricao: 'Faça 20 flexões de braço (pode dividir em séries ao longo do dia).',      icone: 'fa-dumbbell' },
-  { id: 'meditacao_10min',  nome: '10 min de meditação',      descricao: 'Pare por 10 minutos, respire fundo e medite — mente forte, corpo forte.',  icone: 'fa-brain' },
-  { id: 'bike_5km',         nome: '5 km de bicicleta',        descricao: 'Pedale 5 km — na rua, na ergométrica ou no spinning da academia.',       icone: 'fa-bicycle' },
-  { id: 'abdominais_100',   nome: '100 abdominais',           descricao: 'Some 100 abdominais no dia, divididos em quantas séries precisar.',       icone: 'fa-fire' },
-  { id: 'agua_fruta',       nome: '2 litros de água + 1 fruta', descricao: 'Beba 2 litros de água e coma pelo menos 1 fruta ao longo do dia.',      icone: 'fa-apple-whole' },
-  { id: 'treino_30min',     nome: '30 min de treino',         descricao: 'Treine por pelo menos 30 minutos — qualquer modalidade conta.',            icone: 'fa-person-running' },
+  { id: 'agachamentos_30',  nome: '30 agachamentos',          descricao: 'Complete 30 agachamentos (com ou sem peso) em qualquer momento do dia.', icone: 'person-standing' },
+  { id: 'agua_3l',          nome: '3 litros de água',         descricao: 'Beba 3 litros de água ao longo do dia e mantenha a hidratação em dia.',   icone: 'glass-water' },
+  { id: 'alongamento_15min', nome: '15 min de alongamento',   descricao: 'Dedique 15 minutos a alongar o corpo inteiro, com calma e respiração.',    icone: 'flower-2' },
+  { id: 'passos_8k',        nome: '8.000 passos',             descricao: 'Caminhe até somar 8.000 passos no dia — vale escada, rua e esteira.',      icone: 'person-walking' },
+  { id: 'flexoes_20',       nome: '20 flexões',               descricao: 'Faça 20 flexões de braço (pode dividir em séries ao longo do dia).',      icone: 'dumbbell' },
+  { id: 'meditacao_10min',  nome: '10 min de meditação',      descricao: 'Pare por 10 minutos, respire fundo e medite — mente forte, corpo forte.',  icone: 'brain' },
+  { id: 'bike_5km',         nome: '5 km de bicicleta',        descricao: 'Pedale 5 km — na rua, na ergométrica ou no spinning da academia.',       icone: 'bike' },
+  { id: 'abdominais_100',   nome: '100 abdominais',           descricao: 'Some 100 abdominais no dia, divididos em quantas séries precisar.',       icone: 'flame' },
+  { id: 'agua_fruta',       nome: '2 litros de água + 1 fruta', descricao: 'Beba 2 litros de água e coma pelo menos 1 fruta ao longo do dia.',      icone: 'apple' },
+  { id: 'treino_30min',     nome: '30 min de treino',         descricao: 'Treine por pelo menos 30 minutos — qualquer modalidade conta.',            icone: 'person-running' },
 ];

@@ -167,19 +167,19 @@ export function gerarIdConquistas({ streak = 0, checkinsTotal = 0, xp = 0, histo
 
 /**
  * Metadados das 8 conquistas do app. Cada item corresponde a um id
- * retornado por gerarIdConquistas. `icone` é a classe Font Awesome
- * sem o prefixo `fa-solid`; `cor` é a classe Tailwind de texto
- * usada quando a conquista está desbloqueada.
+ * retornado por gerarIdConquistas. `icone` é o nome do desenho
+ * lucide (resolvido em components/Icone.jsx); `cor` é a classe
+ * Tailwind de texto usada quando a conquista está desbloqueada.
  */
 export const CONQUISTAS = [
-  { id: 'primeiro_checkin', nome: 'Primeiro Check-in', descricao: 'Complete seu primeiro check-in na academia', icone: 'fa-dumbbell', cor: 'text-emerald-400' },
-  { id: 'streak_3', nome: 'Em Chamas', descricao: '3 dias seguidos de check-in', icone: 'fa-fire', cor: 'text-orange-400' },
-  { id: 'streak_7', nome: 'Uma Semana de Fogo', descricao: '7 dias seguidos de check-in', icone: 'fa-fire-flame-curved', cor: 'text-red-400' },
-  { id: 'streak_30', nome: 'Lenda da Constância', descricao: '30 dias seguidos de check-in', icone: 'fa-crown', cor: 'text-yellow-400' },
-  { id: 'lvl_5', nome: 'Nível 5', descricao: 'Alcance o nível 5', icone: 'fa-medal', cor: 'text-purple-400' },
-  { id: 'fotos_5', nome: 'Coleção de Evolução', descricao: 'Salve 5 fotos de evolução', icone: 'fa-camera', cor: 'text-sky-400' },
-  { id: 'amigos_3', nome: 'Esquadrão', descricao: 'Tenha 3 amigos no app', icone: 'fa-user-group', cor: 'text-blue-400' },
-  { id: 'meta_perfeita', nome: 'Dia Perfeito', descricao: 'Complete as metas do dia em um único dia', icone: 'fa-star', cor: 'text-amber-400' },
+  { id: 'primeiro_checkin', nome: 'Primeiro Check-in', descricao: 'Complete seu primeiro check-in na academia', icone: 'dumbbell', cor: 'text-emerald-400' },
+  { id: 'streak_3', nome: 'Em Chamas', descricao: '3 dias seguidos de check-in', icone: 'flame', cor: 'text-orange-400' },
+  { id: 'streak_7', nome: 'Uma Semana de Fogo', descricao: '7 dias seguidos de check-in', icone: 'flame-kindling', cor: 'text-red-400' },
+  { id: 'streak_30', nome: 'Lenda da Constância', descricao: '30 dias seguidos de check-in', icone: 'crown', cor: 'text-yellow-400' },
+  { id: 'lvl_5', nome: 'Nível 5', descricao: 'Alcance o nível 5', icone: 'medal', cor: 'text-purple-400' },
+  { id: 'fotos_5', nome: 'Coleção de Evolução', descricao: 'Salve 5 fotos de evolução', icone: 'camera', cor: 'text-sky-400' },
+  { id: 'amigos_3', nome: 'Esquadrão', descricao: 'Tenha 3 amigos no app', icone: 'users', cor: 'text-blue-400' },
+  { id: 'meta_perfeita', nome: 'Dia Perfeito', descricao: 'Complete as metas do dia em um único dia', icone: 'star', cor: 'text-amber-400' },
 ]
 
 /**

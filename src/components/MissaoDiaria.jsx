@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { MISSAO_XP } from '../lib/constants'
 import { missaoDoDia, concluirMissao, isMissaoConcluida } from '../utils/missoes'
+import { Gift } from 'lucide-react'
+import Icone from './Icone'
 
 // Cartão da missão surpresa do dia: uma missão por dia valendo XP extra,
 // separada das metas normais. O sorteio é determinístico (a mesma missão
@@ -46,10 +48,10 @@ export default function MissaoDiaria() {
       <div className="flex justify-between items-center gap-3 relative">
         <div>
           <p className="text-xs font-bold text-brand uppercase tracking-wide flex items-center gap-1.5">
-            <i className="fa-solid fa-gift"></i> Missão surpresa do dia
+            <Gift className="icone" aria-hidden="true" /> Missão surpresa do dia
           </p>
           <p className="text-sm font-bold text-white flex items-center gap-2 mt-1.5">
-            <i className={`fa-solid ${missao.icone || 'fa-star'} text-brand`}></i> {missao.nome}
+            <Icone nome={missao.icone || 'star'} className="text-brand" /> {missao.nome}
           </p>
           <p className="text-xs text-gray-400 mt-1 leading-relaxed">{missao.descricao}</p>
           <p className="text-xs text-brand font-semibold mt-1.5">+{MISSAO_XP} XP</p>

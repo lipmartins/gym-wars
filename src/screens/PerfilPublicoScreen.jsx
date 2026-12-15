@@ -12,6 +12,7 @@ import { compartilharPerfil } from '../utils/perfilPublico'
 import { buscarItemPorId, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner } from '../utils/loja'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
+import { ArrowLeft, Brain, CalendarCheck, ChartColumn, Coins, Dumbbell, ExternalLink, Eye, Flame, HeartPulse, LogIn, MessageCircle, Share2, UserCheck, UserPlus, UserX } from 'lucide-react'
 
 // Perfil público de outro usuário — SOMENTE LEITURA.
 // Mostra o documento público users/{uid} (nome, nickname, foto, XP,
@@ -221,11 +222,11 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
             onClick={voltar}
             className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
           >
-            <i className="fa-solid fa-arrow-left"></i> Voltar
+            <ArrowLeft className="icone" aria-hidden="true" /> Voltar
           </button>
         )}
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-          <i className="fa-solid fa-user-slash text-3xl text-gray-600"></i>
+          <UserX className="icone text-3xl text-gray-600" aria-hidden="true" />
           <p className="text-sm text-gray-400 font-bold">Perfil não encontrado.</p>
           <p className="text-xs text-gray-500">Esse usuário pode ter sido removido.</p>
           {visitante && (
@@ -260,9 +261,9 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   const corNick = corNickname(perfil)
 
   const atributos = [
-    { nome: 'Força', valor: perfil.forca || 0, icone: 'fa-dumbbell', cor: 'text-red-400' },
-    { nome: 'Resistência', valor: perfil.resistencia || 0, icone: 'fa-heart-pulse', cor: 'text-blue-400' },
-    { nome: 'Disciplina', valor: perfil.disciplina || 0, icone: 'fa-brain', cor: 'text-purple-400' },
+    { nome: 'Força', valor: perfil.forca || 0, icone: Dumbbell, cor: 'text-red-400' },
+    { nome: 'Resistência', valor: perfil.resistencia || 0, icone: HeartPulse, cor: 'text-blue-400' },
+    { nome: 'Disciplina', valor: perfil.disciplina || 0, icone: Brain, cor: 'text-purple-400' },
   ]
 
   return (
@@ -272,7 +273,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
           onClick={voltar}
           className="text-xs font-bold text-brand flex items-center gap-1.5 hover:underline cursor-pointer"
         >
-          <i className="fa-solid fa-arrow-left"></i> Voltar
+          <ArrowLeft className="icone" aria-hidden="true" /> Voltar
         </button>
       )}
 
@@ -322,7 +323,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
           {atributos.map((a) => (
             <div key={a.nome} className="bg-gray-900/50 p-2 rounded-lg border border-gray-800">
               <span className={`${a.cor} font-bold block`}>
-                <i className={`fa-solid ${a.icone}`}></i> {a.valor}
+                <a.icone className="icone" aria-hidden="true" /> {a.valor}
               </span>
               <span className="text-[9px] text-gray-500 uppercase">{a.nome}</span>
             </div>
@@ -341,14 +342,14 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
               onClick={handleAbrirNoApp}
               className="flex-1 bg-brand text-black font-bold px-3 py-3 rounded-xl text-xs hover:opacity-90 flex items-center justify-center gap-1.5"
             >
-              <i className="fa-solid fa-arrow-up-right-from-square"></i> Abrir no app
+              <ExternalLink className="icone" aria-hidden="true" /> Abrir no app
             </button>
           ) : (
             <button
               onClick={handleEntrarNoApp}
               className="flex-1 bg-brand text-black font-bold px-3 py-3 rounded-xl text-xs hover:opacity-90 flex items-center justify-center gap-1.5"
             >
-              <i className="fa-solid fa-right-to-bracket"></i> Entrar no app
+              <LogIn className="icone" aria-hidden="true" /> Entrar no app
             </button>
           )}
         </div>
@@ -356,7 +357,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
       <div className="flex gap-2">
         {ehAmigo ? (
           <span className="flex-1 bg-gray-900/50 border border-gray-800 rounded-xl px-3 py-3 text-center text-xs font-bold text-gray-400 flex items-center justify-center gap-1.5">
-            <i className="fa-solid fa-user-check text-brand"></i> Vocês já são amigos
+            <UserCheck className="icone text-brand" aria-hidden="true" /> Vocês já são amigos
           </span>
         ) : (
           <button
@@ -368,7 +369,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
                 : 'bg-brand text-black hover:opacity-90'
             }`}
           >
-            <i className="fa-solid fa-user-plus"></i>
+            <UserPlus className="icone" aria-hidden="true" />
             {enviandoSolicitacao ? 'Enviando...' : solicitacaoEnviada ? 'Solicitação enviada' : 'Adicionar amigo'}
           </button>
         )}
@@ -376,7 +377,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
           onClick={handleEnviarMensagem}
           className="flex-1 bg-brand/20 text-brand border border-brand/40 font-bold px-3 py-3 rounded-xl text-xs hover:bg-brand/30 flex items-center justify-center gap-1.5"
         >
-          <i className="fa-solid fa-comment"></i> Enviar mensagem
+          <MessageCircle className="icone" aria-hidden="true" /> Enviar mensagem
         </button>
       </div>
       )}
@@ -385,30 +386,30 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
         onClick={handleCompartilharPerfil}
         className="w-full bg-gray-900 border border-gray-700 text-white font-bold px-3 py-3 rounded-xl text-xs hover:border-brand flex items-center justify-center gap-1.5"
       >
-        <i className="fa-solid fa-share-nodes text-brand"></i> Compartilhar perfil
+        <Share2 className="icone text-brand" aria-hidden="true" /> Compartilhar perfil
       </button>
 
       {/* Estatísticas — somente leitura */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <i className="fa-solid fa-chart-simple"></i> Estatísticas
+          <ChartColumn className="icone" aria-hidden="true" /> Estatísticas
         </h3>
         <div className="grid grid-cols-3 gap-2">
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-fire text-orange-400"></i> Sequência
+              <Flame className="icone text-orange-400" aria-hidden="true" /> Sequência
             </p>
             <p className="text-base font-bold text-white">{perfil.streak || 0} {(perfil.streak || 0) === 1 ? 'dia' : 'dias'}</p>
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-calendar-check text-brand"></i> Check-ins
+              <CalendarCheck className="icone text-brand" aria-hidden="true" /> Check-ins
             </p>
             <p className="text-base font-bold text-white">{perfil.checkinsTotal || 0}</p>
           </div>
           <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800 text-center">
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
-              <i className="fa-solid fa-coins text-yellow-400"></i> Moedas
+              <Coins className="icone text-yellow-400" aria-hidden="true" /> Moedas
             </p>
             <p className="text-base font-bold text-white">{perfil.moedas || 0}</p>
           </div>
@@ -421,7 +422,7 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
       </div>
 
       <p className="text-[11px] text-gray-500 text-center flex items-center justify-center gap-1.5">
-        <i className="fa-solid fa-eye"></i> Perfil público — somente visualização, sem edição.
+        <Eye className="icone" aria-hidden="true" /> Perfil público — somente visualização, sem edição.
       </p>
     </section>
   )

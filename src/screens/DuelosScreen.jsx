@@ -16,6 +16,7 @@ import {
 } from '../utils/duelos'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
+import { ArrowLeft, Crown, Flag, Flame, HandFist, Handshake, History, Hourglass, MailOpen, RotateCw } from 'lucide-react'
 
 // Duelos 1x1 semanais (segunda a domingo): quem ganhar mais XP na
 // semana vence e leva +30 XP de bônus. O placar é lido de
@@ -222,12 +223,12 @@ export default function DuelosScreen({ onNavigate }) {
         onClick={() => onNavigate('perfil')}
         className="text-xs text-gray-400 hover:text-white font-bold flex items-center gap-1 cursor-pointer"
       >
-        <i className="fa-solid fa-arrow-left"></i> Voltar para o perfil
+        <ArrowLeft className="icone" aria-hidden="true" /> Voltar para o perfil
       </button>
 
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-white flex items-center gap-2">
-          <i className="fa-solid fa-hand-fist text-brand"></i> Duelos 1x1
+          <HandFist className="icone text-brand" aria-hidden="true" /> Duelos 1x1
         </h2>
         <p className="text-xs text-gray-400">
           Semana de {inicioBR} a {fimBR} — quem ganhar mais XP na semana vence o duelo e leva +{BONUS_VENCEDOR_DUELO} XP de bônus.
@@ -258,7 +259,7 @@ export default function DuelosScreen({ onNavigate }) {
                 disabled={encerrando}
                 className="text-xs font-bold bg-brand text-black px-3 py-2 rounded-lg hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-2 disabled:opacity-50"
               >
-                <i className="fa-solid fa-flag-checkered"></i>
+                <Flag className="icone" aria-hidden="true" />
                 {encerrando ? 'Encerrando...' : `Encerrar duelos da semana passada (${duelosAntigosAceitos.length})`}
               </button>
             )}
@@ -266,14 +267,14 @@ export default function DuelosScreen({ onNavigate }) {
               onClick={() => setTentativa((t) => t + 1)}
               className="text-xs font-bold bg-cardBg border border-gray-800 text-white px-3 py-2 rounded-lg hover:border-brand/50 transition-colors cursor-pointer flex items-center gap-2"
             >
-              <i className="fa-solid fa-rotate-right text-brand"></i> Atualizar
+              <RotateCw className="icone text-brand" aria-hidden="true" /> Atualizar
             </button>
           </div>
 
           {convitesPendentes.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-brand text-xs flex items-center gap-1">
-                <i className="fa-solid fa-envelope-open-text"></i> Convites para duelar ({convitesPendentes.length})
+                <MailOpen className="icone" aria-hidden="true" /> Convites para duelar ({convitesPendentes.length})
               </h3>
               {convitesPendentes.map((d) => (
                 <div key={d.id} className="bg-cardBg p-3 rounded-xl border border-brand/50 space-y-2">
@@ -312,7 +313,7 @@ export default function DuelosScreen({ onNavigate }) {
           {duelosAtivos.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-gray-300 text-xs flex items-center gap-1">
-                <i className="fa-solid fa-fire"></i> Duelos ativos desta semana
+                <Flame className="icone" aria-hidden="true" /> Duelos ativos desta semana
               </h3>
               {duelosAtivos.map((d) => {
                 const placar = placares[d.id]
@@ -367,7 +368,7 @@ export default function DuelosScreen({ onNavigate }) {
           {aguardandoResposta.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-yellow-400 text-xs flex items-center gap-1">
-                <i className="fa-solid fa-hourglass-half"></i> Aguardando resposta
+                <Hourglass className="icone" aria-hidden="true" /> Aguardando resposta
               </h3>
               {aguardandoResposta.map((d) => (
                 <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800">
@@ -386,7 +387,7 @@ export default function DuelosScreen({ onNavigate }) {
 
           {duelos.length === 0 && (
             <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-              <i className="fa-solid fa-hand-fist text-3xl text-gray-600"></i>
+              <HandFist className="icone text-3xl text-gray-600" aria-hidden="true" />
               <p className="text-sm text-gray-400 font-bold">Você ainda não tem duelos.</p>
               <p className="text-xs text-gray-500">Vá até a aba Amigos, toque em Desafiar e dispute quem ganha mais XP na semana!</p>
               <button
@@ -401,7 +402,7 @@ export default function DuelosScreen({ onNavigate }) {
           {historico.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-bold text-gray-300 text-xs flex items-center gap-1">
-                <i className="fa-solid fa-clock-rotate-left"></i> Histórico
+                <History className="icone" aria-hidden="true" /> Histórico
               </h3>
               {historico.map((d) => {
                 const oponenteUid = d.desafiadorUid === user?.uid ? d.desafiadoUid : d.desafiadorUid
@@ -426,9 +427,9 @@ export default function DuelosScreen({ onNavigate }) {
                       </p>
                     </div>
                     {empate ? (
-                      <i className="fa-solid fa-handshake text-gray-400"></i>
+                      <Handshake className="icone text-gray-400" aria-hidden="true" />
                     ) : (
-                      <i className={`fa-solid fa-crown ${venci ? 'text-yellow-400' : 'text-gray-500'}`}></i>
+                      <Crown className={`icone ${venci ? 'text-yellow-400' : 'text-gray-500'}`} aria-hidden="true" />
                     )}
                   </div>
                 )
@@ -475,7 +476,7 @@ function LadoPlacar({ nome, fotoURL, xp, lider, frame, corNick }) {
       <div className="relative">
         <Avatar photoURL={fotoURL} nome={nome} size="sm" frame={frame} />
         {lider && (
-          <i className="fa-solid fa-crown text-yellow-400 text-xs absolute -top-2 -right-1"></i>
+          <Crown className="icone text-yellow-400 text-xs absolute -top-2 -right-1" aria-hidden="true" />
         )}
       </div>
       <p className="text-[11px] font-bold text-white truncate max-w-full" style={corNick ? { color: corNick } : undefined}>{nome}</p>

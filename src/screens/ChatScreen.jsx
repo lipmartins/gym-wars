@@ -8,6 +8,7 @@ import { assinarNotificacoes, criarNotificacao, marcarNotificacaoComoLida } from
 import { corNickname, emotesComprados, ehEmoteValido } from '../utils/loja'
 import { ehFotoSegura, prepararFotoParaChat } from '../utils/photoStorage'
 import EstadoVazio from '../components/EstadoVazio'
+import { ArrowLeft, Camera, Image, LoaderCircle, Send, Smile, Trash2 } from 'lucide-react'
 
 // Hora da mensagem: HH:mm se for hoje, dd/MM HH:mm se for outro dia.
 function formatarHoraMensagem(createdAt) {
@@ -532,7 +533,7 @@ export default function ChatScreen({ context, onNavigate }) {
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center gap-2 border-b border-gray-800 pb-2">
         <button onClick={() => (tipo === 'grupo' ? onNavigate('grupos') : onNavigate('amigos', { abaAmigos: 'chats' }))} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
-          <i className="fa-solid fa-arrow-left"></i> Voltar
+          <ArrowLeft className="icone" aria-hidden="true" /> Voltar
         </button>
         <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nomeExibido}`}</h2>
         {tipo === 'privado' ? (
@@ -542,7 +543,7 @@ export default function ChatScreen({ context, onNavigate }) {
             onClick={apagarConversa}
             className="shrink-0 text-red-400/80 hover:text-red-400 text-[11px] font-bold px-2 py-2 rounded-lg flex items-center gap-1"
           >
-            <i className="fa-solid fa-trash"></i> Apagar só para mim
+            <Trash2 className="icone" aria-hidden="true" /> Apagar só para mim
           </button>
         ) : souAdminGrupo ? (
           // Chat de grupo, sou o admin do clã: "Apagar conversa" apaga
@@ -554,7 +555,7 @@ export default function ChatScreen({ context, onNavigate }) {
             title="Apagar TODAS as mensagens deste clã, para todos os membros"
             className="shrink-0 text-red-400/80 hover:text-red-400 text-[11px] font-bold px-2 py-2 rounded-lg flex items-center gap-1"
           >
-            <i className="fa-solid fa-trash"></i> Apagar conversa
+            <Trash2 className="icone" aria-hidden="true" /> Apagar conversa
           </button>
         ) : (
           <span className="shrink-0 w-2"></span>
@@ -577,7 +578,7 @@ export default function ChatScreen({ context, onNavigate }) {
         ) : mensagensVisiveis.length === 0 ? (
           <EstadoVazio
             simples
-            icone="fa-comment"
+            icone="message-circle"
             titulo="Nenhuma mensagem ainda."
             texto="Diga olá e comece a conversa — as mensagens aparecem aqui."
             acaoLabel="Escrever mensagem"
@@ -645,7 +646,7 @@ export default function ChatScreen({ context, onNavigate }) {
                     title="Apagar mensagem"
                     className="text-[11px] font-bold text-gray-500 hover:text-red-400 mt-0.5 px-2 py-1.5 min-h-[32px] rounded-lg flex items-center gap-1"
                   >
-                    <i className="fa-solid fa-trash"></i> Apagar
+                    <Trash2 className="icone" aria-hidden="true" /> Apagar
                   </button>
                 )}
               </div>
@@ -702,7 +703,7 @@ export default function ChatScreen({ context, onNavigate }) {
           aria-label="Enviar figurinha"
           className={`shrink-0 px-3 py-3 rounded-lg border text-lg transition-colors ${mostrarEmotes ? 'bg-brand text-black border-brand' : 'bg-gray-900 border-gray-700 text-gray-200 hover:border-brand'}`}
         >
-          <i className="fa-regular fa-face-smile"></i>
+          <Smile className="icone" aria-hidden="true" />
         </button>
         {/* Anexo de foto: galeria e câmera são botões separados, para
             tirar a foto na hora sem passar pelo seletor. Mesmos
@@ -714,7 +715,7 @@ export default function ChatScreen({ context, onNavigate }) {
           aria-label="Enviar foto da galeria"
           className="shrink-0 px-3 py-3 rounded-lg border bg-gray-900 border-gray-700 text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
         >
-          <i className="fa-regular fa-image"></i>
+          <Image className="icone" aria-hidden="true" />
         </button>
         <input
           ref={fotoInputRef}
@@ -730,7 +731,7 @@ export default function ChatScreen({ context, onNavigate }) {
           aria-label="Tirar foto agora"
           className="shrink-0 px-3 py-3 rounded-lg border bg-gray-900 border-gray-700 text-gray-200 hover:border-brand transition-colors disabled:opacity-50"
         >
-          <i className="fa-solid fa-camera"></i>
+          <Camera className="icone" aria-hidden="true" />
         </button>
         <input
           ref={cameraInputRef}
@@ -756,9 +757,9 @@ export default function ChatScreen({ context, onNavigate }) {
           className="bg-brand text-black font-bold px-4 py-3 rounded-lg hover:opacity-90 disabled:opacity-50"
         >
           {enviando ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <LoaderCircle className="icone animate-spin" aria-hidden="true" />
           ) : (
-            <i className="fa-solid fa-paper-plane"></i>
+            <Send className="icone" aria-hidden="true" />
           )}
         </button>
       </div>

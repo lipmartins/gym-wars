@@ -49,7 +49,8 @@ export const ROTULO_ORIGINAL = {
 
 // Catálogo da loja. Cada item:
 // { id, tipo: 'titulo' | 'moldura' | 'tema', nome, descricao, preco,
-//   icone (classe fa-solid), cor (hex, usada no destaque/moldura) }
+//   icone (nome do desenho lucide, resolvido em components/Icone.jsx),
+//   cor (hex, usada no destaque/moldura) }
 export const ITENS_LOJA = [
   // --- Títulos (exibidos no Perfil, no lugar do título de nível) ---
   {
@@ -58,7 +59,7 @@ export const ITENS_LOJA = [
     nome: 'Novato de Ouro',
     descricao: 'Para quem começou com tudo e não para mais.',
     preco: 100,
-    icone: 'fa-medal',
+    icone: 'medal',
     cor: '#fbbf24',
   },
   {
@@ -67,7 +68,7 @@ export const ITENS_LOJA = [
     nome: 'Guerreiro da Academia',
     descricao: 'O treino é batalha e você nunca foge dela.',
     preco: 200,
-    icone: 'fa-shield-halved',
+    icone: 'shield-half',
     cor: '#f97316',
   },
   {
@@ -76,7 +77,7 @@ export const ITENS_LOJA = [
     nome: 'Lenda do Ferro',
     descricao: 'O ferro te respeita. A academia inteira sabe.',
     preco: 350,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#ef4444',
   },
   {
@@ -85,7 +86,7 @@ export const ITENS_LOJA = [
     nome: 'Imortal do Gym',
     descricao: 'Disciplina eterna. Ninguém treina mais que você.',
     preco: 500,
-    icone: 'fa-crown',
+    icone: 'crown',
     cor: '#a855f7',
   },
 
@@ -96,7 +97,7 @@ export const ITENS_LOJA = [
     nome: 'Rainha do Ferro',
     descricao: 'O ferro te respeita. A academia inteira sabe quem manda.',
     preco: 300,
-    icone: 'fa-crown',
+    icone: 'crown',
     cor: '#ec4899',
   },
   {
@@ -105,7 +106,7 @@ export const ITENS_LOJA = [
     nome: 'Deusa do Gym',
     descricao: 'Força, leveza e disciplina — tudo no mesmo treino.',
     preco: 450,
-    icone: 'fa-star',
+    icone: 'star',
     cor: '#c084fc',
   },
 
@@ -116,7 +117,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Bronze',
     descricao: 'Um anel bronze ao redor do seu avatar.',
     preco: 150,
-    icone: 'fa-circle',
+    icone: 'circle',
     cor: '#cd7f32',
   },
   {
@@ -125,7 +126,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Prata',
     descricao: 'Um anel prata ao redor do seu avatar.',
     preco: 300,
-    icone: 'fa-circle',
+    icone: 'circle',
     cor: '#c0c0c0',
   },
   {
@@ -134,7 +135,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Ouro',
     descricao: 'Um anel dourado ao redor do seu avatar.',
     preco: 450,
-    icone: 'fa-circle',
+    icone: 'circle',
     cor: '#fbbf24',
   },
   {
@@ -143,7 +144,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Diamante',
     descricao: 'Um anel azul brilhante ao redor do seu avatar.',
     preco: 600,
-    icone: 'fa-gem',
+    icone: 'gem',
     cor: '#38bdf8',
   },
 
@@ -154,7 +155,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Rosa',
     descricao: 'Um anel rosa ao redor do seu avatar.',
     preco: 250,
-    icone: 'fa-circle',
+    icone: 'circle',
     cor: '#ec4899',
   },
   {
@@ -163,7 +164,7 @@ export const ITENS_LOJA = [
     nome: 'Moldura Lilás',
     descricao: 'Um anel lilás ao redor do seu avatar.',
     preco: 450,
-    icone: 'fa-circle',
+    icone: 'circle',
     cor: '#c084fc',
   },
 
@@ -174,7 +175,7 @@ export const ITENS_LOJA = [
     nome: 'Tema Fogo',
     descricao: 'Vermelho intenso para o seu perfil.',
     preco: 200,
-    icone: 'fa-fire',
+    icone: 'flame',
     cor: '#ef4444',
   },
   {
@@ -183,7 +184,7 @@ export const ITENS_LOJA = [
     nome: 'Tema Oceano',
     descricao: 'Azul profundo para o seu perfil.',
     preco: 400,
-    icone: 'fa-water',
+    icone: 'waves',
     cor: '#3b82f6',
   },
   {
@@ -192,7 +193,7 @@ export const ITENS_LOJA = [
     nome: 'Tema Neon',
     descricao: 'Roxo neon para o seu perfil.',
     preco: 600,
-    icone: 'fa-bolt',
+    icone: 'zap',
     cor: '#a855f7',
   },
 
@@ -203,7 +204,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Fogo',
     descricao: 'Chamas no topo do seu perfil. Para quem treina pegando fogo.',
     preco: 300,
-    icone: 'fa-fire',
+    icone: 'flame',
     cor: '#ef4444',
     gradiente: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #f97316 100%)',
   },
@@ -213,7 +214,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Oceano',
     descricao: 'Ondas azuis no topo do seu perfil. Foco profundo.',
     preco: 400,
-    icone: 'fa-water',
+    icone: 'waves',
     cor: '#3b82f6',
     gradiente: 'linear-gradient(135deg, #172554 0%, #2563eb 55%, #38bdf8 100%)',
   },
@@ -223,7 +224,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Neon',
     descricao: 'Roxo neon brilhante no topo do seu perfil.',
     preco: 600,
-    icone: 'fa-bolt',
+    icone: 'zap',
     cor: '#a855f7',
     gradiente: 'linear-gradient(135deg, #2e1065 0%, #7c3aed 55%, #d946ef 100%)',
   },
@@ -235,7 +236,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Rosa Choque',
     descricao: 'Rosa choque no topo do seu perfil. Treino com atitude.',
     preco: 400,
-    icone: 'fa-heart',
+    icone: 'heart',
     cor: '#ec4899',
     gradiente: 'linear-gradient(135deg, #500724 0%, #db2777 55%, #f472b6 100%)',
   },
@@ -245,7 +246,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Lilás',
     descricao: 'Lilás suave no topo do seu perfil. Leve e poderosa.',
     preco: 500,
-    icone: 'fa-star',
+    icone: 'star',
     cor: '#c084fc',
     gradiente: 'linear-gradient(135deg, #4c1d95 0%, #a855f7 55%, #f0abfc 100%)',
   },
@@ -255,7 +256,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickman',
     descricao: 'Um Stickman musculoso fazendo bíceps — só para os mais fortes.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickman-biceps-faixa.webp',
@@ -267,7 +268,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickman Agachamento',
     descricao: 'Agachamento pesado, estilo Stickman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickman-agachamento-faixa.webp',
@@ -279,7 +280,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickman Supino',
     descricao: 'Supino reto com tudo, estilo Stickman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickman-supino-faixa.webp',
@@ -291,7 +292,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickman Terra',
     descricao: 'Levantamento terra pesado, estilo Stickman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickman-terra-faixa.webp',
@@ -303,7 +304,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickwoman Agachamento',
     descricao: 'Agachamento pesado, estilo Stickwoman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickwoman-agachamento-faixa.webp',
@@ -315,7 +316,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickwoman Barra',
     descricao: 'Força total na barra, estilo Stickwoman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickwoman-barra-faixa.webp',
@@ -327,7 +328,7 @@ export const ITENS_LOJA = [
     nome: 'Banner Stickwoman Desenvolvimento',
     descricao: 'Desenvolvimento com halteres, estilo Stickwoman.',
     preco: 1500,
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
     imagem: '/banners/stickwoman-desenvolvimento-faixa.webp',
@@ -341,7 +342,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Dourado',
     descricao: 'Seu @nickname em dourado em todo o app.',
     preco: 150,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#fbbf24',
   },
   {
@@ -350,7 +351,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Vermelho',
     descricao: 'Seu @nickname em vermelho em todo o app.',
     preco: 250,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#ef4444',
   },
   {
@@ -359,7 +360,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Azul',
     descricao: 'Seu @nickname em azul em todo o app.',
     preco: 350,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#3b82f6',
   },
   {
@@ -368,7 +369,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Roxo',
     descricao: 'Seu @nickname em roxo em todo o app.',
     preco: 500,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#a855f7',
   },
 
@@ -379,7 +380,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Rosa',
     descricao: 'Seu @nickname em rosa em todo o app.',
     preco: 200,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#ec4899',
   },
   {
@@ -388,7 +389,7 @@ export const ITENS_LOJA = [
     nome: 'Nick Lilás',
     descricao: 'Seu @nickname em lilás em todo o app.',
     preco: 400,
-    icone: 'fa-font',
+    icone: 'type',
     cor: '#c084fc',
   },
 
@@ -489,7 +490,7 @@ export const CONJUNTOS_LOJA = [
     itens: ['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'],
     preco: 750,
     cor: '#ef4444',
-    icone: 'fa-dumbbell',
+    icone: 'dumbbell',
   },
   {
     id: 'conjunto-imortal-neon',
@@ -498,7 +499,7 @@ export const CONJUNTOS_LOJA = [
     itens: ['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'],
     preco: 1300,
     cor: '#a855f7',
-    icone: 'fa-bolt',
+    icone: 'zap',
   },
 ]
 

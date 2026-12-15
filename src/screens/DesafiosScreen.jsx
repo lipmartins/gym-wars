@@ -5,6 +5,7 @@ import { diasDaSemana, lerDesafioSemana, semanaAnteriorId, semanaId } from '../u
 import { BONUS_DIA_PERFEITO_XP, CHECKIN_XP, METAS, MISSAO_XP, todayISO } from '../lib/constants'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
+import { ArrowLeft, CalendarDays, Crown, Dumbbell, RotateCw, Trophy, User } from 'lucide-react'
 
 // Desafios semanais entre você e seus amigos (segunda a domingo).
 // Os totais são acumulados no documento da semana em `desafios_semanais`
@@ -156,12 +157,12 @@ export default function DesafiosScreen({ onNavigate }) {
         onClick={() => onNavigate('perfil')}
         className="text-xs text-gray-400 hover:text-white font-bold flex items-center gap-1 cursor-pointer"
       >
-        <i className="fa-solid fa-arrow-left"></i> Voltar para o perfil
+        <ArrowLeft className="icone" aria-hidden="true" /> Voltar para o perfil
       </button>
 
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-white flex items-center gap-2">
-          <i className="fa-solid fa-calendar-week text-brand"></i> Desafios Semanais
+          <CalendarDays className="icone text-brand" aria-hidden="true" /> Desafios Semanais
         </h2>
         <p className="text-xs text-gray-400">
           Semana de {inicioBR} a {fimBR} — {textoDiasRestantes}
@@ -190,7 +191,7 @@ export default function DesafiosScreen({ onNavigate }) {
               onClick={() => setTentativa((t) => t + 1)}
               className="text-xs font-bold bg-cardBg border border-gray-800 text-white px-3 py-2 rounded-lg hover:border-brand/50 transition-colors cursor-pointer flex items-center gap-2"
             >
-              <i className="fa-solid fa-rotate-right text-brand"></i> Atualizar
+              <RotateCw className="icone text-brand" aria-hidden="true" /> Atualizar
             </button>
           </div>
 
@@ -198,7 +199,7 @@ export default function DesafiosScreen({ onNavigate }) {
               aparecia dentro dos rankings, e sumia se ninguém pontuou) */}
           <div className="bg-brand/10 border border-brand/40 rounded-xl p-4 space-y-2">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <i className="fa-solid fa-user text-brand"></i> Sua pontuação
+              <User className="icone text-brand" aria-hidden="true" /> Sua pontuação
             </h3>
             <div className="grid grid-cols-2 gap-2 text-center">
               <div className="bg-gray-900/50 p-3 rounded-lg border border-gray-800">
@@ -218,7 +219,7 @@ export default function DesafiosScreen({ onNavigate }) {
 
           {ninguemPontuou ? (
             <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-              <i className="fa-solid fa-dumbbell text-3xl text-gray-600"></i>
+              <Dumbbell className="icone text-3xl text-gray-600" aria-hidden="true" />
               <p className="text-sm text-gray-400 font-bold">Ninguém pontuou ainda esta semana. Seja o primeiro!</p>
               <p className="text-xs text-gray-500">Faça um check-in de treino ou conclua uma meta para entrar no ranking.</p>
             </div>
@@ -241,7 +242,7 @@ export default function DesafiosScreen({ onNavigate }) {
 
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <i className="fa-solid fa-trophy text-brand"></i> Vencedor da semana passada
+              <Trophy className="icone text-brand" aria-hidden="true" /> Vencedor da semana passada
             </h3>
             {semDadosAnteriores || !vencedorAnterior ? (
               <p className="text-xs text-gray-400">Semana passada sem participantes.</p>
@@ -260,7 +261,7 @@ export default function DesafiosScreen({ onNavigate }) {
                     {vencedorAnterior.xp} XP
                   </p>
                 </div>
-                <i className="fa-solid fa-crown text-yellow-400"></i>
+                <Crown className="icone text-yellow-400" aria-hidden="true" />
               </div>
             )}
           </div>
@@ -286,7 +287,7 @@ function RankingSemanal({ titulo, lista, valor, userUid }) {
           >
             <span className="w-7 text-center font-bold text-sm text-gray-400">
               {posicao === 1 ? (
-                <i className="fa-solid fa-crown text-yellow-400"></i>
+                <Crown className="icone text-yellow-400" aria-hidden="true" />
               ) : (
                 `#${posicao}`
               )}

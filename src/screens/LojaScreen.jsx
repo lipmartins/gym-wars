@@ -19,6 +19,8 @@ import {
   PACOTES_MOEDAS_CLIENTE, SEM_PROMO, lerConfigLojaCliente, iniciarCompraMoedas,
   promoVigenteCliente, moedasComBonus, formatarPreco,
 } from '../utils/moedas'
+import { Check, Circle, Coins, Crown, Eye, Gift, Image, PackageOpen, Palette, RotateCcw, ShieldHalf, Smile, Store, Tag, Type } from 'lucide-react'
+import Icone from '../components/Icone'
 
 // Loja com XP: cosméticos (títulos, molduras de avatar, temas, banners,
 // cores de nickname e figurinhas) comprados com moedas. As moedas são
@@ -38,12 +40,12 @@ const FILTROS = [
 // tipo, com título, ícone e quantidade. Não há aba "Todos": a loja abre
 // na primeira seção e cada aba mostra só a seção dela.
 const SECOES = [
-  { id: 'banner', titulo: 'Banners', icone: 'fa-image', descricao: 'A faixa no topo do cartão do seu perfil.' },
-  { id: 'titulo', titulo: 'Títulos', icone: 'fa-crown', descricao: 'O título exibido sob o seu nickname.' },
-  { id: 'moldura', titulo: 'Molduras', icone: 'fa-circle', descricao: 'O anel colorido ao redor do seu avatar.' },
-  { id: 'tema', titulo: 'Temas', icone: 'fa-palette', descricao: 'As cores de destaque do seu perfil.' },
-  { id: 'cor-nick', titulo: 'Cores de Nick', icone: 'fa-font', descricao: 'A cor do seu @nickname no app.' },
-  { id: 'emote', titulo: 'Figurinhas', icone: 'fa-face-smile', descricao: 'Figurinhas para enviar no chat.' },
+  { id: 'banner', titulo: 'Banners', icone: Image, descricao: 'A faixa no topo do cartão do seu perfil.' },
+  { id: 'titulo', titulo: 'Títulos', icone: Crown, descricao: 'O título exibido sob o seu nickname.' },
+  { id: 'moldura', titulo: 'Molduras', icone: Circle, descricao: 'O anel colorido ao redor do seu avatar.' },
+  { id: 'tema', titulo: 'Temas', icone: Palette, descricao: 'As cores de destaque do seu perfil.' },
+  { id: 'cor-nick', titulo: 'Cores de Nick', icone: Type, descricao: 'A cor do seu @nickname no app.' },
+  { id: 'emote', titulo: 'Figurinhas', icone: Smile, descricao: 'Figurinhas para enviar no chat.' },
 ]
 
 export default function LojaScreen({ onNavigate }) {
@@ -487,7 +489,7 @@ export default function LojaScreen({ onNavigate }) {
     if (estaEquipado) {
       return (
         <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
-          <i className="fa-solid fa-check"></i> Equipado
+          <Check className="icone" aria-hidden="true" /> Equipado
         </span>
       )
     }
@@ -496,7 +498,7 @@ export default function LojaScreen({ onNavigate }) {
     if (jaComprado && ehEmote) {
       return (
         <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2 whitespace-nowrap">
-          <i className="fa-solid fa-check"></i> Na sua coleção
+          <Check className="icone" aria-hidden="true" /> Na sua coleção
         </span>
       )
     }
@@ -525,7 +527,7 @@ export default function LojaScreen({ onNavigate }) {
           ? 'Comprando...'
           : (
             <>
-              <i className="fa-solid fa-coins text-brand"></i> Comprar • {item.preco.toLocaleString('pt-BR')}
+              <Coins className="icone text-brand" aria-hidden="true" /> Comprar • {item.preco.toLocaleString('pt-BR')}
             </>
           )}
       </button>
@@ -540,7 +542,7 @@ export default function LojaScreen({ onNavigate }) {
       className={`${larguraTotal ? 'w-full' : 'shrink-0'} bg-pink-500/10 border border-pink-500/40 text-pink-300 font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs hover:bg-pink-500/20 transition-colors whitespace-nowrap`}
       title="Presentear um amigo"
     >
-      <i className="fa-solid fa-gift"></i> Presentear
+      <Gift className="icone" aria-hidden="true" /> Presentear
     </button>
   )
 
@@ -595,7 +597,7 @@ export default function LojaScreen({ onNavigate }) {
             className="w-14 h-14 rounded-full flex items-center justify-center text-xl shrink-0"
             style={{ backgroundColor: `${item.cor}22`, color: item.cor }}
           >
-            <i className={`fa-solid ${item.icone}`}></i>
+            <Icone nome={item.icone} />
           </span>
         )}
         <div className="min-w-0">
@@ -609,7 +611,7 @@ export default function LojaScreen({ onNavigate }) {
         </p>
       )}
       <p className="text-xs font-bold text-brand">
-        <i className="fa-solid fa-coins"></i> {item.preco} moedas
+        <Coins className="icone" aria-hidden="true" /> {item.preco} moedas
       </p>
       {/* Botões empilhados em largura total: no cartão estreito de 2 colunas
           o "Comprar" lado a lado com a "Prévia" não cabia e estourava a
@@ -624,7 +626,7 @@ export default function LojaScreen({ onNavigate }) {
           aria-label={`Ver prévia de ${item.nome}`}
           className="w-full bg-gray-900 border border-gray-700 text-gray-200 font-bold px-2 py-2 min-h-[36px] rounded-lg text-xs hover:border-brand transition-colors whitespace-nowrap"
         >
-          <i className="fa-solid fa-eye"></i> Prévia
+          <Eye className="icone" aria-hidden="true" /> Prévia
         </button>
       </div>
       {!item.exclusivoSabado && renderBotaoPresentear({ tipo: 'item', item }, true)}
@@ -637,7 +639,7 @@ export default function LojaScreen({ onNavigate }) {
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-bold text-lg text-white flex items-center gap-2">
-            <i className="fa-solid fa-store text-brand"></i> Loja
+            <Store className="icone text-brand" aria-hidden="true" /> Loja
           </h2>
           {onNavigate && (
             <button
@@ -650,7 +652,7 @@ export default function LojaScreen({ onNavigate }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-brand">
-            <i className="fa-solid fa-coins"></i> {moedas}
+            <Coins className="icone" aria-hidden="true" /> {moedas}
           </span>
           <span className="text-sm text-gray-400">moedas</span>
         </div>
@@ -658,7 +660,7 @@ export default function LojaScreen({ onNavigate }) {
           Você ganha 1 moeda para cada 1 XP conquistado (treinos, metas e desafios).
         </p>
         <p className="text-xs text-brand font-bold flex items-center gap-2">
-          <i className="fa-solid fa-shield-halved"></i>
+          <ShieldHalf className="icone" aria-hidden="true" />
           Comprar aqui NÃO gasta o seu XP — o ranking continua intacto. Só as moedas são gastas.
         </p>
       </div>
@@ -698,7 +700,7 @@ export default function LojaScreen({ onNavigate }) {
         <div className="bg-cardBg p-4 rounded-xl border border-brand/40 space-y-2">
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <i className="fa-solid fa-tag text-brand"></i> Oferta do dia
+              <Tag className="icone text-brand" aria-hidden="true" /> Oferta do dia
             </h3>
             <span className="text-[11px] text-gray-400 whitespace-nowrap">
               Nova oferta em {tempoAteMeiaNoite()}
@@ -714,7 +716,7 @@ export default function LojaScreen({ onNavigate }) {
                 className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0"
                 style={{ backgroundColor: `${itemDia.cor}22`, color: itemDia.cor }}
               >
-                <i className={`fa-solid ${itemDia.icone}`}></i>
+                <Icone nome={itemDia.icone} />
               </span>
             )}
             <div className="min-w-0 flex-1">
@@ -730,7 +732,7 @@ export default function LojaScreen({ onNavigate }) {
           </div>
           {jaTemItemDia ? (
             <span className="w-full bg-brand/15 border border-brand text-brand font-bold px-3 py-2 min-h-[36px] rounded-lg text-xs flex items-center justify-center gap-2">
-              <i className="fa-solid fa-check"></i> Você já tem este item
+              <Check className="icone" aria-hidden="true" /> Você já tem este item
             </span>
           ) : (
             <button
@@ -748,7 +750,7 @@ export default function LojaScreen({ onNavigate }) {
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex items-center gap-3">
           <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 bg-purple-500/15 text-purple-400">
-            <i className="fa-solid fa-gift"></i>
+            <Gift className="icone" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-bold text-white text-sm leading-tight">Caixa Misteriosa</p>
@@ -764,7 +766,7 @@ export default function LojaScreen({ onNavigate }) {
             ? 'Abrindo...'
             : (
               <>
-                <i className="fa-solid fa-coins text-brand"></i> Abrir caixa • {PRECO_CAIXA_MISTERIOSA} moedas
+                <Coins className="icone text-brand" aria-hidden="true" /> Abrir caixa • {PRECO_CAIXA_MISTERIOSA} moedas
               </>
             )}
         </button>
@@ -774,7 +776,7 @@ export default function LojaScreen({ onNavigate }) {
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-2">
         <div className="flex items-center gap-3">
           <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 bg-sky-500/15 text-sky-400">
-            <i className="fa-solid fa-shield-halved"></i>
+            <ShieldHalf className="icone" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-bold text-white text-sm leading-tight">Escudo de sequência</p>
@@ -798,7 +800,7 @@ export default function LojaScreen({ onNavigate }) {
               ? 'Comprando...'
               : (
                 <>
-                  <i className="fa-solid fa-coins text-brand"></i> Comprar • {PRECO_ESCUDO} moedas
+                  <Coins className="icone text-brand" aria-hidden="true" /> Comprar • {PRECO_ESCUDO} moedas
                 </>
               )}
           </button>
@@ -811,7 +813,7 @@ export default function LojaScreen({ onNavigate }) {
           continua intacto. */}
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-white flex items-center gap-2">
-          <i className="fa-solid fa-coins text-brand"></i> Comprar moedas
+          <Coins className="icone text-brand" aria-hidden="true" /> Comprar moedas
           {promoMoedas && (
             <span className="text-[11px] font-bold text-black bg-brand rounded-full px-2 py-1">
               Promoção: +{configLoja.promoBonusPercentual}% de bônus
@@ -826,7 +828,7 @@ export default function LojaScreen({ onNavigate }) {
           )}
         </p>
         <p className="text-xs text-brand bg-brand/10 border border-brand/30 rounded-lg px-3 py-2 flex items-start gap-2">
-          <i className="fa-solid fa-arrow-rotate-left mt-0.5"></i>
+          <RotateCcw className="icone mt-0.5" aria-hidden="true" />
           Depois de pagar o Pix, toque em &ldquo;Voltar para o site&rdquo; na página do Mercado Pago para voltar ao app e ver suas moedas.
         </p>
         <div className="grid grid-cols-3 gap-2">
@@ -848,7 +850,7 @@ export default function LojaScreen({ onNavigate }) {
                   )}
                 </span>
                 <span className="text-lg font-bold text-brand">
-                  <i className="fa-solid fa-coins"></i> {moedasEntregues.toLocaleString('pt-BR')}
+                  <Coins className="icone" aria-hidden="true" /> {moedasEntregues.toLocaleString('pt-BR')}
                 </span>
                 {bonus > 0 && (
                   <span className="text-[11px] font-bold text-brand">
@@ -894,7 +896,7 @@ export default function LojaScreen({ onNavigate }) {
         return (
           <div key={secao.id} className="space-y-3" id={`secao-${secao.id}`}>
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <i className={`fa-solid ${secao.icone} text-brand`}></i> {secao.titulo}
+              <secao.icone className="icone text-brand" aria-hidden="true" /> {secao.titulo}
               <span className="text-xs font-normal text-gray-400">({itens.length})</span>
             </h3>
             <p className="text-xs text-gray-400">{secao.descricao}</p>
@@ -907,7 +909,7 @@ export default function LojaScreen({ onNavigate }) {
 
       {itensFiltrados.length === 0 && (
         <EstadoVazio
-          icone="fa-store"
+          icone="store"
           titulo="Nenhum item nesta categoria."
           texto="Esta categoria está vazia por enquanto. Dê uma olhada nas outras abas da loja."
           acaoLabel="Ver banners"
@@ -919,7 +921,7 @@ export default function LojaScreen({ onNavigate }) {
           Sempre visíveis no final da loja, em qualquer aba. */}
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-white flex items-center gap-2">
-          <i className="fa-solid fa-box-open text-brand"></i> Conjuntos
+          <PackageOpen className="icone text-brand" aria-hidden="true" /> Conjuntos
         </h3>
         <p className="text-xs text-gray-400">
           Título, moldura e tema combinando por um preço menor que a soma dos itens.
@@ -935,7 +937,7 @@ export default function LojaScreen({ onNavigate }) {
                     className="w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0"
                     style={{ backgroundColor: `${conjunto.cor}22`, color: conjunto.cor }}
                   >
-                    <i className={`fa-solid ${conjunto.icone}`}></i>
+                    <Icone nome={conjunto.icone} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-white text-sm leading-tight">{conjunto.nome}</p>
@@ -983,7 +985,7 @@ export default function LojaScreen({ onNavigate }) {
                         ? 'Comprando...'
                         : (
                           <>
-                            <i className="fa-solid fa-coins text-brand"></i> Comprar conjunto • {conjunto.preco.toLocaleString('pt-BR')}
+                            <Coins className="icone text-brand" aria-hidden="true" /> Comprar conjunto • {conjunto.preco.toLocaleString('pt-BR')}
                           </>
                         )}
                     </button>
@@ -1081,7 +1083,7 @@ export default function LojaScreen({ onNavigate }) {
                     {presenteandoUid === amigo.id ? (
                       <span className="text-xs text-pink-300 font-bold">Enviando...</span>
                     ) : (
-                      <i className="fa-solid fa-gift text-pink-300"></i>
+                      <Gift className="icone text-pink-300" aria-hidden="true" />
                     )}
                   </button>
                 ))}
@@ -1184,7 +1186,7 @@ export default function LojaScreen({ onNavigate }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
-              <i className="fa-solid fa-check text-brand"></i>
+              <Check className="icone text-brand" aria-hidden="true" />
               Você comprou{' '}
               {compraConcluida.tipo === 'conjunto' ? compraConcluida.conjunto.nome : compraConcluida.item.nome}!
             </h3>
@@ -1245,7 +1247,7 @@ export default function LojaScreen({ onNavigate }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-bold text-white text-sm flex items-center justify-center gap-2">
-              <i className="fa-solid fa-gift text-purple-400"></i>
+              <Gift className="icone text-purple-400" aria-hidden="true" />
               {caixaFase === 'abrindo' ? 'Abrindo sua caixa...' : 'Você ganhou!'}
             </h3>
 
@@ -1301,7 +1303,7 @@ export default function LojaScreen({ onNavigate }) {
                           className="mx-auto w-24 h-24 rounded-full flex items-center justify-center text-4xl shadow-2xl"
                           style={{ backgroundColor: `${caixaRevelada.item.cor}22`, color: caixaRevelada.item.cor }}
                         >
-                          <i className={`fa-solid ${caixaRevelada.item.icone}`}></i>
+                          <Icone nome={caixaRevelada.item.icone} />
                         </span>
                       )}
                     </div>
@@ -1502,11 +1504,11 @@ function PreviaItem({
           </button>
           {estaEquipado ? (
             <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
-              <i className="fa-solid fa-check"></i> Equipado
+              <Check className="icone" aria-hidden="true" /> Equipado
             </span>
           ) : jaComprado && ehEmote ? (
             <span className="flex-1 bg-brand/15 border border-brand text-brand font-bold px-3 py-3 min-h-[40px] rounded-lg text-xs flex items-center justify-center gap-2">
-              <i className="fa-solid fa-check"></i> Na sua coleção
+              <Check className="icone" aria-hidden="true" /> Na sua coleção
             </span>
           ) : jaComprado ? (
             <button
@@ -1530,7 +1532,7 @@ function PreviaItem({
                 ? 'Comprando...'
                 : (
                   <>
-                    <i className="fa-solid fa-coins"></i> Comprar • {item.preco.toLocaleString('pt-BR')}
+                    <Coins className="icone" aria-hidden="true" /> Comprar • {item.preco.toLocaleString('pt-BR')}
                   </>
                 )}
             </button>

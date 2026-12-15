@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import EstadoVazio from '../components/EstadoVazio'
+import { History, LoaderCircle, Plus } from 'lucide-react'
 
 const POSICOES = [
   { id: 'frente', label: 'Frente' },
@@ -81,9 +82,9 @@ export default function FotosScreen() {
               className="w-full bg-brand text-black font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50 hover:opacity-90 transition-all"
             >
               {uploadingPos === p.id ? (
-                <><i className="fa-solid fa-spinner fa-spin"></i> Enviando</>
+                <><LoaderCircle className="icone animate-spin" aria-hidden="true" /> Enviando</>
               ) : (
-                <><i className="fa-solid fa-plus"></i> Foto</>
+                <><Plus className="icone" aria-hidden="true" /> Foto</>
               )}
             </button>
           </div>
@@ -92,12 +93,12 @@ export default function FotosScreen() {
 
       <div className="space-y-3">
         <h3 className="font-bold text-sm text-gray-300 flex items-center gap-2">
-          <i className="fa-solid fa-clock-rotate-left text-brand"></i> Histórico Registrado
+          <History className="icone text-brand" aria-hidden="true" /> Histórico Registrado
         </h3>
         <div className="space-y-3">
           {historico.length === 0 ? (
             <EstadoVazio
-              icone="fa-camera"
+              icone="camera"
               titulo="Nenhuma foto registrada ainda."
               texto="Use os botões acima para registrar frente, lado e costas. Cada foto fica salva aqui com a data, sem apagar o histórico anterior."
             />

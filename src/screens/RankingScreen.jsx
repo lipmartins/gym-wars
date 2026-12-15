@@ -14,6 +14,7 @@ import { derivarLigaMesAnterior, ligaPorId } from '../utils/ligas'
 import LigaBadge from '../components/LigaBadge'
 import Avatar from '../components/Avatar'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
+import { ChevronRight, Crown, Globe, History, Medal, Trophy, Users } from 'lucide-react'
 
 // Cache em memória entre visitas à aba: sair e voltar mostra a lista
 // anterior na hora (sem "A carregar ranking...") e atualiza atrás.
@@ -191,7 +192,7 @@ export default function RankingScreen({ onNavigate }) {
     <section className="space-y-5 fade-in">
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-1">
         <h2 className="font-bold text-base text-brand flex items-center gap-2">
-          <i className="fa-solid fa-trophy"></i>{' '}
+          <Trophy className="icone" aria-hidden="true" />{' '}
           {aba === 'amigos' ? 'Ranking da temporada entre amigos' : 'Ranking geral'}
         </h2>
         <p className="text-xs text-gray-400">
@@ -220,7 +221,7 @@ export default function RankingScreen({ onNavigate }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-globe"></i> Todos — XP total
+          <Globe className="icone" aria-hidden="true" /> Todos — XP total
         </button>
         <button
           onClick={() => setAba('amigos')}
@@ -230,7 +231,7 @@ export default function RankingScreen({ onNavigate }) {
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <i className="fa-solid fa-user-group"></i> Amigos — XP da temporada
+          <Users className="icone" aria-hidden="true" /> Amigos — XP da temporada
         </button>
       </div>
 
@@ -263,7 +264,7 @@ export default function RankingScreen({ onNavigate }) {
         </div>
       ) : ranking.length === 0 ? (
         <div className="bg-cardBg p-6 rounded-xl border border-gray-800 text-center space-y-2">
-          <i className={`fa-solid ${semAmigos ? 'fa-user-group' : 'fa-trophy'} text-3xl text-gray-600`}></i>
+          {semAmigos ? <Users className="icone text-3xl text-gray-600" aria-hidden="true" /> : <Trophy className="icone text-3xl text-gray-600" aria-hidden="true" />}
           {semAmigos ? (
             <>
               <p className="text-sm text-gray-400 font-bold">Você ainda não tem amigos no ranking.</p>
@@ -323,7 +324,7 @@ export default function RankingScreen({ onNavigate }) {
                 }`}
               >
                 <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
-                  {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
+                  {posicao <= 3 ? <Medal className="icone" aria-hidden="true" /> : `#${posicao}`}
                 </span>
                 <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" frame={itemEquipadoPorTipo(d, "moldura")} />
                 <div className="flex-1 min-w-0">
@@ -344,7 +345,7 @@ export default function RankingScreen({ onNavigate }) {
                 <span className="text-brand font-bold text-sm whitespace-nowrap">
                   {xpExibido} XP
                 </span>
-                <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
+                <ChevronRight className="icone text-xs text-gray-600 shrink-0" aria-hidden="true" />
               </div>
             )
           })}
@@ -355,7 +356,7 @@ export default function RankingScreen({ onNavigate }) {
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <div className="space-y-1">
           <h3 className="font-bold text-sm text-white flex items-center gap-2">
-            <i className="fa-solid fa-history text-brand"></i> Ranking do mês anterior
+            <History className="icone text-brand" aria-hidden="true" /> Ranking do mês anterior
           </h3>
           <p className="text-xs text-gray-400">
             Quem terminou o mês passado no topo. O ranking do mês é arquivado automaticamente na virada do mês.
@@ -366,7 +367,7 @@ export default function RankingScreen({ onNavigate }) {
           <p className="text-gray-500 text-sm text-center py-6 animate-pulse">A carregar mês anterior...</p>
         ) : topMesAnterior.length === 0 ? (
           <div className="bg-gray-900/40 p-6 rounded-xl border border-gray-800 text-center space-y-2">
-            <i className="fa-solid fa-trophy text-3xl text-gray-600"></i>
+            <Trophy className="icone text-3xl text-gray-600" aria-hidden="true" />
             <p className="text-sm text-gray-400 font-bold">{mesAnterior ? 'Nenhum amigo no ranking do mês anterior.' : 'Ainda não há mês anterior registrado.'}</p>
             <p className="text-xs text-gray-500">
               {mesAnterior
@@ -399,7 +400,7 @@ export default function RankingScreen({ onNavigate }) {
                   className="bg-gradient-to-r from-yellow-500/20 via-brand/10 to-yellow-500/20 p-4 rounded-xl border border-yellow-500/40 flex items-center gap-3 cursor-pointer hover:border-yellow-400 transition-colors"
                 >
                   <span className="text-yellow-400 text-2xl">
-                    <i className="fa-solid fa-crown"></i>
+                    <Crown className="icone" aria-hidden="true" />
                   </span>
                   <Avatar photoURL={vencedor.photoURL} nome={nomeExibicao(vencedor)} size="md" frame={itemEquipadoPorTipo(vencedor, 'moldura')} />
                   <div className="flex-1 min-w-0">
@@ -412,7 +413,7 @@ export default function RankingScreen({ onNavigate }) {
                     </p>
                   </div>
                   <span className="text-brand font-bold text-sm whitespace-nowrap">{vencedor.xp} XP</span>
-                  <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
+                  <ChevronRight className="icone text-xs text-gray-600 shrink-0" aria-hidden="true" />
                 </div>
               )
             })()}
@@ -442,7 +443,7 @@ export default function RankingScreen({ onNavigate }) {
                     }`}
                   >
                     <span className={`w-7 text-center font-bold text-sm ${medalha}`}>
-                      {posicao <= 3 ? <i className="fa-solid fa-medal"></i> : `#${posicao}`}
+                      {posicao <= 3 ? <Medal className="icone" aria-hidden="true" /> : `#${posicao}`}
                     </span>
                     <Avatar photoURL={d.photoURL} nome={nomeExibicao(d)} size="sm" frame={itemEquipadoPorTipo(d, "moldura")} />
                     <div className="flex-1 min-w-0">
@@ -452,7 +453,7 @@ export default function RankingScreen({ onNavigate }) {
                       </p>
                     </div>
                     <span className="text-brand font-bold text-sm whitespace-nowrap">{d.xp} XP</span>
-                    <i className="fa-solid fa-chevron-right text-xs text-gray-600 shrink-0"></i>
+                    <ChevronRight className="icone text-xs text-gray-600 shrink-0" aria-hidden="true" />
                   </div>
                 )
               })}

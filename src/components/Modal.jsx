@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
+import { X } from 'lucide-react'
 
 export default function Modal({ open, onClose, title, children }) {
   // Trava a rolagem da página de fundo enquanto o modal está aberto.
@@ -26,7 +27,7 @@ export default function Modal({ open, onClose, title, children }) {
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-bold text-brand text-base">{title}</h3>
             <button onClick={onClose} className="text-gray-400 hover:text-white p-1">
-              <i className="fa-solid fa-xmark text-lg"></i>
+              <X className="icone text-lg" aria-hidden="true" />
             </button>
           </div>
           {children}

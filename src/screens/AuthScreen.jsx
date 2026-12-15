@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { confirmPasswordReset, getRedirectResult, signOut } from 'firebase/auth'
 import { auth } from '../firebase'
+import { Eye, EyeOff, ShieldHalf } from 'lucide-react'
 
 function traduzirErroAuth(e) {
   const code = e?.code || ''
@@ -280,7 +281,7 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
   return (
     <section className="space-y-4 fade-in">
       <div className="text-center pt-6 pb-2">
-        <i className="fa-solid fa-shield-halved text-brand text-5xl mb-2"></i>
+        <ShieldHalf className="icone text-brand text-5xl mb-2" aria-hidden="true" />
         <h1 className="font-black text-3xl italic tracking-wider">
           GYM<span className="text-brand">RPG</span>
         </h1>
@@ -407,7 +408,7 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
                   aria-pressed={mostrarLogSenha}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
                 >
-                  <i className={`fa-solid ${mostrarLogSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                  {mostrarLogSenha ? <EyeOff className="icone" aria-hidden="true" /> : <Eye className="icone" aria-hidden="true" />}
                 </button>
               </div>
             </div>
@@ -508,7 +509,7 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
                 aria-pressed={mostrarRegSenha}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
               >
-                <i className={`fa-solid ${mostrarRegSenha ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                {mostrarRegSenha ? <EyeOff className="icone" aria-hidden="true" /> : <Eye className="icone" aria-hidden="true" />}
               </button>
             </div>
             <p className="text-[11px] text-gray-500 mt-1">Mínimo de 8 caracteres, com pelo menos uma letra, um número e um símbolo.</p>

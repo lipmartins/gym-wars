@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Target, Camera } from 'lucide-react'
+import { Target, Camera, PersonWalking, RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS, todayISO } from '../lib/constants'
@@ -13,6 +13,7 @@ import {
   registrarPassos,
   sincronizarPassosAutomaticos,
 } from '../utils/passos'
+import Icone from '../components/Icone'
 
 // Fonte de verdade das metas concluídas = Firestore (doc users/{uid}).
 // A transação de cumprirMeta não tem compensação de latência: sem
@@ -202,7 +203,7 @@ export default function MetasScreen({ onNavigate }) {
           <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-bold text-white flex items-center gap-2">
-                <i className="fa-solid fa-person-walking text-emerald-400"></i> Passos de hoje
+                <PersonWalking className="icone text-emerald-400" aria-hidden="true" /> Passos de hoje
               </p>
               <span className="text-[10px] font-bold bg-gray-800 text-gray-400 px-2 py-0.5 rounded-full">BETA</span>
             </div>
@@ -249,7 +250,7 @@ export default function MetasScreen({ onNavigate }) {
               disabled={sincronizando}
               className="w-full bg-gray-800 text-white font-bold p-2.5 rounded-xl text-xs flex items-center justify-center gap-2 hover:bg-gray-700 disabled:opacity-50 transition-all cursor-pointer"
             >
-              <i className="fa-solid fa-rotate"></i>
+              <RefreshCw className="icone" aria-hidden="true" />
               {sincronizando
                 ? `Sincronizando... caminhe agora (${passosDetectados} detectados)`
                 : 'Sincronizar automaticamente'}
@@ -267,7 +268,7 @@ export default function MetasScreen({ onNavigate }) {
                 <div key={meta.id} className="bg-cardBg p-4 rounded-xl border border-gray-800 flex justify-between items-center">
                   <div>
                     <p className="text-sm font-bold text-white flex items-center gap-2">
-                      <i className={`fa-solid ${meta.icon || 'fa-check'} ${meta.iconColor || 'text-brand'}`}></i> {meta.nome}
+                      <Icone nome={meta.icon || 'check'} className={meta.iconColor || 'text-brand'} /> {meta.nome}
                     </p>
                     <p className="text-xs text-brand font-semibold mt-0.5">
                       +{meta.xp} XP

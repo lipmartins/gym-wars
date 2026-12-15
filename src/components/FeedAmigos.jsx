@@ -14,6 +14,7 @@ import {
   semanaIdDeData,
   tempoDesdeCheckin,
 } from '../utils/feed'
+import { Heart, MessageCircle, UserPlus, Users } from 'lucide-react'
 
 // Feed semanal dos amigos — aba Feed da tela Amigos.
 //
@@ -158,7 +159,7 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
     return (
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-white text-xs flex items-center gap-2">
-          <i className="fa-solid fa-heart text-brand"></i> Feed da semana
+          <Heart className="icone text-brand" fill="currentColor" aria-hidden="true" /> Feed da semana
         </h3>
         <p className="text-[11px] text-gray-500">
           {amigos.length === 0
@@ -172,7 +173,7 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
               onClick={onConvidar}
               className="flex-1 bg-brand text-black font-bold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
             >
-              <i className="fa-solid fa-user-plus"></i> Convidar amigos
+              <UserPlus className="icone" aria-hidden="true" /> Convidar amigos
             </button>
           )}
           {onVerAmigos && (
@@ -181,7 +182,7 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
               onClick={onVerAmigos}
               className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold p-2.5 rounded-lg text-xs flex items-center justify-center gap-2 hover:border-brand transition-colors"
             >
-              <i className="fa-solid fa-user-group"></i> Ver amigos
+              <Users className="icone" aria-hidden="true" /> Ver amigos
             </button>
           )}
         </div>
@@ -192,7 +193,7 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
   return (
     <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
       <h3 className="font-bold text-white text-xs flex items-center gap-2">
-        <i className="fa-solid fa-heart text-brand"></i> Feed da semana
+        <Heart className="icone text-brand" fill="currentColor" aria-hidden="true" /> Feed da semana
       </h3>
       <div className="space-y-3">
         {postsVisiveis.map((post) => {
@@ -247,11 +248,11 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
                     aria-label={jaCurtiu ? 'Descurtir check-in' : 'Curtir check-in'}
                     className={`flex items-center gap-1.5 text-xs font-bold ${jaCurtiu ? 'text-red-400' : 'text-gray-400'} ${meu ? 'opacity-60' : 'hover:text-red-400'}`}
                   >
-                    <i className={`fa-${jaCurtiu ? 'solid' : 'regular'} fa-heart`}></i>
+                    <Heart className="icone" fill={jaCurtiu ? 'currentColor' : 'none'} aria-hidden="true" />
                     {acoes.curtidas.length > 0 ? acoes.curtidas.length : 'Curtir'}
                   </button>
                   <span className="text-xs text-gray-500 flex items-center gap-1.5">
-                    <i className="fa-regular fa-comment"></i>
+                    <MessageCircle className="icone" aria-hidden="true" />
                     {acoes.comentarios.length > 0 ? `${acoes.comentarios.length} comentário${acoes.comentarios.length === 1 ? '' : 's'}` : 'Comentar'}
                   </span>
                 </div>
