@@ -7,28 +7,51 @@ import NaoEncontradaScreen from './screens/NaoEncontradaScreen';
 // Auth e Perfil também sob demanda: quem já está logado (a maioria das
 // aberturas) não baixa a tela de login, e o Perfil só carrega ao tocar
 // na aba — a pré-carga em tempo ocioso abaixo evita espera nesse toque.
-const AuthScreen = lazy(() => import('./screens/AuthScreen'));
-const PerfilScreen = lazy(() => import('./screens/PerfilScreen'));
+
+// Chunk lazy com uma nova tentativa: após um deploy, o PWA aberto pode
+// pedir um chunk com hash antigo (404) e o React.lazy cacheia a
+// rejeição — a aba ficava em "A carregar..." ou derrubava o app para
+// a tela de erro até recarregar manualmente. Aqui tentamos de novo e,
+// persistindo (versão nova no ar), recarregamos uma única vez.
+function lazyComRetry(importar) {
+  return lazy(() =>
+    importar().catch(() =>
+      importar().catch((erro) => {
+        try {
+          if (!sessionStorage.getItem('gymwars:reloadChunk')) {
+            sessionStorage.setItem('gymwars:reloadChunk', '1')
+            window.location.reload()
+            return new Promise(() => {})
+          }
+        } catch { /* sem sessionStorage: propaga o erro */ }
+        throw erro
+      })
+    )
+  )
+}
+
+const AuthScreen = lazyComRetry(() => import('./screens/AuthScreen'));
+const PerfilScreen = lazyComRetry(() => import('./screens/PerfilScreen'));
 // Telas menos usadas no primeiro acesso: carregadas sob demanda para
 // não inflar o bundle inicial. Só a Home continua imediata.
-const TreinoScreen = lazy(() => import('./screens/TreinoScreen'));
-const RankingScreen = lazy(() => import('./screens/RankingScreen'));
-const PerfilPublicoScreen = lazy(() => import('./screens/PerfilPublicoScreen'));
-const AmigosScreen = lazy(() => import('./screens/AmigosScreen'));
-const GruposScreen = lazy(() => import('./screens/GruposScreen'));
-const ChatScreen = lazy(() => import('./screens/ChatScreen'));
-const AssistenteScreen = lazy(() => import('./screens/AssistenteScreen'));
-const CalendarioScreen = lazy(() => import('./screens/CalendarioScreen'));
-const FotosScreen = lazy(() => import('./screens/FotosScreen'));
-const MetasScreen = lazy(() => import('./screens/MetasScreen'));
-const EvolucaoScreen = lazy(() => import('./screens/EvolucaoScreen'));
-const ConquistasScreen = lazy(() => import('./screens/ConquistasScreen'));
-const DesafiosScreen = lazy(() => import('./screens/DesafiosScreen'));
-const RecordesScreen = lazy(() => import('./screens/RecordesScreen'));
-const DuelosScreen = lazy(() => import('./screens/DuelosScreen'));
-const LojaScreen = lazy(() => import('./screens/LojaScreen'));
-const ConviteScreen = lazy(() => import('./screens/ConviteScreen'));
-const AdminScreen = lazy(() => import('./screens/AdminScreen'));
+const TreinoScreen = lazyComRetry(() => import('./screens/TreinoScreen'));
+const RankingScreen = lazyComRetry(() => import('./screens/RankingScreen'));
+const PerfilPublicoScreen = lazyComRetry(() => import('./screens/PerfilPublicoScreen'));
+const AmigosScreen = lazyComRetry(() => import('./screens/AmigosScreen'));
+const GruposScreen = lazyComRetry(() => import('./screens/GruposScreen'));
+const ChatScreen = lazyComRetry(() => import('./screens/ChatScreen'));
+const AssistenteScreen = lazyComRetry(() => import('./screens/AssistenteScreen'));
+const CalendarioScreen = lazyComRetry(() => import('./screens/CalendarioScreen'));
+const FotosScreen = lazyComRetry(() => import('./screens/FotosScreen'));
+const MetasScreen = lazyComRetry(() => import('./screens/MetasScreen'));
+const EvolucaoScreen = lazyComRetry(() => import('./screens/EvolucaoScreen'));
+const ConquistasScreen = lazyComRetry(() => import('./screens/ConquistasScreen'));
+const DesafiosScreen = lazyComRetry(() => import('./screens/DesafiosScreen'));
+const RecordesScreen = lazyComRetry(() => import('./screens/RecordesScreen'));
+const DuelosScreen = lazyComRetry(() => import('./screens/DuelosScreen'));
+const LojaScreen = lazyComRetry(() => import('./screens/LojaScreen'));
+const ConviteScreen = lazyComRetry(() => import('./screens/ConviteScreen'));
+const AdminScreen = lazyComRetry(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import BannerOffline from './components/BannerOffline';
 // Extras do shell logado (sino de notificações, tutorial de primeiro
@@ -40,12 +63,12 @@ import BannerOffline from './components/BannerOffline';
 // trabalho que competia com a abertura no celular. O adiamento é de
 // instantes: tutorial, oferta do lembrete e convite de duelo
 // continuam aparecendo, só um pouco depois do login.
-const CentroNotificacoes = lazy(() => import('./components/CentroNotificacoes'));
-const PopupConviteDuelo = lazy(() =>
+const CentroNotificacoes = lazyComRetry(() => import('./components/CentroNotificacoes'));
+const PopupConviteDuelo = lazyComRetry(() =>
   import('./components/ModalDuelo').then((m) => ({ default: m.PopupConviteDuelo }))
 );
-const ModalLembreteCheckin = lazy(() => import('./components/ModalLembreteCheckin'));
-const Tutorial = lazy(() => import('./components/Tutorial'));
+const ModalLembreteCheckin = lazyComRetry(() => import('./components/ModalLembreteCheckin'));
+const Tutorial = lazyComRetry(() => import('./components/Tutorial'));
 // Ícone do sino-placeholder enquanto o CentroNotificacoes não monta
 // (mesmo tamanho/visual do botão real, para não deslocar o layout).
 import { Bell, House, UserX } from 'lucide-react';

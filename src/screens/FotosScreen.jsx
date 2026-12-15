@@ -18,7 +18,15 @@ export default function FotosScreen() {
   const [uploadingPos, setUploadingPos] = useState(null)
   const refs = useRef({})
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar suas fotos...</p>
+        </div>
+      </section>
+    )
+  }
 
   const historico = usuarioDados.historicoFotos || []
 

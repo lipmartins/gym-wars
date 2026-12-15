@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS, todayISO } from '../lib/constants'
 import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
-import { semanaId } from '../utils/desafios'
+import { semanaId } from '../utils/semana'
 import MissaoDiaria from '../components/MissaoDiaria'
 import {
   META_PASSOS_ID,
@@ -41,7 +41,15 @@ export default function MetasScreen({ onNavigate }) {
   const [sincronizando, setSincronizando] = useState(false)
   const [passosDetectados, setPassosDetectados] = useState(0)
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar suas metas...</p>
+        </div>
+      </section>
+    )
+  }
 
   const metasLista = Array.isArray(METAS) ? METAS : []
 

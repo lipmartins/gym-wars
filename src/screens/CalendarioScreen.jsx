@@ -11,7 +11,15 @@ function formatarDataKey(ano, mes, dia) {
 
 export default function CalendarioScreen() {
   const { usuarioDados } = useAuth()
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar o calendário...</p>
+        </div>
+      </section>
+    )
+  }
 
   const hoje = new Date()
   const ano = hoje.getFullYear()

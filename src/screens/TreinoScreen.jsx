@@ -259,7 +259,15 @@ export default function TreinoScreen({ onNavigate }) {
   const diasChaves = DIAS_SEMANA_CHAVES || ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
   const diasNomes = DIAS_SEMANA_NOMES || {}
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar seu treino...</p>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="space-y-4 pb-10">

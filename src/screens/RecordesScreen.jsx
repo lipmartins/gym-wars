@@ -66,7 +66,15 @@ export default function RecordesScreen({ onNavigate }) {
     return chaves.map((cat) => ({ categoria: cat, lista: porCategoria[cat] }))
   }, [recordes, categorias])
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar seus recordes...</p>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="space-y-4 pb-10 fade-in">

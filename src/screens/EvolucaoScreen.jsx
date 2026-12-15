@@ -120,7 +120,15 @@ export default function EvolucaoScreen({ onNavigate }) {
   const IconeVariacao =
     !resumoPeso || resumoPeso.variacao === 0 ? Minus : resumoPeso.variacao < 0 ? TrendingDown : TrendingUp
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar sua evolução...</p>
+        </div>
+      </section>
+    )
+  }
 
   const temFoto = ANGULOS_EVOLUCAO.some((a) => files[a.id])
   const registrosComparacao = selecionados

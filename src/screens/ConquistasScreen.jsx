@@ -86,7 +86,15 @@ export default function ConquistasScreen({ onNavigate }) {
       })
   }, [user?.uid, usuarioDados, desbloqueadas, showToast])
 
-  if (!usuarioDados) return null
+  if (!usuarioDados) {
+    return (
+      <section className="space-y-4 fade-in">
+        <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+          <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar suas conquistas...</p>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="space-y-5 fade-in">

@@ -305,10 +305,18 @@ export function AuthProvider({ children }) {
   const iniciarEscutaPerfil = useCallback((currentUser) => {
     const userRef = doc(db, 'users', currentUser.uid)
     encerrarEscutaPerfil()
+    // Se o documento do perfil não existir (criação em segundo plano
+    // falhou) ou o snapshot nunca responder, usuarioDados ficava null
+    // para sempre e as telas em branco sem erro. Após a graça, cai na
+    // tela de erro com "Tentar de novo".
+    const timerPerfilAusente = setTimeout(() => {
+      if (!perfilPublicoRef.current) setErroCarregamento(true)
+    }, 10000)
     unsubscribeFirestoreRef.current = onSnapshot(
       userRef,
       (docSnap) => {
         if (docSnap.exists()) {
+          clearTimeout(timerPerfilAusente)
           perfilPublicoRef.current = docSnap.data()
           aplicarDadosCombinados()
           // Resumo leve para Home/Ranking (best-effort, com trava de
