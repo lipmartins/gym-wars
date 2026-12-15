@@ -117,7 +117,11 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
       const statusDiaAtual = (dados.historicoDias || {})[hoje]
       const historicoDias = {
         ...(dados.historicoDias || {}),
-        [hoje]: statusDiaAtual === 'treinou' ? 'treinou_e_metas' : 'metas',
+        // 'treinou_e_metas' também contém o treino: concluir meta depois
+        // do check-in não pode rebaixar o dia para só 'metas'.
+        [hoje]: statusDiaAtual === 'treinou' || statusDiaAtual === 'treinou_e_metas'
+          ? 'treinou_e_metas'
+          : 'metas',
       }
 
       // Bônus "Dia perfeito" (+15 XP): todas as 9 metas DIÁRIAS concluídas
