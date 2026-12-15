@@ -112,6 +112,7 @@ export function AuthProvider({ children }) {
   const unsubscribeFirestoreRef = useRef(null)
   // Assinatura dos dados privados do perfil (mesmo ciclo de vida).
   const unsubscribePrivadoRef = useRef(null)
+  const timerPerfilAusenteRef = useRef(null)
   // Últimos snapshots do perfil público e dos dados privados, combinados
   // em usuarioDados (ver iniciarEscutaPerfil).
   const perfilPublicoRef = useRef(null)
@@ -283,6 +284,10 @@ export function AuthProvider({ children }) {
       unsubscribePrivadoRef.current()
       unsubscribePrivadoRef.current = null
     }
+    if (timerPerfilAusenteRef.current) {
+      clearTimeout(timerPerfilAusenteRef.current)
+      timerPerfilAusenteRef.current = null
+    }
     perfilPublicoRef.current = null
     perfilPrivadoRef.current = null
   }, [])
@@ -309,14 +314,15 @@ export function AuthProvider({ children }) {
     // falhou) ou o snapshot nunca responder, usuarioDados ficava null
     // para sempre e as telas em branco sem erro. Após a graça, cai na
     // tela de erro com "Tentar de novo".
-    const timerPerfilAusente = setTimeout(() => {
+    timerPerfilAusenteRef.current = setTimeout(() => {
       if (!perfilPublicoRef.current) setErroCarregamento(true)
     }, 10000)
     unsubscribeFirestoreRef.current = onSnapshot(
       userRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          clearTimeout(timerPerfilAusente)
+          clearTimeout(timerPerfilAusenteRef.current)
+          timerPerfilAusenteRef.current = null
           perfilPublicoRef.current = docSnap.data()
           aplicarDadosCombinados()
           // Resumo leve para Home/Ranking (best-effort, com trava de

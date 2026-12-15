@@ -11,6 +11,8 @@ import {
   Medal,
   MessageCircle,
   Sparkles,
+  Swords,
+  Coins,
   X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -33,6 +35,8 @@ const ICONES_POR_TIPO = {
   desafio_terminando: CalendarClock,
   conquista: Medal,
   mensagem: MessageCircle,
+  duelo: Swords,
+  compra_moedas: Coins,
   geral: Sparkles,
 }
 

@@ -193,7 +193,13 @@ export default function App() {
   const perfilAnonimoTentadoRef = useRef(null);
 
   const rotaRef = useRef(rota);
+    // Boot bem-sucedido: libera um novo reload automático de chunk em
+  // deploy futuro na mesma sessão (a flag só evita loop de reload).
   useEffect(() => {
+    try { sessionStorage.removeItem('gymwars:reloadChunk') } catch { /* ignore */ }
+  }, []);
+
+useEffect(() => {
     rotaRef.current = rota;
   }, [rota]);
 

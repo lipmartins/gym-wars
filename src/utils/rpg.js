@@ -160,7 +160,10 @@ export function gerarIdConquistas({ streak = 0, checkinsTotal = 0, xp = 0, histo
   if (calcularProgressoRPG(xpValido).nivel >= 5) ids.push('lvl_5')
   if (Array.isArray(historicoFotos) && historicoFotos.length >= 5) ids.push('fotos_5')
   if (Array.isArray(amigos) && amigos.length >= 3) ids.push('amigos_3')
-  if (Array.isArray(metasConcluidasHoje) && metasConcluidasHoje.length >= 9) ids.push('meta_perfeita')
+  // Dia Perfeito = as 9 metas DIÁRIAS (a semanal de peso não conta,
+  // igual ao bônus em utils/metas.js).
+  const METAS_DIARIAS_IDS = ['agua','frutas','esteira','abdomen','salada','treino_dia','sono_7h','passos_10k','alongamento']
+  if (Array.isArray(metasConcluidasHoje) && METAS_DIARIAS_IDS.every((id) => metasConcluidasHoje.includes(id))) ids.push('meta_perfeita')
   
   return filtrarConquistasValidas(ids)
 }
