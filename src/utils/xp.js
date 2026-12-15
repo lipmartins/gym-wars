@@ -137,8 +137,9 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
   const hoje = todayISO()
   const ontem = yesterdayISO()
 
-  try {
-    const resultado = await runTransaction(db, async (txn) => {
+  // Uma tentativa da transação, com ou sem a escrita do GPS no
+  // privado. Separado para permitir a repetição sem GPS abaixo.
+  const tentarCheckin = (comLocalizacao) => runTransaction(db, async (txn) => {
       const userRef = doc(db, 'users', uid)
       const snap = await txn.get(userRef)
 
@@ -196,7 +197,7 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
       // no documento privado (só o dono lê). Se não há localização
       // (sem GPS/permissão/academia), nada é gravado — o check-in vale
       // do mesmo jeito, só fica sem verificação (decisão de produto).
-      if (localizacao && typeof localizacao === 'object') {
+      if (comLocalizacao && localizacao && typeof localizacao === 'object') {
         txn.set(
           privadoDocRef(uid),
           {
@@ -214,7 +215,34 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
       }
 
       return { sucesso: true, escudoUsado }
-    })
+  })
+
+  try {
+    let resultado
+    try {
+      resultado = await tentarCheckin(true)
+    } catch (errTentativa) {
+      // Se a transação com GPS foi negada pelas regras, repete UMA vez
+      // sem a escrita no privado: campo legado fora do formato no
+      // documento privado não pode custar o check-in/streak do dia
+      // (relato de 14 dez 2026, 21:49 — permission-denied mesmo após a
+      // hora sair da transação; o GPS continuava dentro). A
+      // localização é informativa (verificada é booleano do cliente,
+      // não prova), então o check-in sem ela vale igual.
+      if (errTentativa?.code === 'permission-denied'
+          && localizacao && typeof localizacao === 'object') {
+        console.warn(
+          'Check-in negado com GPS no privado; repetindo sem localização. Campos da escrita:',
+          'xp,xpTemporada,moedas,xpMensal,forca,resistencia,disciplina,'
+          + 'checkinsTotal,streak,photoCheckinURL,historicoDias,'
+          + 'dataUltimoCheckin,dataUltimaAtividade,metasConcluidasHoje,'
+          + 'escudos,privado.ultimoCheckinLocalizacao'
+        )
+        resultado = await tentarCheckin(false)
+      } else {
+        throw errTentativa
+      }
+    }
 
     // Lembrete inteligente: a HORA do check-in (minutos do dia em São
     // Paulo) vai para o histórico privado DEPOIS da transação, em
@@ -246,7 +274,14 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
 
     return resultado
   } catch (err) {
-    console.error('Erro ao registrar check-in:', err)
+    console.error(
+      'Erro ao registrar check-in:', err,
+      '| campos da escrita: xp,xpTemporada,moedas,mesXp,xpMensal,'
+      + 'forca,resistencia,disciplina,checkinsTotal,streak,'
+      + 'photoCheckinURL,historicoDias,dataUltimoCheckin,'
+      + 'dataUltimaAtividade,metasConcluidasHoje,escudos'
+      + (localizacao ? ',privado.ultimoCheckinLocalizacao' : '')
+    )
     // Código do erro na mensagem: sem ele, todo erro vira o mesmo
     // texto genérico e não dá para distinguir regra negando
     // (permission-denied) de rede/App Check no relato do usuário.

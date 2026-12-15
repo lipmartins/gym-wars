@@ -380,15 +380,20 @@ service cloud.firestore {
             + 'bonusConviteRecebido,convitesResgatados,missaoSemanalIA,'
             + 'ultimoConviteResgatado,email,historicoPeso,historicoFotos,'
             + 'evolucaoCorporal,pesoSemanaRegistro,objetivo').split(','))
-          && !chaves.hasAny(['uid', 'criadoEm'])
           && (!chaves.hasAny(['email']) || !('email' in novo))
           && (!chaves.hasAny(['historicoPeso']) || !('historicoPeso' in novo))
           && (!chaves.hasAny(['historicoFotos']) || !('historicoFotos' in novo))
           && (!chaves.hasAny(['evolucaoCorporal']) || !('evolucaoCorporal' in novo))
           && (!chaves.hasAny(['pesoSemanaRegistro']) || !('pesoSemanaRegistro' in novo))
           && (!chaves.hasAny(['objetivo']) || !('objetivo' in novo))
-          && novo.get('nivel', 1) == 1
-          && (novo.get('mesTemporada', null) == null || mesValido(novo.get('mesTemporada', '')))
+          // nivel/mesTemporada NÃO são validados no documento inteiro:
+          // nivel nem está na allowlist (nunca muda por aqui; nível é
+          // calculado do XP) e um valor legado fora do formato não pode
+          // travar toda escrita do dono (check-in negado em 14 dez 2026).
+          // mesTemporada só é validado quando ele mesmo muda.
+          && (!chaves.hasAny(['mesTemporada'])
+              || novo.get('mesTemporada', null) == null
+              || mesValido(novo.get('mesTemporada', '')))
           && (!chaves.hasAny(['nickname']) || nicknameValido(novo.nickname))
           // CR-1 — tetos por ESCRITA (delta contra o valor antigo), não
           // faixas absolutas no valor novo. Teto de XP = +50, o maior
@@ -1406,7 +1411,13 @@ service cloud.firestore {
       match /privado/{docId} {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && privadoValido();
-        allow update: if isOwner(uid) && privadoValido();
+        // Update valida só os campos ALTERADOS: campo legado fora do
+        // formato (academia antiga com chave extra, e-mail divergente)
+        // não pode travar toda escrita no privado — era o que negava a
+        // transação do check-in quando o GPS ia junto (14 dez 2026).
+        // Campo que muda continua validado por privadoValido() via
+        // documento mesclado restrito às chaves alteradas abaixo.
+        allow update: if isOwner(uid) && privadoUpdateValido();
         allow delete: if isOwner(uid);
       }
 
@@ -1419,6 +1430,54 @@ service cloud.firestore {
       // aqui — a linguagem de regras não itera listas, então não há como
       // conferir item por item. O estrago fica contido porque só o dono
       // lê/escreve este documento (auto-lixo, sem vazar para ninguém).
+      // Update do privado: mesma allowlist e mesmos limites de
+      // privadoValido(), mas só sobre as chaves ALTERADAS. Campo
+      // legado intacto fora do formato não bloqueia a escrita; campo
+      // novo/alterado fora da allowlist ou do formato continua negado.
+      function privadoUpdateValido() {
+        let chaves = request.resource.data.diff(resource.data).affectedKeys();
+        let novo = request.resource.data;
+        return chaves.hasOnly(('email,historicoPeso,pesoSemanaRegistro,'
+            + 'evolucaoCorporal,historicoFotos,objetivo,academia,'
+            + 'ultimoCheckinLocalizacao,historicoHorasCheckin,'
+            + 'lembreteCheckinAtivo,lembreteCheckinUltimoEnvio').split(','))
+          && (!chaves.hasAny(['email'])
+              || !('email' in novo)
+              || novo.email == request.auth.token.email)
+          && (!chaves.hasAny(['historicoPeso'])
+              || !('historicoPeso' in novo)
+              || (novo.historicoPeso is list && novo.historicoPeso.size() <= 500))
+          && (!chaves.hasAny(['historicoFotos'])
+              || !('historicoFotos' in novo)
+              || (novo.historicoFotos is list && novo.historicoFotos.size() <= 100))
+          && (!chaves.hasAny(['evolucaoCorporal'])
+              || !('evolucaoCorporal' in novo)
+              || (novo.evolucaoCorporal is list && novo.evolucaoCorporal.size() <= 100))
+          && (!chaves.hasAny(['objetivo'])
+              || !('objetivo' in novo)
+              || (novo.objetivo is string && novo.objetivo.size() <= 50))
+          && (!chaves.hasAny(['pesoSemanaRegistro'])
+              || !('pesoSemanaRegistro' in novo)
+              || (novo.pesoSemanaRegistro is string && novo.pesoSemanaRegistro.size() <= 10))
+          && (!chaves.hasAny(['academia'])
+              || !('academia' in novo)
+              || novo.academia == null
+              || academiaPrivadaValida(novo.academia))
+          && (!chaves.hasAny(['ultimoCheckinLocalizacao'])
+              || !('ultimoCheckinLocalizacao' in novo)
+              || novo.ultimoCheckinLocalizacao == null
+              || localizacaoCheckinValida(novo.ultimoCheckinLocalizacao))
+          && (!chaves.hasAny(['historicoHorasCheckin'])
+              || !('historicoHorasCheckin' in novo)
+              || (novo.historicoHorasCheckin is list && novo.historicoHorasCheckin.size() <= 30))
+          && (!chaves.hasAny(['lembreteCheckinAtivo'])
+              || !('lembreteCheckinAtivo' in novo)
+              || novo.lembreteCheckinAtivo is bool)
+          && (!chaves.hasAny(['lembreteCheckinUltimoEnvio'])
+              || !('lembreteCheckinUltimoEnvio' in novo)
+              || (novo.lembreteCheckinUltimoEnvio is string && novo.lembreteCheckinUltimoEnvio.size() <= 10));
+      }
+
       function privadoValido() {
         return request.resource.data.keys().hasOnly([
             'email', 'historicoPeso', 'pesoSemanaRegistro',
