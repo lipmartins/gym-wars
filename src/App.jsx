@@ -31,10 +31,24 @@ const ConviteScreen = lazy(() => import('./screens/ConviteScreen'));
 const AdminScreen = lazy(() => import('./screens/AdminScreen'));
 import BottomNav from './components/BottomNav';
 import BannerOffline from './components/BannerOffline';
-import CentroNotificacoes from './components/CentroNotificacoes';
-import { PopupConviteDuelo } from './components/ModalDuelo';
-import ModalLembreteCheckin from './components/ModalLembreteCheckin';
-import Tutorial from './components/Tutorial';
+// Extras do shell logado (sino de notificações, tutorial de primeiro
+// acesso, pop-up de convite de duelo e oferta do lembrete de
+// check-in): fora do bundle inicial e montados só em tempo ocioso,
+// depois da primeira pintura (ver `extrasProntos` abaixo). Nenhum
+// deles é necessário para a Home aparecer, e o sino ainda abre
+// listener de notificações + sincronização derivada ao montar —
+// trabalho que competia com a abertura no celular. O adiamento é de
+// instantes: tutorial, oferta do lembrete e convite de duelo
+// continuam aparecendo, só um pouco depois do login.
+const CentroNotificacoes = lazy(() => import('./components/CentroNotificacoes'));
+const PopupConviteDuelo = lazy(() =>
+  import('./components/ModalDuelo').then((m) => ({ default: m.PopupConviteDuelo }))
+);
+const ModalLembreteCheckin = lazy(() => import('./components/ModalLembreteCheckin'));
+const Tutorial = lazy(() => import('./components/Tutorial'));
+// Ícone do sino-placeholder enquanto o CentroNotificacoes não monta
+// (mesmo tamanho/visual do botão real, para não deslocar o layout).
+import { Bell } from 'lucide-react';
 import { useToast } from './context/ToastContext';
 import { isAdminUid } from './lib/constants';
 import {
@@ -128,6 +142,12 @@ export default function App() {
   const navContext = rota.contexto;
   const usuarioReal = user && !user.isAnonymous ? user : null;
 
+  // Extras do shell (sino, tutorial, pop-ups) montam só depois da
+  // primeira pintura, em tempo ocioso — ver efeito abaixo. Uma vez
+  // prontos, ficam montados (inclusive em troca de conta: cada
+  // componente já reage à troca de uid por conta própria).
+  const [extrasProntos, setExtrasProntos] = useState(false);
+
   // Link de redefinição de senha (?mode=resetPassword&oobCode=...):
   // a AuthScreen trata o código mesmo se já houver sessão ativa —
   // sem isso, quem abre o link logado caía na Home e o código era
@@ -198,6 +218,26 @@ export default function App() {
     const id = window.setTimeout(preCarregar, 6000);
     return () => window.clearTimeout(id);
   }, [usuarioReal]);
+
+  // Monta os extras do shell (CentroNotificacoes, Tutorial,
+  // PopupConviteDuelo, ModalLembreteCheckin) em tempo ocioso após o
+  // login, com teto curto para nada ficar suprimido: no máximo
+  // ~2,5s depois da primeira pintura o sino ganha o badge e os
+  // pop-ups (tutorial de primeiro acesso, oferta única do lembrete,
+  // convite de duelo) podem aparecer. Sem requestIdleCallback
+  // (Safari antigo), um setTimeout curto faz o mesmo papel. Tocar no
+  // sino-placeholder também antecipa a montagem (ver shellLogado).
+  const uidReal = usuarioReal?.uid || null;
+  useEffect(() => {
+    if (!uidReal || extrasProntos) return undefined;
+    const montar = () => setExtrasProntos(true);
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(montar, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(montar, 1200);
+    return () => window.clearTimeout(id);
+  }, [uidReal, extrasProntos]);
 
   // Aplica uma rota já analisada ao estado e ao histórico.
   const aplicarRota = useCallback((novaRota, { substituir = false, contexto = undefined } = {}) => {
@@ -552,6 +592,22 @@ export default function App() {
     </div>
   );
 
+  // Sino-placeholder: mesmo botão (w-10 h-10, mesmas classes) do
+  // CentroNotificacoes, sem badge, enquanto o componente real não
+  // monta em tempo ocioso — o cabeçalho não desloca quando ele chega.
+  // Tocar nele antecipa a montagem dos extras.
+  const sinoPlaceholder = (
+    <button
+      type="button"
+      onClick={() => setExtrasProntos(true)}
+      aria-label="Notificações"
+      title="Notificações"
+      className="relative w-10 h-10 rounded-full bg-cardBg border border-gray-800 flex items-center justify-center text-gray-300 hover:text-white hover:border-brand transition-colors"
+    >
+      <Bell className="w-5 h-5" />
+    </button>
+  );
+
   const shellLogado = (conteudo, abaBottomNav) => (
     <div className="min-h-screen bg-darkBg text-white pb-20">
       <BannerOffline />
@@ -565,7 +621,13 @@ export default function App() {
         >
           <i className="fa-solid fa-house text-brand text-sm"></i> Gym Wars
         </button>
-        <CentroNotificacoes onNavigate={handleNavigate} />
+        {extrasProntos ? (
+          <Suspense fallback={sinoPlaceholder}>
+            <CentroNotificacoes onNavigate={handleNavigate} />
+          </Suspense>
+        ) : (
+          sinoPlaceholder
+        )}
       </header>
       <main className="max-w-md mx-auto p-4">
         <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
@@ -573,15 +635,24 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
-      <Tutorial />
+      {/* Extras adiados para tempo ocioso (extrasProntos): montam
+          instantes depois da primeira pintura, sem suprimir nenhum
+          dos três — tutorial de primeiro acesso, pop-up de convite
+          de duelo e oferta única do lembrete de check-in. */}
+      {extrasProntos && (
+        <Suspense fallback={null}>
+          {/* Tutorial de primeiro acesso (só aparece no primeiro login) */}
+          <Tutorial />
 
-      {/* Pop-up de convite de duelo recebido (aceitar/recusar) */}
-      <PopupConviteDuelo />
+          {/* Pop-up de convite de duelo recebido (aceitar/recusar) */}
+          <PopupConviteDuelo />
 
-      {/* Oferta única do lembrete inteligente de check-in (após login
-          com e-mail confirmado; some para sempre se recusar) */}
-      <ModalLembreteCheckin />
+          {/* Oferta única do lembrete inteligente de check-in (após
+              login com e-mail confirmado; some para sempre se
+              recusar) */}
+          <ModalLembreteCheckin />
+        </Suspense>
+      )}
 
       {/* Barra de menu fixa na parte inferior */}
       <BottomNav abaAtiva={abaBottomNav} onNavigate={handleNavigate} />
