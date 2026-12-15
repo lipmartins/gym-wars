@@ -153,7 +153,16 @@ export default function MetasScreen({ onNavigate }) {
     // Otimista: marca "Feito" já no toque (também trava o duplo toque,
     // pois o botão desabilita). Se a escrita falhar, reverte abaixo.
     setOtimistas((prev) => ({ ...prev, [meta.id]: periodoMeta(meta) }))
-    const res = await cumprirMeta({ uid: user.uid, usuarioDados, meta, pesoKg })
+    let res
+    try {
+      res = await cumprirMeta({ uid: user.uid, usuarioDados, meta, pesoKg })
+    } catch (err) {
+      // Exceção inesperada (não o retorno {sucesso:false}): sem este
+      // catch, o otimismo ficava preso em "Feito" até sair da tela,
+      // mesmo sem nada gravado no servidor.
+      console.error('Erro ao cumprir meta:', err)
+      res = { sucesso: false, erro: 'Erro ao salvar progresso da meta.' }
+    }
     if (res.sucesso) {
       toast.showToast(`Meta concluída! +${res.xpGanho} XP`, 'success')
       if (res.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')

@@ -40,5 +40,15 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
     },
+  },
+  {
+    // O preset do typescript-eslint desliga no-undef (o tsc cobre os
+    // .ts), mas os .js/.jsx não passam pelo tsc: um nome reexportado
+    // sem import local (isMetaConcluida em utils/metas.js) só quebrava
+    // em runtime, com a meta nunca gravando. Nos JS, no-undef volta.
+    files: ['**/*.{js,jsx}'],
+    rules: {
+      'no-undef': 'error',
+    },
   }
 )

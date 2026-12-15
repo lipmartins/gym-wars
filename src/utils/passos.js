@@ -148,7 +148,13 @@ export async function registrarPassos(uid, total, usuarioDados) {
     return { sucesso: true, total: novoTotal, metaConcluida: true, jaConcluida: true }
   }
 
-  const res = await cumprirMeta({ uid, usuarioDados, meta })
+  let res
+  try {
+    res = await cumprirMeta({ uid, usuarioDados, meta })
+  } catch (err) {
+    console.error('Erro ao concluir meta de passos:', err)
+    res = { sucesso: false, erro: 'Erro ao concluir a meta de passos.' }
+  }
   if (res.sucesso) {
     return {
       sucesso: true,

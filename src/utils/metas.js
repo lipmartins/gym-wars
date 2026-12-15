@@ -5,9 +5,14 @@ import { semanaId } from './semana'
 import { registrarAcaoSemanal } from './desafios'
 
 // A leitura do estado das metas mora em utils/metasEstado.js (a Home,
-// na abertura do app, só precisa dela); reexportada daqui para quem
-// já importava de metas.js.
-export { isMetaConcluida, pedirPesoKg } from './metasEstado'
+// na abertura do app, só precisa dela); importada para uso local em
+// cumprirMeta e reexportada daqui para quem já importava de metas.js.
+// (Só reexportar não cria o nome local: sem este import, cumprirMeta
+// quebrava com ReferenceError antes da transação e a conclusão nunca
+// era gravada — a tela otimista mostrava "Feito" e o servidor, não.)
+import { isMetaConcluida } from './metasEstado'
+export { isMetaConcluida }
+export { pedirPesoKg } from './metasEstado'
 import { incrementosXp } from './xp'
 import { privadoDocRef } from './perfilPrivado'
 
