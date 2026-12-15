@@ -1,4 +1,5 @@
 import { db } from '../firebase'
+import { agoraSaoPaulo, diaSemanaDeData } from './lembreteCheckin'
 import {
   addDoc,
   collection,
@@ -141,4 +142,95 @@ export function tempoDesdeCheckin(dataISO) {
   if (diffDias <= 0) return 'hoje'
   if (diffDias === 1) return 'ontem'
   return `há ${diffDias} dias`
+}
+
+// ---------------------------------------------------------------------------
+// Feed semanal (14 dez 2026): cada check-in vira uma postagem própria em
+// `feed_posts`, acumulando de segunda a domingo. Domingo à meia-noite a
+// semana vira e o feed nasce limpo pelo filtro de `semanaId` — sem job de
+// limpeza; postagens antigas ficam no banco, só fora do feed.
+//
+// Id determinístico `${autorUid}_${data}`: um check-in por dia, então uma
+// postagem por dia — e a chave é a MESMA de `feed_acoes` (alvoUid+data),
+// então curtidas/comentários existentes continuam valendo sem migração.
+// ---------------------------------------------------------------------------
+
+// Segunda-feira (AAAA-MM-DD) da semana de uma data ISO, em aritmética
+// UTC — a data já é o dia do calendário em São Paulo, então nada de
+// fuso do aparelho deslocando a virada.
+export function semanaIdDeData(dataISO) {
+  const dia = diaSemanaDeData(dataISO) // 0=domingo … 6=sábado
+  if (dia === null) return null
+  const [ano, mes, d] = dataISO.split('-').map(Number)
+  const diff = dia === 0 ? -6 : 1 - dia
+  return new Date(Date.UTC(ano, mes - 1, d + diff)).toISOString().slice(0, 10)
+}
+
+// Semana corrente em São Paulo (segunda a domingo, igual aos duelos).
+export function semanaAtualId() {
+  return semanaIdDeData(agoraSaoPaulo().data)
+}
+
+export function idPostCheckin(autorUid, data) {
+  return `${autorUid}_${data}`
+}
+
+/**
+ * Publica a postagem do check-in no feed semanal. Melhor esforço:
+ * nunca lança — postagem que falhar não pode custar o check-in.
+ * Id determinístico + setDoc: republicar o mesmo dia só sobrescreve
+ * com os mesmos dados (sem duplicar).
+ */
+export async function publicarPostCheckin({ autorUid, nickname, foto, data }) {
+  if (!autorUid || !data || !foto) return { sucesso: false }
+  const semanaId = semanaIdDeData(data)
+  if (!semanaId) return { sucesso: false }
+  try {
+    await setDoc(doc(db, 'feed_posts', idPostCheckin(autorUid, data)), {
+      autorUid,
+      nickname: typeof nickname === 'string' ? nickname.slice(0, 60) : '',
+      foto,
+      data,
+      semanaId,
+      criadoEm: new Date().toISOString(),
+    })
+    return { sucesso: true }
+  } catch (err) {
+    console.warn('Não foi possível publicar o check-in no feed semanal:', err)
+    return { sucesso: false }
+  }
+}
+
+/**
+ * Postagens da semana corrente dos autores informados (amigos + eu),
+ * mais recentes primeiro. Consultas em lotes de 7 autores: no máximo
+ * 7 postagens por autor na semana (1/dia), então limit 50 nunca corta.
+ * Sem orderBy (evita índice composto): ordena no cliente.
+ */
+export async function buscarPostsSemana(autoresUids, semanaId = semanaAtualId()) {
+  const autores = [...new Set((autoresUids || []).filter(Boolean))]
+  if (autores.length === 0 || !semanaId) return []
+  const lotes = []
+  for (let i = 0; i < autores.length; i += 7) lotes.push(autores.slice(i, i + 7))
+  try {
+    const snaps = await Promise.all(
+      lotes.map((lote) =>
+        getDocs(query(
+          collection(db, 'feed_posts'),
+          where('semanaId', '==', semanaId),
+          where('autorUid', 'in', lote),
+          limit(50)
+        ))
+      )
+    )
+    const posts = []
+    snaps.forEach((snap) => snap.forEach((d) => posts.push({ id: d.id, ...d.data() })))
+    posts.sort((a, b) =>
+      String(b.data).localeCompare(String(a.data))
+      || String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')))
+    return posts
+  } catch (err) {
+    console.error('Erro ao buscar postagens do feed semanal:', err)
+    return []
+  }
 }

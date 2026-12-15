@@ -2,6 +2,7 @@ import { db, auth } from '../firebase'
 import { doc, getDoc, setDoc, updateDoc, increment, runTransaction } from 'firebase/firestore'
 import { privadoDocRef } from './perfilPrivado'
 import { agoraSaoPaulo, historicoComCheckin } from './lembreteCheckin'
+import { publicarPostCheckin } from './feed'
 import {
   currentMonthKey,
   todayISO,
@@ -214,7 +215,7 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         )
       }
 
-      return { sucesso: true, escudoUsado }
+      return { sucesso: true, escudoUsado, nickname: dados.nickname || '' }
   })
 
   try {
@@ -253,6 +254,19 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
     // um registro auxiliar (relato de 14 dez 2026, 21:38). Se falhar,
     // o próximo check-in tenta de novo; o padrão só precisa de 5 dias.
     if (resultado.sucesso) {
+      // Feed semanal: o check-in vira postagem própria (segunda a
+      // domingo). Melhor esforço com uma repetição, fora da transação
+      // — postagem que falhar nunca derruba check-in/streak, e o id
+      // determinístico impede duplicar.
+      const post = {
+        autorUid: uid,
+        nickname: resultado.nickname,
+        foto: urlFoto,
+        data: hoje,
+      }
+      const publicado = await publicarPostCheckin(post)
+      if (!publicado.sucesso) await publicarPostCheckin(post)
+
       try {
         const privadoSnap = await getDoc(privadoDocRef(uid))
         const dadosPrivados = privadoSnap.exists() ? privadoSnap.data() : {}

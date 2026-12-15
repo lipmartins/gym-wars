@@ -4,63 +4,94 @@ import { nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
 import {
   buscarAcoesCheckin,
+  buscarPostsSemana,
   comentarCheckin,
   curtirCheckin,
   descurtirCheckin,
+  idPostCheckin,
+  publicarPostCheckin,
+  semanaAtualId,
+  semanaIdDeData,
   tempoDesdeCheckin,
 } from '../utils/feed'
 
-// Feed dos amigos — aba Feed da tela Amigos (antes era uma seção
-// compacta no topo da aba Amigos; ganhou aba própria em 11 dez 2026).
+// Feed semanal dos amigos — aba Feed da tela Amigos.
 //
-// Dados derivados SÓ dos documentos públicos dos amigos (o `amigos` já
-// carregado por AmigosScreen): cada amigo contribui com no máximo o
-// check-in mais recente (foto + data). Nada de e-mail, peso ou fotos de
-// evolução — esses campos nem são lidos aqui.
-const POR_PAGINA = 10
+// Cada check-in vira uma postagem própria em `feed_posts`, acumulando
+// de segunda a domingo; na virada de domingo à meia-noite a semana
+// muda e o feed nasce limpo pelo filtro de semanaId (sem job de
+// limpeza). Mostra as postagens da semana dos amigos + as próprias.
+// Curtidas/comentários continuam em `feed_acoes`, chaveados por
+// autor+data — a mesma chave da postagem, sem migração.
+const POR_PAGINA = 20
 
-export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigate, onConvidar, onVerAmigos }) {
+export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados, onNavigate, onConvidar, onVerAmigos }) {
   const toast = useToast()
   const [visiveis, setVisiveis] = useState(POR_PAGINA)
-  // Ações por check-in: chave `${uid}_${data}` -> { curtidas, comentarios }
-  const [acoesPorCheckin, setAcoesPorCheckin] = useState({})
+  const [posts, setPosts] = useState(null) // null = carregando
+  // Ações por postagem: chave `${autorUid}_${data}` -> { curtidas, comentarios }
+  const [acoesPorPost, setAcoesPorPost] = useState({})
   const [textoComentario, setTextoComentario] = useState({})
   const [enviandoComentario, setEnviandoComentario] = useState({})
 
-  // Um check-in por amigo: só quem tem data de último check-in.
-  // A foto aparece quando o check-in tem foto; sem foto, o card mostra
-  // só o amigo e a data — o check-in nunca some por falta de foto.
-  // Ordenado por data desc (o mais recente primeiro).
-  const entradas = amigos
-    .filter((a) => a && a.dataUltimoCheckin)
-    .map((a) => ({ amigo: a, data: a.dataUltimoCheckin }))
-    .sort((x, y) => String(y.data).localeCompare(String(x.data)))
-
-  const entradasVisiveis = entradas.slice(0, visiveis)
+  const semanaId = semanaAtualId()
+  const amigoPorUid = {}
+  amigos.forEach((a) => { if (a?.id) amigoPorUid[a.id] = a })
   const apelidoPorUid = {}
-  amigos.forEach((a) => {
-    if (a?.id) apelidoPorUid[a.id] = nomeExibicao(a)
-  })
+  amigos.forEach((a) => { if (a?.id) apelidoPorUid[a.id] = nomeExibicao(a) })
   if (meuUid) apelidoPorUid[meuUid] = meuNickname || 'Você'
 
-  // Carrega curtidas/comentários dos cards visíveis (1 consulta por card,
-  // limit 50 — teto das regras de feed_acoes).
+  const autoresKey = JSON.stringify([meuUid, ...amigos.map((a) => a?.id)].filter(Boolean).sort())
+
   useEffect(() => {
     let cancelado = false
     async function carregar() {
-      const chaves = entradasVisiveis.map(({ amigo, data }) => `${amigo.id}_${data}`)
-      const faltando = chaves.filter((c) => !(c in acoesPorCheckin))
+      const autores = JSON.parse(autoresKey)
+      let lista = await buscarPostsSemana(autores, semanaId)
+
+      // Semeadura: quem fez check-in nesta semana antes do feed
+      // semanal existir (ex.: o check-in de hoje) ganha a postagem
+      // retroativamente a partir do próprio perfil — só a própria,
+      // melhor esforço, id determinístico sem duplicar.
+      const meuUltimo = meuDados?.dataUltimoCheckin
+      if (
+        meuUid && meuUltimo && meuDados?.photoCheckinURL
+        && semanaIdDeData(meuUltimo) === semanaId
+        && !lista.some((p) => p.id === idPostCheckin(meuUid, meuUltimo))
+      ) {
+        const res = await publicarPostCheckin({
+          autorUid: meuUid,
+          nickname: meuNickname || meuDados?.nickname || '',
+          foto: meuDados.photoCheckinURL,
+          data: meuUltimo,
+        })
+        if (res.sucesso) lista = await buscarPostsSemana(autores, semanaId)
+      }
+
+      if (!cancelado) setPosts(lista)
+    }
+    carregar()
+    return () => { cancelado = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoresKey, semanaId])
+
+  const postsVisiveis = (posts || []).slice(0, visiveis)
+
+  // Carrega curtidas/comentários das postagens visíveis (1 consulta
+  // por postagem, limit 50 — teto das regras de feed_acoes).
+  useEffect(() => {
+    let cancelado = false
+    async function carregar() {
+      const faltando = postsVisiveis.filter((p) => !(p.id in acoesPorPost))
       if (faltando.length === 0) return
       const resultados = await Promise.all(
-        entradasVisiveis
-          .filter(({ amigo, data }) => faltando.includes(`${amigo.id}_${data}`))
-          .map(async ({ amigo, data }) => ({
-            chave: `${amigo.id}_${data}`,
-            acoes: await buscarAcoesCheckin(amigo.id, data),
-          }))
+        faltando.map(async (p) => ({
+          chave: p.id,
+          acoes: await buscarAcoesCheckin(p.autorUid, p.data),
+        }))
       )
       if (cancelado) return
-      setAcoesPorCheckin((atuais) => {
+      setAcoesPorPost((atuais) => {
         const copia = { ...atuais }
         resultados.forEach(({ chave, acoes }) => { copia[chave] = acoes })
         return copia
@@ -69,22 +100,21 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
     carregar()
     return () => { cancelado = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(entradasVisiveis.map((e) => `${e.amigo.id}_${e.data}`))])
+  }, [JSON.stringify(postsVisiveis.map((p) => p.id))])
 
-  const recarregarAcoes = async (alvoUid, data) => {
-    const acoes = await buscarAcoesCheckin(alvoUid, data)
-    setAcoesPorCheckin((atuais) => ({ ...atuais, [`${alvoUid}_${data}`]: acoes }))
+  const recarregarAcoes = async (post) => {
+    const acoes = await buscarAcoesCheckin(post.autorUid, post.data)
+    setAcoesPorPost((atuais) => ({ ...atuais, [post.id]: acoes }))
   }
 
-  const handleCurtir = async (amigo, data) => {
-    if (!meuUid) return
-    const chave = `${amigo.id}_${data}`
-    const atuais = acoesPorCheckin[chave] || { curtidas: [], comentarios: [] }
+  const handleCurtir = async (post) => {
+    if (!meuUid || post.autorUid === meuUid) return
+    const atuais = acoesPorPost[post.id] || { curtidas: [], comentarios: [] }
     const jaCurtiu = atuais.curtidas.some((c) => c.deUid === meuUid)
     // Otimista: atualiza na hora; se falhar, recarrega do servidor.
-    setAcoesPorCheckin((prev) => ({
+    setAcoesPorPost((prev) => ({
       ...prev,
-      [chave]: {
+      [post.id]: {
         curtidas: jaCurtiu
           ? atuais.curtidas.filter((c) => c.deUid !== meuUid)
           : [...atuais.curtidas, { deUid: meuUid, tipo: 'curtida' }],
@@ -92,43 +122,48 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
       },
     }))
     const res = jaCurtiu
-      ? await descurtirCheckin({ alvoUid: amigo.id, data, deUid: meuUid })
-      : await curtirCheckin({ alvoUid: amigo.id, data, deUid: meuUid })
+      ? await descurtirCheckin({ alvoUid: post.autorUid, data: post.data, deUid: meuUid })
+      : await curtirCheckin({ alvoUid: post.autorUid, data: post.data, deUid: meuUid })
     if (!res.sucesso) {
       toast.showToast(res.erro || 'Não foi possível curtir.', 'error')
-      recarregarAcoes(amigo.id, data)
+      recarregarAcoes(post)
     }
   }
 
-  const handleComentar = async (amigo, data) => {
-    if (!meuUid) return
-    const chave = `${amigo.id}_${data}`
-    const texto = (textoComentario[chave] || '').trim()
+  const handleComentar = async (post) => {
+    if (!meuUid || post.autorUid === meuUid) return
+    const texto = (textoComentario[post.id] || '').trim()
     if (!texto) return
-    setEnviandoComentario((prev) => ({ ...prev, [chave]: true }))
-    const res = await comentarCheckin({ alvoUid: amigo.id, data, deUid: meuUid, texto })
-    setEnviandoComentario((prev) => ({ ...prev, [chave]: false }))
+    setEnviandoComentario((prev) => ({ ...prev, [post.id]: true }))
+    const res = await comentarCheckin({ alvoUid: post.autorUid, data: post.data, deUid: meuUid, texto })
+    setEnviandoComentario((prev) => ({ ...prev, [post.id]: false }))
     if (!res.sucesso) {
       toast.showToast(res.erro || 'Não foi possível comentar.', 'error')
       return
     }
-    setTextoComentario((prev) => ({ ...prev, [chave]: '' }))
-    recarregarAcoes(amigo.id, data)
+    setTextoComentario((prev) => ({ ...prev, [post.id]: '' }))
+    recarregarAcoes(post)
   }
 
-  // Sem check-ins de amigos ainda: estado vazio amigável (a aba Feed é
-  // a primeira da tela, não pode abrir em branco) — enche sozinho
-  // quando um amigo fizer check-in.
-  if (entradas.length === 0) {
+  if (posts === null) {
+    return (
+      <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+        <p className="text-xs text-gray-500 italic">Carregando feed da semana...</p>
+      </div>
+    )
+  }
+
+  // Semana sem postagens: segunda-feira o feed nasce limpo.
+  if (posts.length === 0) {
     return (
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
         <h3 className="font-bold text-white text-xs flex items-center gap-2">
-          <i className="fa-solid fa-heart text-brand"></i> Atividade dos amigos
+          <i className="fa-solid fa-heart text-brand"></i> Feed da semana
         </h3>
         <p className="text-[11px] text-gray-500">
           {amigos.length === 0
-            ? 'Você ainda não tem amigos por aqui. Convide alguém para treinar junto — quando fizerem check-in, aparece neste feed.'
-            : 'Nenhum amigo fez check-in ainda — quando treinarem, aparece aqui. Que tal chamar a galera para treinar hoje?'}
+            ? 'Você ainda não tem amigos por aqui. Convide alguém para treinar junto — os check-ins da semana aparecem neste feed.'
+            : 'Semana nova! Faça o primeiro check-in 💪 — os treinos de segunda a domingo aparecem aqui e o feed renova domingo à meia-noite.'}
         </p>
         <div className="flex gap-2">
           {onConvidar && (
@@ -157,41 +192,43 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
   return (
     <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3">
       <h3 className="font-bold text-white text-xs flex items-center gap-2">
-        <i className="fa-solid fa-heart text-brand"></i> Atividade dos amigos
+        <i className="fa-solid fa-heart text-brand"></i> Feed da semana
       </h3>
       <div className="space-y-3">
-        {entradasVisiveis.map(({ amigo, data }) => {
-          const chave = `${amigo.id}_${data}`
-          const acoes = acoesPorCheckin[chave] || { curtidas: [], comentarios: [] }
+        {postsVisiveis.map((post) => {
+          const acoes = acoesPorPost[post.id] || { curtidas: [], comentarios: [] }
           const jaCurtiu = acoes.curtidas.some((c) => c.deUid === meuUid)
-          const corNick = corNickname(amigo)
+          const meu = post.autorUid === meuUid
+          const amigo = amigoPorUid[post.autorUid]
+          const apelido = meu ? (meuNickname || post.nickname || 'Você') : (amigo ? nomeExibicao(amigo) : (post.nickname || 'atleta'))
+          const corNick = amigo ? corNickname(amigo) : null
           return (
-            <article key={chave} className="bg-gray-900/50 rounded-xl border border-gray-800 overflow-hidden">
+            <article key={post.id} className="bg-gray-900/50 rounded-xl border border-gray-800 overflow-hidden">
               <div
-                onClick={() => onNavigate && onNavigate('perfil-publico', { id: amigo.id, origem: 'amigos' })}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' && onNavigate) onNavigate('perfil-publico', { id: amigo.id, origem: 'amigos' }) }}
-                title="Ver perfil"
-                className="flex items-center gap-2 px-3 pt-3 pb-2 cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => !meu && onNavigate && onNavigate('perfil-publico', { id: post.autorUid, origem: 'amigos' })}
+                role={meu ? undefined : 'button'}
+                tabIndex={meu ? undefined : 0}
+                onKeyDown={(e) => { if (!meu && e.key === 'Enter' && onNavigate) onNavigate('perfil-publico', { id: post.autorUid, origem: 'amigos' }) }}
+                title={meu ? undefined : 'Ver perfil'}
+                className={`flex items-center gap-2 px-3 pt-3 pb-2 ${meu ? '' : 'cursor-pointer hover:opacity-80 transition-opacity'}`}
               >
                 <div className="w-8 h-8 shrink-0 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand text-xs border border-gray-700">
-                  {nomeExibicao(amigo)[0].toUpperCase()}
+                  {apelido[0].toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold truncate" style={corNick ? { color: corNick } : { color: '#fff' }}>
-                    @{nomeExibicao(amigo)}
+                    @{apelido}{meu ? ' (você)' : ''}
                   </p>
                   <p className="text-[10px] text-gray-500">
-                    treinou {tempoDesdeCheckin(data)}
-                    {data ? ` • ${new Date(`${data}T12:00:00`).toLocaleDateString('pt-BR')}` : ''}
+                    treinou {tempoDesdeCheckin(post.data)}
+                    {post.data ? ` • ${new Date(`${post.data}T12:00:00`).toLocaleDateString('pt-BR')}` : ''}
                   </p>
                 </div>
               </div>
-              {amigo.photoCheckinURL ? (
+              {post.foto ? (
                 <img
-                  src={amigo.photoCheckinURL}
-                  alt={`Check-in de @${nomeExibicao(amigo)}`}
+                  src={post.foto}
+                  alt={`Check-in de @${apelido}`}
                   className="w-full object-cover max-h-64"
                   loading="lazy" decoding="async"
                 />
@@ -200,9 +237,10 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => handleCurtir(amigo, data)}
+                    onClick={() => handleCurtir(post)}
+                    disabled={meu}
                     aria-label={jaCurtiu ? 'Descurtir check-in' : 'Curtir check-in'}
-                    className={`flex items-center gap-1.5 text-xs font-bold ${jaCurtiu ? 'text-red-400' : 'text-gray-400 hover:text-red-400'}`}
+                    className={`flex items-center gap-1.5 text-xs font-bold ${jaCurtiu ? 'text-red-400' : 'text-gray-400'} ${meu ? 'opacity-60' : 'hover:text-red-400'}`}
                   >
                     <i className={`fa-${jaCurtiu ? 'solid' : 'regular'} fa-heart`}></i>
                     {acoes.curtidas.length > 0 ? acoes.curtidas.length : 'Curtir'}
@@ -222,37 +260,39 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, onNavigat
                     ))}
                   </div>
                 )}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={textoComentario[chave] || ''}
-                    onChange={(e) => setTextoComentario((prev) => ({ ...prev, [chave]: e.target.value }))}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleComentar(amigo, data) }}
-                    placeholder="Escreva um comentário..."
-                    maxLength={200}
-                    className="flex-1 min-w-0 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-brand"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleComentar(amigo, data)}
-                    disabled={!((textoComentario[chave] || '').trim()) || enviandoComentario[chave]}
-                    className="bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50 shrink-0"
-                  >
-                    {enviandoComentario[chave] ? '...' : 'Enviar'}
-                  </button>
-                </div>
+                {!meu && (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={textoComentario[post.id] || ''}
+                      onChange={(e) => setTextoComentario((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleComentar(post) }}
+                      placeholder="Escreva um comentário..."
+                      maxLength={200}
+                      className="flex-1 min-w-0 bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-brand"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleComentar(post)}
+                      disabled={!((textoComentario[post.id] || '').trim()) || enviandoComentario[post.id]}
+                      className="bg-brand text-black font-bold px-3 py-2 rounded-lg text-xs hover:opacity-90 disabled:opacity-50 shrink-0"
+                    >
+                      {enviandoComentario[post.id] ? '...' : 'Enviar'}
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           )
         })}
       </div>
-      {entradas.length > visiveis && (
+      {posts.length > visiveis && (
         <button
           type="button"
           onClick={() => setVisiveis((v) => v + POR_PAGINA)}
           className="w-full text-center text-xs text-brand font-bold hover:underline py-1"
         >
-          Carregar mais ({entradas.length - visiveis} restantes)
+          Carregar mais ({posts.length - visiveis} restantes)
         </button>
       )}
     </div>

@@ -2114,6 +2114,57 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
     }
 
     // =========================================================================
+    // feed_posts/{postId} — postagem de check-in no feed semanal
+    // =========================================================================
+    // Id determinístico {autorUid}_{data}: uma postagem por dia (o
+    // check-in já é 1/dia) e a mesma chave de feed_acoes, então
+    // curtidas/comentários não migram. O feed lê só a semana corrente
+    // (filtro semanaId no cliente); postagens antigas ficam no banco.
+    // LEITURA: qualquer autenticado, listagem com limite <= 50 — mesmo
+    // modelo de visibilidade de users/{uid} (get) e feed_acoes, de onde
+    // a foto já era visível; nada de exposição nova.
+    // CRIAÇÃO: só o próprio autor, data dentro da última semana (a
+    // janela cobre a semeadura retroativa do check-in da semana
+    // corrente e o fuso; semana passada não entra no feed de qualquer
+    // forma, pelo filtro de semanaId), semanaId coerente com
+    // a data (segunda a domingo: semanaId <= data <= semanaId+6) e
+    // foto com o mesmo teto do perfil. Sem update: postagem não se
+    // edita (republicar o mesmo dia é create com o mesmo id — negado
+    // se já existir, pois vira update). EXCLUSÃO: só o autor.
+    match /feed_posts/{postId} {
+      allow get: if isAuth();
+      allow list: if isAuth()
+        && request.query.limit != null
+        && request.query.limit <= 50;
+      allow create: if isAuth()
+        && request.resource.data.autorUid == request.auth.uid
+        && dataISOValida(request.resource.data.data)
+        && postId == request.auth.uid + '_' + request.resource.data.data
+        && timestampDataISO(request.resource.data.data).toMillis()
+             >= request.time.toMillis() - 7 * 86400000
+        && timestampDataISO(request.resource.data.data).toMillis()
+             <= request.time.toMillis() + 86400000
+        && dataISOValida(request.resource.data.semanaId)
+        && timestampDataISO(request.resource.data.semanaId).toMillis()
+             <= timestampDataISO(request.resource.data.data).toMillis()
+        && timestampDataISO(request.resource.data.data).toMillis()
+             <= timestampDataISO(request.resource.data.semanaId).toMillis() + 6 * 86400000
+        && request.resource.data.foto is string
+        && (request.resource.data.foto.matches('^data:image/.*')
+            || request.resource.data.foto.matches('^https://.*'))
+        && request.resource.data.foto.size() <= 500000
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() <= 60
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() <= 40
+        && request.resource.data.keys().hasOnly([
+          'autorUid', 'nickname', 'foto', 'data', 'semanaId', 'criadoEm'
+        ]);
+      allow update: if false;
+      allow delete: if isAuth() && resource.data.autorUid == request.auth.uid;
+    }
+
+    // =========================================================================
     // resgates_convite/{id} — dedupe da recompensa do indicador (Função 4)
     // =========================================================================
     // O id é determinístico: {refUid}_{indicadoUid}. CRIAÇÃO: só o

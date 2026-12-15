@@ -715,6 +715,7 @@ export default function AmigosScreen({ onNavigate, context }) {
               amigos={amigosDetalhes}
               meuUid={user?.uid}
               meuNickname={usuarioDados?.nickname}
+              meuDados={usuarioDados}
               onNavigate={onNavigate}
               onConvidar={() => onNavigate && onNavigate('convite')}
               onVerAmigos={() => trocarAbaInterna('amigos')}
