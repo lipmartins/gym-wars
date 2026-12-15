@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import {
-  pushConfigurado,
-  estadoPermissaoPush,
-  solicitarPermissaoPush,
-} from '../utils/pushNotificacoes'
+import { pushConfigurado, estadoPermissaoPush } from '../utils/pushEstado'
+// utils/pushNotificacoes (token FCM, service worker) só entra por
+// import dinâmico ao renovar o token ou ativar o lembrete — decidir
+// se oferece o modal só precisa das checagens leves acima.
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { ehIOS, jaInstalado } from '../utils/instalarApp'
 import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
@@ -68,11 +67,14 @@ export default function ModalLembreteCheckin() {
     if (!uid || !emailConfirmado || tokenRenovadoRef.current) return
     if (!pushConfigurado() || estadoPermissaoPush() !== 'granted') return
     tokenRenovadoRef.current = true
-    solicitarPermissaoPush(uid).then((r) => {
-      if (r.sucesso && usuarioDados?.lembreteCheckinAtivo === undefined) {
-        atualizarDadosPrivados(uid, { lembreteCheckinAtivo: true }).catch(() => {})
-      }
-    })
+    import('../utils/pushNotificacoes')
+      .then(({ solicitarPermissaoPush }) => solicitarPermissaoPush(uid))
+      .then((r) => {
+        if (r.sucesso && usuarioDados?.lembreteCheckinAtivo === undefined) {
+          atualizarDadosPrivados(uid, { lembreteCheckinAtivo: true }).catch(() => {})
+        }
+      })
+      .catch(() => {})
   }, [uid, emailConfirmado, usuarioDados?.lembreteCheckinAtivo])
 
   useEffect(() => {
@@ -137,6 +139,7 @@ export default function ModalLembreteCheckin() {
     if (ativando) return
     setAtivando(true)
     try {
+      const { solicitarPermissaoPush } = await import('../utils/pushNotificacoes')
       const resultado = await solicitarPermissaoPush(uid)
       if (resultado.sucesso) {
         gravarOferta(uid, 'aceito')
@@ -150,6 +153,11 @@ export default function ModalLembreteCheckin() {
         toast.showToast(resultado.motivo || 'Não foi possível ativar o lembrete.', 'error')
         fechar()
       }
+    } catch (err) {
+      // Falha ao carregar o módulo de push (ex.: sem rede): não grava
+      // recusa (a oferta pode voltar) e mantém o modal aberto.
+      console.error('Erro ao ativar o lembrete de treino:', err)
+      toast.showToast('Não foi possível ativar o lembrete agora. Verifique sua conexão e tente novamente.', 'error')
     } finally {
       setAtivando(false)
     }

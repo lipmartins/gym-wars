@@ -7,8 +7,10 @@ import Modal from './Modal'
 import Avatar from './Avatar'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
-import { BONUS_VENCEDOR_DUELO, STATUS_DUELO, responderDuelo } from '../utils/duelos'
-import { semanaId } from '../utils/desafios'
+import { BONUS_VENCEDOR_DUELO, STATUS_DUELO } from '../utils/duelosConstantes'
+// utils/duelos (transações do duelo) só entra por import dinâmico ao
+// responder — o popup em si só precisa das constantes e da consulta.
+import { semanaId } from '../utils/semana'
 
 // Pop-ups de duelo (pedido do Filipe, 11 dez 2026):
 // 1) ModalDesafiarDuelo — ao tocar em "Desafiar", explica os benefícios
@@ -201,12 +203,29 @@ export function PopupConviteDuelo() {
   }
   useFecharComEsc(Boolean(dueloAtual), decidirDepois)
 
+  // Pré-carga em segundo plano do módulo de duelos quando o convite
+  // aparece: tocar em Aceitar/Recusar não espera a rede.
+  useEffect(() => {
+    if (dueloAtual) import('../utils/duelos').catch(() => {})
+  }, [dueloAtual])
+
   if (!dueloAtual) return null
 
   const responder = async (aceitar) => {
     if (respondendo) return
     setRespondendo(true)
-    const resultado = await responderDuelo(dueloAtual.id, user.uid, aceitar)
+    let resultado
+    try {
+      const { responderDuelo } = await import('../utils/duelos')
+      resultado = await responderDuelo(dueloAtual.id, user.uid, aceitar)
+    } catch (err) {
+      // Falha ao carregar o módulo (ex.: sem rede): destrava o botão e
+      // avisa, em vez de deixar o popup preso em "respondendo".
+      console.error('Erro ao responder o desafio:', err)
+      setRespondendo(false)
+      toast.showToast('Não foi possível responder agora. Verifique sua conexão e tente novamente.', 'error')
+      return
+    }
     setRespondendo(false)
     if (!resultado.sucesso) {
       toast.showToast(resultado.erro || 'Erro ao responder o desafio.', 'error')
