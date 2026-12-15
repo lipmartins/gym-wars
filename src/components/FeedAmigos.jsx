@@ -203,7 +203,12 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
           const apelido = meu ? (meuNickname || post.nickname || 'Você') : (amigo ? nomeExibicao(amigo) : (post.nickname || 'atleta'))
           const corNick = amigo ? corNickname(amigo) : null
           return (
-            <article key={post.id} className="bg-gray-900/50 rounded-xl border border-gray-800 overflow-hidden">
+            // content-visibility: o navegador pula a renderização dos
+            // cards fora da tela (feed pode ter dezenas de postagens);
+            // contain-intrinsic-size reserva a altura aproximada de um
+            // card com foto para a rolagem não pular — depois da
+            // primeira renderização o navegador lembra a altura real.
+            <article key={post.id} className="bg-gray-900/50 rounded-xl border border-gray-800 overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
               <div
                 onClick={() => !meu && onNavigate && onNavigate('perfil-publico', { id: post.autorUid, origem: 'amigos' })}
                 role={meu ? undefined : 'button'}

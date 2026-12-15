@@ -314,7 +314,11 @@ export default function RankingScreen({ onNavigate }) {
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => { if (e.key === 'Enter') abrirPerfil() }}
-                className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer hover:border-brand/50 transition-colors ${
+                // content-visibility: pula a renderização das linhas
+                // fora da tela numa lista longa; a altura reservada é
+                // a de uma linha comum (~60px) e o navegador lembra a
+                // real depois da primeira renderização.
+                className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer hover:border-brand/50 transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_60px] ${
                   isMe ? 'bg-brand/10 border-brand/50' : 'bg-gray-900/40 border-gray-800'
                 }`}
               >
