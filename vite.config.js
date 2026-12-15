@@ -17,10 +17,15 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Vendor separado do código do app: firebase/react/lucide quase
-        // nunca mudam entre deploys, então o celular reaproveita o cache
-        // deles e só baixa o chunk do app (antes, qualquer ajuste
-        // invalidava os ~900 KB inteiros do bundle principal).
+        // Vendor separado do código do app: firebase/react quase nunca
+        // mudam entre deploys, então o celular reaproveita o cache deles
+        // e só baixa o chunk do app (antes, qualquer ajuste invalidava
+        // os ~900 KB inteiros do bundle principal). O lucide NÃO entra
+        // aqui de propósito (14 dez 2026): com todos os ícones do app
+        // num chunk só, ele ia inteiro no preload da abertura (13,6 KB
+        // gzip) mesmo com a maioria dos desenhos em telas sob demanda;
+        // solto, cada tela carrega só os seus ícones e a abertura fica
+        // ~8 KB gzip mais leve.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           // Storage/Messaging só entram por import dinâmico (foto/push):
@@ -47,7 +52,6 @@ export default defineConfig({
             id.includes('/firebase/messaging/')
           ) return 'firebase-extra'
           if (id.includes('@firebase') || id.includes('/firebase/')) return 'firebase'
-          if (id.includes('lucide-react')) return 'lucide'
           if (
             id.includes('/react/') ||
             id.includes('/react-dom/') ||
