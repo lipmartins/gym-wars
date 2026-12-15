@@ -900,6 +900,19 @@ const BIBLIOTECA = [
     ],
     dica: 'O cabo mantém tensão o tempo todo: controle a descida, sem soltar de uma vez.',
   },
+  {
+    padroes: ['remada alta'],
+    nome: 'Remada Alta com Barra / Polia',
+    video: '/exercicios/remada-alta-barra.mp4',
+    musculo: 'Trapézio e ombros',
+    comoFazer: [
+      'Em pé, segure a barra na frente das coxas com as palmas para baixo, mãos perto uma da outra.',
+      'Puxe a barra para cima rente ao corpo, guiando o movimento com os cotovelos.',
+      'Suba até a barra chegar na altura do peito, cotovelos apontando para os lados e acima dos pulsos.',
+      'Desça devagar até estender os braços e repita, sem balançar o tronco.',
+    ],
+    dica: 'Se sentir dor no ombro, abra um pouco a pegada e suba só até a linha do peito.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
