@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { MailCheck, Send, LogOut, CheckCircle2, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 import { 
   signInWithEmailAndPassword, 
@@ -15,11 +15,14 @@ import {
 import { doc, setDoc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore'
 import { auth, db, googleProvider } from '../firebase'
 import { gerarNickname, currentMonthKey } from '../lib/constants'
-import { concederXp, executarCheckinDiario } from '../utils/xp'
-import { migrarTokensPushAntigos } from '../utils/pushNotificacoes'
 import { migrarPerfilPrivado } from '../utils/perfilPrivado'
 import { corTemaEquipado, hexParaRgbTriplo } from '../utils/loja'
-import { lerRefConvite, limparRefConvite, resolverUidPorNickname } from '../utils/convites'
+import { lerRefConvite, limparRefConvite } from '../utils/refConvite'
+// utils/xp, utils/pushNotificacoes e utils/convites NÃO são importados
+// aqui de propósito: só são usados em ação (conceder XP, check-in),
+// migração em segundo plano (tokens de push) e criação de perfil
+// (resolver o convite) — entram por import dinâmico dentro dessas
+// funções, fora do bundle de abertura do app.
 import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
 import { sincronizarResumo } from '../utils/resumoPerfil'
 import TelaAbertura from '../components/TelaAbertura'
@@ -30,16 +33,29 @@ export function useAuth() {
   return useContext(AuthContext)
 }
 
+// Link de confirmação de e-mail: volta para o app depois de confirmar.
+// Sem isso, o link abre a página padrão do Firebase e a pessoa precisa
+// voltar manualmente ao app e tocar em "Já confirmei". Com
+// handleCodeInApp, o link abre o app com o código na URL e o app aplica
+// o código com applyActionCode (ver o efeito no provedor). Constante de
+// módulo: identidade estável para as funções do contexto (useCallback).
+const actionCodeSettings = {
+  url: 'https://gym-wars-np98.vercel.app',
+  handleCodeInApp: true,
+}
+
+// Campos que atualizarUsuario aceita gravar no perfil (allowlist M-12,
+// ver o comentário da função). Constante de módulo: identidade estável.
+const CAMPOS_ATUALIZAVEIS_PERFIL = [
+  'treinoMensal',
+  'treinoAtual',
+  'planoAlimentar',
+  'tutorialVisto',
+  'photoURL',
+  'nickname',
+]
+
 export function AuthProvider({ children }) {
-  // Link de confirmação de e-mail: volta para o app depois de confirmar.
-  // Sem isso, o link abre a página padrão do Firebase e a pessoa precisa
-  // voltar manualmente ao app e tocar em "Já confirmei". Com
-  // handleCodeInApp, o link abre o app com o código na URL e o app aplica
-  // o código com applyActionCode (ver o efeito abaixo).
-  const actionCodeSettings = {
-    url: 'https://gym-wars-np98.vercel.app',
-    handleCodeInApp: true,
-  }
   const [user, setUser] = useState(null)
   const [usuarioDados, setUsuarioDados] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -81,14 +97,17 @@ export function AuthProvider({ children }) {
   // padrão definido no :root do index.css. O onSnapshot do perfil já
   // atualiza usuarioDados quando o equipado muda, então a cor troca
   // na hora, sem recarregar.
+  // Só a cor do tema equipado interessa aqui: depender do objeto
+  // usuarioDados inteiro fazia o efeito rodar a cada snapshot do
+  // perfil (XP, moedas, qualquer campo), mesmo sem troca de tema.
+  const corTema = corTemaEquipado(usuarioDados)
   useEffect(() => {
-    const cor = corTemaEquipado(usuarioDados)
-    if (cor) {
-      document.documentElement.style.setProperty('--cor-tema-rgb', hexParaRgbTriplo(cor))
+    if (corTema) {
+      document.documentElement.style.setProperty('--cor-tema-rgb', hexParaRgbTriplo(corTema))
     } else {
       document.documentElement.style.removeProperty('--cor-tema-rgb')
     }
-  }, [usuarioDados])
+  }, [corTema])
   // Assinatura do Firestore do perfil (para encerrar ao trocar de usuário).
   const unsubscribeFirestoreRef = useRef(null)
   // Assinatura dos dados privados do perfil (mesmo ciclo de vida).
@@ -107,7 +126,7 @@ export function AuthProvider({ children }) {
   // preenche (com merge) os campos que faltam — p.ex. contas criadas antes
   // de xpTemporada/mesTemporada existirem. O setDoc sem merge com xp: 0
   // só acontece na criação, nunca sobre um perfil com XP acumulado.
-  const criarPerfilUsuarioSeNaoExiste = async (userAuth, dadosExtras = {}) => {
+  const criarPerfilUsuarioSeNaoExiste = useCallback(async (userAuth, dadosExtras = {}) => {
     if (!userAuth) return
     // Sessão anônima (rota pública /perfil/<nick>): não cria perfil —
     // o visitante só está vendo um perfil público, sem conta no app.
@@ -146,6 +165,11 @@ export function AuthProvider({ children }) {
       const refNick = lerRefConvite()
       if (refNick) {
         try {
+          // Import dinâmico: resolver nickname→uid só acontece na
+          // criação do perfil; o módulo de convites não precisa estar
+          // no bundle de abertura. Falha ao carregar cai no catch
+          // abaixo, igual a uma falha da consulta.
+          const { resolverUidPorNickname } = await import('../utils/convites')
           const refUid = await resolverUidPorNickname(refNick)
           if (refUid && refUid !== userAuth.uid) indicadoPor = refUid
         } catch (err) {
@@ -247,10 +271,10 @@ export function AuthProvider({ children }) {
     // Devolve o perfil já lido: quem chama (tarefas de fundo da sessão)
     // não precisa reler o documento inteiro de novo na rede.
     return dados
-  }
+  }, [])
 
   // Encerra as escutas do perfil no Firestore (troca de usuário / logout).
-  const encerrarEscutaPerfil = () => {
+  const encerrarEscutaPerfil = useCallback(() => {
     if (unsubscribeFirestoreRef.current) {
       unsubscribeFirestoreRef.current()
       unsubscribeFirestoreRef.current = null
@@ -261,7 +285,7 @@ export function AuthProvider({ children }) {
     }
     perfilPublicoRef.current = null
     perfilPrivadoRef.current = null
-  }
+  }, [])
 
   // Combina o perfil público com os dados privados e atualiza o estado.
   // Os dados privados vencem em caso de campo duplicado (não deveria
@@ -271,14 +295,14 @@ export function AuthProvider({ children }) {
   // às telas por ESTE merge — a HomeScreen lê `usuarioDados.academia` e
   // `usuarioDados.ultimoCheckinLocalizacao` sem mudar nada, porque o
   // AuthContext já escuta users/{uid}/privado/dados e mescla aqui.
-  const aplicarDadosCombinados = () => {
+  const aplicarDadosCombinados = useCallback(() => {
     const publico = perfilPublicoRef.current
     if (!publico) return
     setUsuarioDados({ ...publico, ...(perfilPrivadoRef.current || {}) })
-  }
+  }, [])
 
   // Escuta atualizações do perfil no Firestore em tempo real (XP, Nível, Checkin).
-  const iniciarEscutaPerfil = (currentUser) => {
+  const iniciarEscutaPerfil = useCallback((currentUser) => {
     const userRef = doc(db, 'users', currentUser.uid)
     encerrarEscutaPerfil()
     unsubscribeFirestoreRef.current = onSnapshot(
@@ -315,7 +339,7 @@ export function AuthProvider({ children }) {
         console.error('Erro ao escutar os dados privados do perfil:', error)
       }
     )
-  }
+  }, [encerrarEscutaPerfil, aplicarDadosCombinados])
 
   // Redefinição de senha ("Esqueci minha senha").
   // SEGURANÇA: o link de redefinição só vai DIRETO para o e-mail da
@@ -334,7 +358,7 @@ export function AuthProvider({ children }) {
   // tem conta no app ou não. Se a proteção contra enumeração estiver
   // ativa no projeto, o Firebase já aceita o envio sem erro e o
   // comportamento é o mesmo.
-  const redefinirSenha = async (email) => {
+  const redefinirSenha = useCallback(async (email) => {
     const emailLimpo = (email || '').trim()
     if (!emailLimpo) return { sucesso: false, erro: 'Digite seu e-mail.' }
     try {
@@ -355,13 +379,13 @@ export function AuthProvider({ children }) {
       }
       return { sucesso: false, erro: 'Não foi possível enviar o e-mail. Tente novamente.' }
     }
-  }
+  }, [])
 
   // Reenvia o e-mail de verificação para o usuário atualmente logado.
   // Usado pela tela de bloqueio. Erros genéricos de propósito
   // (anti-enumeração): a resposta nunca revela se o e-mail tem conta —
   // quem está na tela de bloqueio já está logado na própria conta.
-  const reenviarEmailVerificacao = async () => {
+  const reenviarEmailVerificacao = useCallback(async () => {
     const currentUser = auth.currentUser
     if (!currentUser || currentUser.isAnonymous) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
     try {
@@ -374,7 +398,7 @@ export function AuthProvider({ children }) {
       }
       return { sucesso: false, erro: 'Não foi possível reenviar o e-mail. Tente novamente.' }
     }
-  }
+  }, [])
 
   // "Já confirmei, verificar de novo": recarrega o usuário (reload) e,
   // se o e-mail foi confirmado, força um ID Token novo
@@ -383,7 +407,7 @@ export function AuthProvider({ children }) {
   // logout/login. Libera o acesso e marca o perfil como verificado.
   // Conta com Google vinculado também libera aqui (deveBloquear=false),
   // mesmo com emailVerified ainda false no objeto local.
-  const confirmarVerificacao = async () => {
+  const confirmarVerificacao = useCallback(async () => {
     const currentUser = auth.currentUser
     if (!currentUser || currentUser.isAnonymous) return { sucesso: false, erro: 'Sessão expirada. Faça login novamente.' }
     try {
@@ -427,21 +451,21 @@ export function AuthProvider({ children }) {
     setErroCarregamento(false)
     iniciarEscutaPerfil(auth.currentUser)
     return { sucesso: true }
-  }
+  }, [criarPerfilUsuarioSeNaoExiste, iniciarEscutaPerfil])
 
   // A AuthScreen avisa que o fluxo de redefinição de senha terminou
   // (concluiu ou cancelou): a tela de bloqueio volta a valer se a conta
   // continuar não confirmada. Se a redefinição encerrou a sessão
   // (signOut na AuthScreen), limpa o bloqueio já aqui para não piscar a
   // tela de confirmação antes de o listener de auth processar a saída.
-  const concluirFluxoResetSenha = () => {
+  const concluirFluxoResetSenha = useCallback(() => {
     setFluxoResetSenhaAtivo(false)
     if (!auth.currentUser) {
       setBloqueioVerificacao(null)
       setUser(null)
       setUsuarioDados(null)
     }
-  }
+  }, [])
 
   // Captura o retorno do redirecionamento do Google
   useEffect(() => {
@@ -454,7 +478,7 @@ export function AuthProvider({ children }) {
       .catch((error) => {
         console.error("Erro no retorno do redirecionamento do Google:", error)
       })
-  }, [])
+  }, [criarPerfilUsuarioSeNaoExiste])
 
   // Retorno do link de confirmação de e-mail: com handleCodeInApp, o
   // link abre o app com ?mode=verifyEmail&oobCode=... na URL. O código
@@ -497,7 +521,7 @@ export function AuthProvider({ children }) {
   // conta não confirmada (fail-closed).
   // Carrega a sessão de um usuário já autenticado: aplica a regra,
   // garante o perfil e inicia a escuta em tempo real.
-  const carregarSessao = async (currentUser, emCadastro) => {
+  const carregarSessao = useCallback(async (currentUser, emCadastro) => {
     encerrarEscutaPerfil()
     setUser(currentUser)
 
@@ -568,19 +592,21 @@ export function AuthProvider({ children }) {
         // Migrações em segundo plano, idempotentes e sem bloquear o
         // login: tokens de push antigos para a subcoleção privada e
         // dados pessoais do documento público para o privado.
-        migrarTokensPushAntigos(currentUser.uid, perfil).catch(() => {})
+        import('../utils/pushNotificacoes')
+          .then(({ migrarTokensPushAntigos }) => migrarTokensPushAntigos(currentUser.uid, perfil))
+          .catch(() => {})
         migrarPerfilPrivado(currentUser.uid, perfil, currentUser.email).catch(() => {})
       } catch (err) {
         console.error('Erro nas tarefas de fundo da sessão:', err)
       }
     })()
-  }
+  }, [encerrarEscutaPerfil, iniciarEscutaPerfil, criarPerfilUsuarioSeNaoExiste])
 
   // "Tentar de novo" da tela de erro de carregamento: recarrega a
   // sessão do usuário logado sem pedir a senha de novo. Uma tentativa
   // por vez (ref) — nunca em loop nem em paralelo.
   const recarregandoSessaoRef = useRef(false)
-  const tentarCarregarSessaoNovamente = async () => {
+  const tentarCarregarSessaoNovamente = useCallback(async () => {
     const currentUser = auth.currentUser
     if (!currentUser || recarregandoSessaoRef.current) return
     recarregandoSessaoRef.current = true
@@ -595,7 +621,7 @@ export function AuthProvider({ children }) {
       setVerificandoAcesso(false)
       setLoading(false)
     }
-  }
+  }, [carregarSessao])
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
@@ -687,10 +713,18 @@ export function AuthProvider({ children }) {
 
   // Adiciona XP ao perfil — delega para concederXp (utils/xp.js), que soma
   // com increment() em xp E xpTemporada e mantém mesTemporada.
-  const adicionarXp = async (quantidade) => {
+  const adicionarXp = useCallback(async (quantidade) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
-    return await concederXp(user.uid, quantidade)
-  }
+    try {
+      const { concederXp } = await import('../utils/xp')
+      return await concederXp(user.uid, quantidade)
+    } catch (err) {
+      // Falha ao carregar o módulo (ex.: sem rede no primeiro uso):
+      // mesmo contrato de retorno de concederXp, sem lançar.
+      console.error('Erro ao conceder XP:', err)
+      return { sucesso: false, erro: 'Erro ao conceder XP. Tente novamente.' }
+    }
+  }, [user])
 
   // Atualiza campos do perfil (usado pela TreinoScreen para salvar treino/dieta)
   //
@@ -703,15 +737,7 @@ export function AuthProvider({ children }) {
   // planoAlimentar), Tutorial (tutorialVisto) e PerfilScreen (photoURL,
   // nickname). XP, moedas, streak, check-ins, conquistas, amigos e
   // itens NÃO entram aqui — têm fluxos próprios com travas.
-  const CAMPOS_ATUALIZAVEIS_PERFIL = [
-    'treinoMensal',
-    'treinoAtual',
-    'planoAlimentar',
-    'tutorialVisto',
-    'photoURL',
-    'nickname',
-  ]
-  const atualizarUsuario = async (dados) => {
+  const atualizarUsuario = useCallback(async (dados) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
     // M-12: só o próprio usuário logado atualiza o próprio perfil.
     if (auth.currentUser?.uid !== user.uid) {
@@ -735,26 +761,35 @@ export function AuthProvider({ children }) {
       console.error('Erro ao atualizar perfil:', err)
       return { sucesso: false, erro: 'Erro ao salvar. Tente novamente.' }
     }
-  }
+  }, [user])
 
   // Realiza Check-in Diário com foto e blindagem de 1x ao dia.
   // Delega para executarCheckinDiario (utils/xp.js), que trava com
   // transação do Firestore: aborta se já houver check-in hoje.
-  const realizarCheckinDiario = async (urlFoto) => {
+  const realizarCheckinDiario = useCallback(async (urlFoto) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
 
-    const res = await executarCheckinDiario(user.uid, urlFoto)
+    let res
+    try {
+      const { executarCheckinDiario } = await import('../utils/xp')
+      res = await executarCheckinDiario(user.uid, urlFoto)
+    } catch (err) {
+      // Falha ao carregar o módulo (ex.: sem rede no primeiro uso):
+      // mesmo contrato de retorno de executarCheckinDiario, sem lançar.
+      console.error('Erro ao processar o check-in:', err)
+      return { sucesso: false, erro: 'Erro ao processar o check-in. Tente novamente.' }
+    }
     if (res.jaFeitoHoje) {
       return { sucesso: false, erro: 'Você já realizou o check-in hoje! Apenas 1 por dia.' }
     }
     return res
-  }
+  }, [user])
 
   // Login com Google: popup primeiro (conclui na própria página, sem
   // navegação) e redirect só como fallback quando o popup é bloqueado
   // pelo navegador. Antes era só redirect: se a navegação não
   // acontecesse, a tela ficava travada em "Carregando...".
-  const loginGoogle = async () => {
+  const loginGoogle = useCallback(async () => {
     try {
       return await signInWithPopup(auth, googleProvider)
     } catch (err) {
@@ -763,12 +798,12 @@ export function AuthProvider({ children }) {
       }
       throw err
     }
-  }
+  }, [])
 
   // Login por E-mail e Senha. A checagem de verificação acontece no
   // listener de auth; a flag fica ligada até ele concluir, para o app
   // não aparecer antes da decisão de bloquear ou liberar.
-  const loginEmail = async (email, senha) => {
+  const loginEmail = useCallback(async (email, senha) => {
     setVerificandoAcesso(true)
     try {
       return await signInWithEmailAndPassword(auth, email, senha)
@@ -776,7 +811,7 @@ export function AuthProvider({ children }) {
       setVerificandoAcesso(false)
       throw err
     }
-  }
+  }, [])
 
   // Cadastro com envio de verificação por e-mail. A conta é criada e o
   // e-mail de confirmação é enviado, mas o acesso ao app fica bloqueado
@@ -784,7 +819,7 @@ export function AuthProvider({ children }) {
   // auth não aplica o bloqueio durante o cadastro — ele é aplicado aqui
   // no fim, para o envio do e-mail e a criação do perfil acontecerem
   // antes, com o usuário ainda logado).
-  const cadastrarEmail = async (nome, email, senha, objetivo) => {
+  const cadastrarEmail = useCallback(async (nome, email, senha, objetivo) => {
     cadastroEmAndamentoRef.current = true
     setVerificandoAcesso(true)
     try {
@@ -820,12 +855,12 @@ export function AuthProvider({ children }) {
       // renderizar (a tela de confirmação, não as telas principais).
       setVerificandoAcesso(false)
     }
-  }
+  }, [criarPerfilUsuarioSeNaoExiste, encerrarEscutaPerfil])
 
   // Logout explícito: marca a saída para o App voltar ao Início e
   // não reaproveitar a tela atual como destino da próxima conta.
   // (Sessão expirada sem essa marca mantém o destino preservado.)
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       window.sessionStorage.setItem('gymwars_logout_explicito', '1')
     } catch {
@@ -841,9 +876,14 @@ export function AuthProvider({ children }) {
       }
       throw err
     }
-  }
+  }, [])
 
-  const value = {
+  // Value memoizado: sem isso, cada render do provedor (ex.: ligar/
+  // desligar verificandoAcesso) criava um objeto novo e re-renderizava
+  // TODOS os consumidores do contexto, mesmo sem nada mudar para eles.
+  // As funções têm identidade estável (useCallback acima); o value só
+  // muda quando user/usuarioDados/loading/bloqueio/erro mudam.
+  const value = useMemo(() => ({
     user,
     usuarioDados,
     loading,
@@ -863,7 +903,25 @@ export function AuthProvider({ children }) {
     // Falha ao carregar o perfil (sessão mantida, tela de erro)
     erroCarregamento,
     tentarCarregarSessaoNovamente
-  }
+  }), [
+    user,
+    usuarioDados,
+    loading,
+    bloqueioVerificacao,
+    erroCarregamento,
+    loginGoogle,
+    loginEmail,
+    cadastrarEmail,
+    redefinirSenha,
+    realizarCheckinDiario,
+    adicionarXp,
+    atualizarUsuario,
+    logout,
+    reenviarEmailVerificacao,
+    confirmarVerificacao,
+    concluirFluxoResetSenha,
+    tentarCarregarSessaoNovamente,
+  ])
 
   // Conta de senha não confirmada NUNCA monta o app (nem atrás de um
   // overlay, onde as telas já buscariam dados): enquanto a decisão

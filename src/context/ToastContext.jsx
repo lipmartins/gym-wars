@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
 
 const ToastContext = createContext(null)
 
@@ -20,10 +20,12 @@ export function ToastProvider({ children }) {
   }, [])
 
   // Provedor compatível tanto para chamar showToast() diretamente quanto .show() / .showToast()
-  const contextValue = {
+  // Memoizado: sem isso, cada toast exibido/expirado re-renderizava
+  // todos os consumidores do contexto (showToast já é estável).
+  const contextValue = useMemo(() => ({
     showToast,
     show: showToast
-  }
+  }), [showToast])
 
   const styles = {
     success: 'bg-brand text-black',
