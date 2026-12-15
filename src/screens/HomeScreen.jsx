@@ -8,13 +8,16 @@ import { calcularProgressoRPG, todayISO, todayDiaKey, METAS, DIAS_SEMANA_NOMES, 
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { buscarResumosPorListaIds } from '../utils/resumoPerfil'
 import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, sabadoSP } from '../utils/loja'
-import { uploadFotoUsuario, prepararFotoParaChat } from '../utils/photoStorage'
-import { registrarAcaoSemanal } from '../utils/desafios'
-import { executarCheckinDiario } from '../utils/xp'
-import { notificarIndicadorCheckinsCompletos } from '../utils/convites'
+// utils/photoStorage, utils/xp, utils/desafios e utils/convites NÃO são
+// importados aqui de propósito: só rodam em ação do usuário (enviar a
+// foto, executar o check-in, registrar no desafio, avisar o indicador,
+// preparar a foto do compartilhamento) — entram por import dinâmico
+// dentro dessas ações, fora do bundle de abertura. O toque no botão de
+// check-in pré-carrega os módulos em segundo plano (ver
+// handleIniciarCheckin), então a confirmação não espera a rede.
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
-import { isMetaConcluida } from '../utils/metas'
+import { isMetaConcluida } from '../utils/metasEstado'
 import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../firebase'
 
@@ -195,6 +198,14 @@ export default function HomeScreen({ onNavigate }) {
   const handleIniciarCheckin = async () => {
     if (checkinFeitoHoje || uploading || fotoPreviaUrl) return
     fileInputRef.current?.click()
+    // Pré-carga em segundo plano dos módulos do check-in (fora do
+    // bundle de abertura): enquanto a pessoa escolhe a foto, eles
+    // baixam — confirmar não espera a rede. Falha aqui é ignorada: a
+    // confirmação tenta de novo e trata o erro como erro de envio.
+    import('../utils/photoStorage').catch(() => {})
+    import('../utils/xp').catch(() => {})
+    import('../utils/desafios').catch(() => {})
+    import('../utils/convites').catch(() => {})
     setObtendoLocalizacao(true)
     const promise = obterPosicaoAtual()
     posicaoPromiseRef.current = promise
@@ -358,6 +369,7 @@ export default function HomeScreen({ onNavigate }) {
 
     setUploading(true)
     try {
+      const { uploadFotoUsuario } = await import('../utils/photoStorage')
       const url = await uploadFotoUsuario(user.uid, file, 'checkin')
 
       // Verificação de localização (item 3, 4ª rodada): calculada ANTES
@@ -388,6 +400,7 @@ export default function HomeScreen({ onNavigate }) {
       // este foi o PRIMEIRO check-in e o indicador é avisado.
       const checkinsAntes = usuarioDados?.checkinsTotal || 0
       const indicadoPor = usuarioDados?.indicadoPor || null
+      const { executarCheckinDiario } = await import('../utils/xp')
       const res = await executarCheckinDiario(user.uid, url, localizacaoCheckin)
       if (!res.sucesso) {
         toast.showToast(
@@ -399,9 +412,13 @@ export default function HomeScreen({ onNavigate }) {
       }
 
       // Registra o check-in no desafio semanal (fire-and-forget, sem bloquear o toast)
-      registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP }).catch((err) =>
-        console.error('Erro ao registrar check-in no desafio semanal:', err)
-      )
+      import('../utils/desafios')
+        .then(({ registrarAcaoSemanal }) =>
+          registrarAcaoSemanal(user.uid, { checkins: 1, xp: CHECKIN_XP })
+        )
+        .catch((err) =>
+          console.error('Erro ao registrar check-in no desafio semanal:', err)
+        )
 
       // Convite (Função 4): TERCEIRO check-in de quem foi indicado
       // (checkinsAntes == 2 — este é o 3º dia diferente) — é quando a
@@ -409,11 +426,15 @@ export default function HomeScreen({ onNavigate }) {
       // por chaveUnica). Fire-and-forget: uma falha aqui nunca desfaz
       // o check-in.
       if (checkinsAntes === 2 && indicadoPor) {
-        notificarIndicadorCheckinsCompletos({
-          uid: user.uid,
-          nickname: nomeExibicao(usuarioDados),
-          indicadoPor,
-        }).catch((err) => console.error('Erro ao notificar indicador:', err))
+        import('../utils/convites')
+          .then(({ notificarIndicadorCheckinsCompletos }) =>
+            notificarIndicadorCheckinsCompletos({
+              uid: user.uid,
+              nickname: nomeExibicao(usuarioDados),
+              indicadoPor,
+            })
+          )
+          .catch((err) => console.error('Erro ao notificar indicador:', err))
       }
 
       // O snapshot do Firestore atualiza usuarioDados e o check-in passa a aparecer como feito
@@ -503,6 +524,12 @@ export default function HomeScreen({ onNavigate }) {
       // regras — a foto do check-in (800px) costuma passar disso, então
       // ela é reduzida para o chat; se nem reduzida couber, o check-in
       // é compartilhado só com o texto (sem foto).
+      // Import dinâmico com o mesmo contrato de prepararFotoParaChat
+      // (nunca lança; null = compartilhar só o texto): se o módulo não
+      // carregar, o compartilhamento segue sem a foto.
+      const { prepararFotoParaChat } = await import('../utils/photoStorage').catch(() => ({
+        prepararFotoParaChat: async () => null,
+      }))
       const fotoParaChat = await prepararFotoParaChat(fotoCheckinURL)
       const mensagem = {
         senderId: user.uid,
@@ -543,7 +570,15 @@ export default function HomeScreen({ onNavigate }) {
   // minuto para o card entrar/sair sozinho na virada do dia.
   const [agoraSabado, setAgoraSabado] = useState(() => new Date())
   useEffect(() => {
-    const t = setInterval(() => setAgoraSabado(new Date()), 60000)
+    // Só atualiza o estado no sábado (contagem regressiva) ou na
+    // virada para/de sábado (card entra/sai sozinho): nos outros dias
+    // o relógio não re-renderiza a Home inteira a cada minuto.
+    const t = setInterval(() => {
+      setAgoraSabado((anterior) => {
+        const agora = new Date()
+        return sabadoSP(agora).ehSabado || sabadoSP(anterior).ehSabado ? agora : anterior
+      })
+    }, 60000)
     return () => clearInterval(t)
   }, [])
   const exclusivos = sabadoSP(agoraSabado)
