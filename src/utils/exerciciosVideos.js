@@ -718,6 +718,71 @@ const BIBLIOTECA = [
     ],
     dica: 'A pegada invertida pega o antebraço; use carga menor que na rosca direta.',
   },
+  {
+    padroes: ['flexao de punho', 'flexao punho'],
+    nome: 'Flexão de Punho com Barra',
+    video: '/exercicios/flexao-punho-barra.mp4',
+    musculo: 'Antebraços (flexores do punho)',
+    comoFazer: [
+      'Sentado, apoie os antebraços nas coxas ou num banco, pulsos para fora da borda.',
+      'Segure a barra com as palmas para cima, pegada na largura dos ombros.',
+      'Dobre só os pulsos, subindo a barra em direção aos antebraços.',
+      'Desça devagar até alongar, sem mexer os antebraços.',
+    ],
+    dica: 'Carga leve e movimento curto: quem trabalha é só o pulso.',
+  },
+  {
+    padroes: ['extensao de punho', 'extensao punho'],
+    nome: 'Extensão de Punho',
+    video: '/exercicios/extensao-punho.mp4',
+    musculo: 'Antebraços (extensores do punho)',
+    comoFazer: [
+      'Sentado, apoie os antebraços nas coxas ou num banco, pulsos para fora da borda.',
+      'Segure a barra com as palmas para baixo, pegada na largura dos ombros.',
+      'Suba o dorso das mãos em direção ao teto, só com os pulsos.',
+      'Desça devagar até alongar, sem mexer os antebraços.',
+    ],
+    dica: 'Use bem menos carga que na flexão de punho; os extensores são menores.',
+  },
+  {
+    padroes: ['crucifixo inclinado'],
+    nome: 'Crucifixo Inclinado',
+    video: '/exercicios/crucifixo-inclinado.mp4',
+    musculo: 'Peitoral superior',
+    comoFazer: [
+      'Deitado num banco inclinado a cerca de 30 graus, halteres acima do peito.',
+      'Abra os braços para os lados, cotovelos levemente dobrados.',
+      'Desça até sentir alongar o peito, sem passar da linha dos ombros.',
+      'Feche os halteres acima do peito, como abraçar uma árvore.',
+    ],
+    dica: 'Carga leve: é alongamento e contração, não força bruta.',
+  },
+  {
+    padroes: ['paralelas para peito', 'dips para peito', 'dips peito'],
+    nome: 'Dips / Paralelas para Peito',
+    video: '/exercicios/paralelas-peito.mp4',
+    musculo: 'Peitoral',
+    comoFazer: [
+      'Segure nas barras paralelas e suba com os braços estendidos.',
+      'Incline o tronco para a frente e abra levemente os cotovelos.',
+      'Desça até sentir alongar o peito, sem forçar os ombros.',
+      'Empurre as barras para baixo até estender os braços.',
+    ],
+    dica: 'Tronco inclinado foca o peito; ereto pega mais tríceps.',
+  },
+  {
+    padroes: ['remada articulada'],
+    nome: 'Remada Articulada',
+    video: '/exercicios/remada-articulada.mp4',
+    musculo: 'Dorsais e meio das costas',
+    comoFazer: [
+      'Sente no aparelho com o peito apoiado no suporte e ajuste o banco.',
+      'Segure as alças com os braços estendidos à frente.',
+      'Puxe as alças até perto do tronco, apertando as omoplatas.',
+      'Solte devagar até estender os braços, sem tirar o peito do apoio.',
+    ],
+    dica: 'Puxe com as costas, não só com os braços: cotovelos para trás.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
