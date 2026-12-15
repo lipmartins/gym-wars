@@ -1,5 +1,11 @@
 import { db, auth } from '../firebase'
 import { doc, setDoc, getDoc, increment } from 'firebase/firestore'
+import { semanaId } from './semana'
+
+// Helpers puros de semana moram em utils/semana.js (sem Firestore,
+// para a abertura do app não puxar este módulo inteiro); reexportados
+// daqui para quem já importava de desafios.js.
+export { segundaDaSemana, semanaId, diasDaSemana, semanaAnteriorId } from './semana'
 
 // Desafios semanais (segunda a domingo).
 // Os totais da semana ficam num documento por semana na coleção
@@ -8,63 +14,6 @@ import { doc, setDoc, getDoc, increment } from 'firebase/firestore'
 // Cada ação (check-in ou meta concluída) incrementa os totais desse
 // documento. O XP exato de metas passadas não é derivável do
 // historicoDias, por isso os totais são acumulados no momento da ação.
-
-/**
- * Formata uma data como YYYY-MM-DD (horário local).
- * @param {Date} data
- * @returns {string}
- */
-function formatarISO(data) {
-  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`
-}
-
-/**
- * Retorna a Date da segunda-feira da semana da data informada.
- * @param {Date} [data=new Date()]
- * @returns {Date}
- */
-export function segundaDaSemana(data = new Date()) {
-  const d = new Date(data)
-  d.setHours(0, 0, 0, 0)
-  const diaSemana = d.getDay() // 0 = domingo, 1 = segunda, ...
-  const diff = diaSemana === 0 ? -6 : 1 - diaSemana
-  d.setDate(d.getDate() + diff)
-  return d
-}
-
-/**
- * Retorna o id da semana ('YYYY-MM-DD' da segunda-feira) da data informada.
- * @param {Date} [data=new Date()]
- * @returns {string}
- */
-export function semanaId(data = new Date()) {
-  return formatarISO(segundaDaSemana(data))
-}
-
-/**
- * Retorna as 7 datas ISO (segunda a domingo) da semana da data informada.
- * @param {Date} [data=new Date()]
- * @returns {Array<string>}
- */
-export function diasDaSemana(data = new Date()) {
-  const segunda = segundaDaSemana(data)
-  return Array.from({ length: 7 }, (_, i) => {
-    const dia = new Date(segunda)
-    dia.setDate(segunda.getDate() + i)
-    return formatarISO(dia)
-  })
-}
-
-/**
- * Retorna o id da semana anterior ('YYYY-MM-DD' da segunda-feira passada).
- * @param {Date} [data=new Date()]
- * @returns {string}
- */
-export function semanaAnteriorId(data = new Date()) {
-  const segunda = segundaDaSemana(data)
-  segunda.setDate(segunda.getDate() - 7)
-  return formatarISO(segunda)
-}
 
 /**
  * Registra uma ação do usuário nos totais da semana atual (fire-and-forget:

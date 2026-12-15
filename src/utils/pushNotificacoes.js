@@ -3,6 +3,13 @@ import app, { db } from '../firebase'
 // o AuthContext importa este módulo (migração de tokens no login) e
 // quem só abre o app não deve baixar/parsear o SDK de push.
 import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebase/firestore'
+import { CHAVE_VAPID } from './pushEstado'
+
+// As checagens leves (VAPID configurada, permissão atual) moram em
+// utils/pushEstado.js (o modal de lembrete, na abertura do app, só
+// precisa delas); reexportadas daqui para quem já importava de
+// pushNotificacoes.js.
+export { pushConfigurado, estadoPermissaoPush } from './pushEstado'
 
 // Push via Firebase Cloud Messaging (FCM) — preparação.
 //
@@ -36,21 +43,6 @@ import { doc, getDoc, setDoc, deleteDoc, deleteField, writeBatch } from 'firebas
 // navegador não suportar push, se a VAPID key não estiver configurada
 // ou se o usuário negar a permissão, devolvem { sucesso: false,
 // motivo } sem lançar erro e sem afetar o resto do app.
-
-const CHAVE_VAPID = import.meta.env.VITE_FIREBASE_VAPID_KEY || ''
-
-// A chave pública VAPID já foi configurada (Vercel/.env)? Sem ela não
-// adianta oferecer o lembrete — o pedido de permissão falharia.
-export function pushConfigurado() {
-  return Boolean(CHAVE_VAPID)
-}
-
-// Estado atual da permissão: 'granted' | 'denied' | 'default' |
-// 'indisponivel' (navegador sem Notification, ex.: iOS não instalado).
-export function estadoPermissaoPush() {
-  if (typeof window === 'undefined' || !('Notification' in window)) return 'indisponivel'
-  return Notification.permission
-}
 
 let _messaging = null
 let _modMessaging = null

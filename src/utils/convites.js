@@ -14,6 +14,12 @@ import {
   where,
 } from 'firebase/firestore'
 import { criarNotificacao } from './notificacoes'
+import { NICK_VALIDO } from './refConvite'
+
+// O ref de convite (localStorage) mora em utils/refConvite.js (a
+// abertura do app só precisa dele); reexportado daqui para quem já
+// importava de convites.js.
+export { CHAVE_REF_CONVITE, guardarRefConviteDaUrl, lerRefConvite, limparRefConvite } from './refConvite'
 
 // Convite com recompensa (Função 4): 100 moedas para quem foi indicado
 // (ao completar 3 check-ins em dias diferentes) e 100 moedas para quem
@@ -43,7 +49,6 @@ import { criarNotificacao } from './notificacoes'
 //      de 10 resgates; dedupe: bonusConviteRecebido só vira true uma
 //      vez; resgates_convite/{uid}_{indicadoUid} só é criado uma vez).
 
-export const CHAVE_REF_CONVITE = 'gymwars_ref'
 export const RECOMPENSA_CONVITE_MOEDAS = 100
 // Antifraude (Função 4): nº de check-ins em dias diferentes que o
 // indicado precisa completar para liberar as duas recompensas, e o
@@ -51,42 +56,8 @@ export const RECOMPENSA_CONVITE_MOEDAS = 100
 export const CHECKINS_PARA_RECOMPENSA_CONVITE = 3
 export const LIMITE_INDICACOES_PREMIADAS = 10
 
-const NICK_VALIDO = /^[a-z0-9_]{3,20}$/
-
 export function linkConvite(nickname) {
   return `${window.location.origin}/?ref=${nickname || ''}`
-}
-
-// Lê `?ref=` da URL e guarda em localStorage. Só guarda nickname com
-// formato válido; nunca sobrescreve um ref já guardado por um link mais
-// recente? — sobrescreve: o último link aberto é o que vale.
-export function guardarRefConviteDaUrl() {
-  try {
-    const params = new URLSearchParams(window.location.search)
-    const ref = (params.get('ref') || '').trim().toLowerCase()
-    if (!ref || !NICK_VALIDO.test(ref)) return null
-    window.localStorage.setItem(CHAVE_REF_CONVITE, ref)
-    return ref
-  } catch {
-    return null
-  }
-}
-
-export function lerRefConvite() {
-  try {
-    const ref = (window.localStorage.getItem(CHAVE_REF_CONVITE) || '').trim().toLowerCase()
-    return NICK_VALIDO.test(ref) ? ref : null
-  } catch {
-    return null
-  }
-}
-
-export function limparRefConvite() {
-  try {
-    window.localStorage.removeItem(CHAVE_REF_CONVITE)
-  } catch {
-    // Sem localStorage, não há o que limpar.
-  }
 }
 
 // Resolve nickname→uid com o mesmo padrão da busca de AmigosScreen:

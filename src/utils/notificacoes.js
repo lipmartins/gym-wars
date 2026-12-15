@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import { buscarUsuariosPorListaIds, nomeExibicao } from './firestoreHelpers'
 import { gerarIdConquistas, CONQUISTAS } from './rpg'
-import { diasDaSemana, semanaId } from './desafios'
+import { diasDaSemana, semanaId } from './semana'
 import { currentMonthKey } from '../lib/constants'
 
 // Central de notificações do Gym Wars.

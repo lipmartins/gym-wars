@@ -14,6 +14,12 @@ import { lerDesafioSemana, semanaId, registrarAcaoSemanal } from './desafios'
 import { incrementosXp } from './xp'
 import { notificarDuelo } from './notificacoes'
 
+// As constantes moram em utils/duelosConstantes.js (o popup de
+// convite, na abertura do app, só precisa delas); reexportadas daqui
+// para quem já importava de duelos.js.
+import { BONUS_VENCEDOR_DUELO, STATUS_DUELO } from './duelosConstantes'
+export { BONUS_VENCEDOR_DUELO, STATUS_DUELO }
+
 // Duelos 1x1 semanais (segunda a domingo): quem ganhar mais XP na
 // semana vence. O XP semanal de cada um já é acumulado em
 // `desafios_semanais/{segunda-feira}` (ver src/utils/desafios.js),
@@ -28,16 +34,6 @@ import { notificarDuelo } from './notificacoes'
 //     vencedorUid: string | null,
 //     criadoEm: string,       // ISO (mesmo padrão do resto do app)
 //   }
-
-// Bônus de XP concedido ao vencedor quando o duelo é encerrado.
-export const BONUS_VENCEDOR_DUELO = 30
-
-export const STATUS_DUELO = {
-  PENDENTE: 'pendente',
-  ACEITO: 'aceito',
-  RECUSADO: 'recusado',
-  ENCERRADO: 'encerrado',
-}
 
 function nomeExibicao(usuario) {
   if (!usuario) return 'Um atleta'

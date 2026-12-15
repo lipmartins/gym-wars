@@ -1,7 +1,13 @@
 import { db } from '../firebase'
 import { doc, runTransaction, increment } from 'firebase/firestore'
 import { METAS, METAS_DIARIAS, todayISO, BONUS_DIA_PERFEITO_XP } from '../lib/constants'
-import { semanaId, registrarAcaoSemanal } from './desafios'
+import { semanaId } from './semana'
+import { registrarAcaoSemanal } from './desafios'
+
+// A leitura do estado das metas mora em utils/metasEstado.js (a Home,
+// na abertura do app, só precisa dela); reexportada daqui para quem
+// já importava de metas.js.
+export { isMetaConcluida, pedirPesoKg } from './metasEstado'
 import { incrementosXp } from './xp'
 import { privadoDocRef } from './perfilPrivado'
 
@@ -24,44 +30,6 @@ import { privadoDocRef } from './perfilPrivado'
 // da primeira tentativa ainda não terminou). A trava definitiva é a
 // transação; esta só evita disparar o mesmo write duas vezes em seguida.
 const emAndamento = new Set()
-
-/**
- * Diz se uma meta já está concluída, lendo só o documento do usuário.
- * Diária: concluída se dataUltimaAtividade é hoje e o id está no array.
- * Semanal (peso): concluída se já registrada nesta semana (segunda-feira).
- * @param {Object} usuarioDados - doc users/{uid} (snapshot do AuthContext)
- * @param {Object} meta - item de METAS
- * @returns {boolean}
- */
-export function isMetaConcluida(usuarioDados, meta) {
-  if (!usuarioDados || !meta?.id) return false
-  // AL-4: resolve a frequência na tabela oficial — a frequência do
-  // argumento do chamador não é confiável para decidir o tipo de trava.
-  const metaOficial = METAS.find((m) => m.id === meta.id)
-  const frequencia = metaOficial ? metaOficial.frequencia : meta.frequencia
-  if (frequencia === 'semanal') {
-    return usuarioDados.pesoSemanaRegistro === semanaId()
-  }
-  return (
-    usuarioDados.dataUltimaAtividade === todayISO() &&
-    Array.isArray(usuarioDados.metasConcluidasHoje) &&
-    usuarioDados.metasConcluidasHoje.includes(meta.id)
-  )
-}
-
-/**
- * Pede o peso em kg num prompt simples (meta semanal de peso).
- * @returns {{ cancelado: boolean, valido?: boolean, pesoKg?: number }}
- */
-export function pedirPesoKg() {
-  const raw = window.prompt('Qual o seu peso hoje (kg)? Ex.: 82,5', '')
-  if (raw === null) return { cancelado: true }
-  const peso = Number(String(raw).replace(',', '.').trim())
-  if (!Number.isFinite(peso) || peso <= 0 || peso > 500) {
-    return { cancelado: false, valido: false }
-  }
-  return { cancelado: false, valido: true, pesoKg: peso }
-}
 
 /**
  * Cumpre uma meta: grava a conclusão + XP (+ bônus "Dia perfeito" quando

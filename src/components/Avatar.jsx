@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { buscarItemPorId } from '../utils/loja'
-import { ehFotoSegura } from '../utils/photoStorage'
+import { ehFotoSegura } from '../utils/fotoSegura'
 
 // Avatar com suporte opcional a moldura da loja (item 7).
 // `frame`: item de moldura do catálogo (objeto) ou o id dele (string);
