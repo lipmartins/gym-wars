@@ -1,5 +1,5 @@
 import { db, auth } from '../firebase'
-import { doc, getDoc, updateDoc, increment, runTransaction } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, increment, runTransaction } from 'firebase/firestore'
 import { privadoDocRef } from './perfilPrivado'
 import { agoraSaoPaulo, historicoComCheckin } from './lembreteCheckin'
 import {
@@ -141,10 +141,6 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
     const resultado = await runTransaction(db, async (txn) => {
       const userRef = doc(db, 'users', uid)
       const snap = await txn.get(userRef)
-      // Lembrete inteligente: o histórico de horas vive no privado;
-      // ler dentro da transação para o append não perder registro
-      // concorrente. Leitura extra só no check-in (1×/dia).
-      const privadoSnap = await txn.get(privadoDocRef(uid))
 
       if (!snap.exists()) {
         return { sucesso: false, erro: 'Perfil não encontrado.' }
@@ -196,18 +192,6 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         ...(escudoUsado ? { escudos: increment(-1) } : {}),
       })
 
-      // Lembrete inteligente de check-in: grava a HORA deste check-in
-      // (minutos do dia em São Paulo) no histórico privado — é daí que
-      // o servidor aprende o horário típico e manda o aviso no celular
-      // 30–60 min antes (api/lembretes-checkin.js). Mesmo set merge do
-      // GPS abaixo quando há localização; sem GPS, set próprio.
-      const dadosPrivados = privadoSnap.exists() ? privadoSnap.data() : {}
-      const historicoHorasCheckin = historicoComCheckin(
-        dadosPrivados.historicoHorasCheckin,
-        hoje,
-        agoraSaoPaulo().minutos
-      )
-
       // AL-8/AL-11: localização do check-in dentro da MESMA transação,
       // no documento privado (só o dono lê). Se não há localização
       // (sem GPS/permissão/academia), nada é gravado — o check-in vale
@@ -216,7 +200,6 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
         txn.set(
           privadoDocRef(uid),
           {
-            historicoHorasCheckin,
             ultimoCheckinLocalizacao: {
               lat: typeof localizacao.lat === 'number' ? localizacao.lat : null,
               lng: typeof localizacao.lng === 'number' ? localizacao.lng : null,
@@ -228,16 +211,46 @@ export async function executarCheckinDiario(uid, urlFoto, localizacao = null) {
           },
           { merge: true }
         )
-      } else {
-        txn.set(privadoDocRef(uid), { historicoHorasCheckin }, { merge: true })
       }
 
       return { sucesso: true, escudoUsado }
     })
 
+    // Lembrete inteligente: a HORA do check-in (minutos do dia em São
+    // Paulo) vai para o histórico privado DEPOIS da transação, em
+    // melhor esforço. É dado de padrão para o aviso no celular — nunca
+    // pode derrubar o check-in: a validação do documento privado é do
+    // documento inteiro, então um campo legado fora do formato negaria
+    // a transação toda e o usuário perderia o dia/streak por causa de
+    // um registro auxiliar (relato de 14 dez 2026, 21:38). Se falhar,
+    // o próximo check-in tenta de novo; o padrão só precisa de 5 dias.
+    if (resultado.sucesso) {
+      try {
+        const privadoSnap = await getDoc(privadoDocRef(uid))
+        const dadosPrivados = privadoSnap.exists() ? privadoSnap.data() : {}
+        await setDoc(
+          privadoDocRef(uid),
+          {
+            historicoHorasCheckin: historicoComCheckin(
+              dadosPrivados.historicoHorasCheckin,
+              hoje,
+              agoraSaoPaulo().minutos
+            ),
+          },
+          { merge: true }
+        )
+      } catch (errHora) {
+        console.warn('Não foi possível registrar a hora do check-in (lembrete):', errHora)
+      }
+    }
+
     return resultado
   } catch (err) {
     console.error('Erro ao registrar check-in:', err)
-    return { sucesso: false, erro: 'Erro ao processar o check-in. Tente novamente.' }
+    // Código do erro na mensagem: sem ele, todo erro vira o mesmo
+    // texto genérico e não dá para distinguir regra negando
+    // (permission-denied) de rede/App Check no relato do usuário.
+    const codigo = err?.code ? ` (${err.code})` : ''
+    return { sucesso: false, erro: `Erro ao processar o check-in. Tente novamente.${codigo}` }
   }
 }

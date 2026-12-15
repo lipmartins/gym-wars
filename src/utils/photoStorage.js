@@ -141,7 +141,16 @@ export async function uploadFotoUsuario(uid, file, tipo = 'avatar', pasta = 'usu
   // 3. Fallback: Converte a imagem comprimida em Base64
   try {
     console.log('Convertendo imagem otimizada para Base64...')
-    const base64String = await converterParaBase64(imagemOtimizada)
+    let base64String = await converterParaBase64(imagemOtimizada)
+    // A regra do Firestore aceita URL de foto de até 500.000 caracteres
+    // (urlValida). Foto detalhada — ou original sem compressão quando o
+    // canvas falha — pode passar disso e a escrita inteira (check-in)
+    // é negada. Reduz até caber com folga, igual ao prepararFotoParaChat.
+    for (const [dim, q] of [[480, 0.6], [320, 0.5]]) {
+      if (base64String.length <= 450000) break
+      const reduzida = await comprimirImagem(imagemOtimizada, dim, q)
+      base64String = await converterParaBase64(reduzida)
+    }
     return base64String
   } catch (base64Err) {
     console.error('Erro ao converter imagem para Base64:', base64Err)
