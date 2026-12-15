@@ -783,6 +783,71 @@ const BIBLIOTECA = [
     ],
     dica: 'Puxe com as costas, não só com os braços: cotovelos para trás.',
   },
+  {
+    padroes: ['desenvolvimento na maquina', 'desenvolvimento maquina'],
+    nome: 'Desenvolvimento na Máquina',
+    video: '/exercicios/desenvolvimento-maquina.mp4',
+    musculo: 'Ombros (deltoides)',
+    comoFazer: [
+      'Sente no aparelho com as costas apoiadas e ajuste o banco na altura dos ombros.',
+      'Segure as alças ao lado da cabeça, cotovelos dobrados a 90 graus.',
+      'Empurre as alças para cima até quase estender os braços.',
+      'Desça devagar até as alças voltarem à altura das orelhas.',
+    ],
+    dica: 'Não trave os cotovelos no topo e mantenha o tronco firme no encosto.',
+  },
+  {
+    padroes: ['elevacao lateral na polia', 'elevacao lateral polia', 'elevacao lateral no cabo'],
+    nome: 'Elevação Lateral na Polia',
+    video: '/exercicios/elevacao-lateral-polia.mp4',
+    musculo: 'Ombro lateral (deltoide medial)',
+    comoFazer: [
+      'Fique de lado para a polia baixa e segure a alça com a mão mais distante dela.',
+      'Braço levemente dobrado, alça na frente da coxa.',
+      'Suba o braço para o lado até a altura do ombro, cotovelo guiando.',
+      'Desça devagar resistindo ao cabo, sem deixar o peso bater.',
+    ],
+    dica: 'A polia mantém tensão o tempo todo: carga leve e sem balançar o tronco.',
+  },
+  {
+    padroes: ['elevacao frontal com anilha', 'elevacao frontal anilha', 'elevacao frontal com barra'],
+    nome: 'Elevação Frontal com Anilha / Barra',
+    video: '/exercicios/elevacao-frontal-anilha.mp4',
+    musculo: 'Ombro frontal (deltoide anterior)',
+    comoFazer: [
+      'Em pé, segure a anilha com as duas mãos na frente das coxas.',
+      'Braços quase estendidos, tronco firme e abdômen contraído.',
+      'Suba a anilha à frente até a altura dos ombros.',
+      'Desça devagar até a frente das coxas, sem balançar o corpo.',
+    ],
+    dica: 'Suba só até a linha dos ombros; acima disso quem trabalha é o trapézio.',
+  },
+  {
+    padroes: ['crucifixo invertido com halteres', 'crucifixo invertido halteres'],
+    nome: 'Crucifixo Invertido com Halteres',
+    video: '/exercicios/crucifixo-invertido-halteres.mp4',
+    musculo: 'Ombro posterior e meio das costas',
+    comoFazer: [
+      'Incline o tronco à frente com as costas retas, halteres pendurados abaixo do peito.',
+      'Cotovelos levemente dobrados, palmas uma para a outra.',
+      'Abra os braços para os lados, como bater asas, apertando as omoplatas.',
+      'Feche devagar até os halteres se encontrarem embaixo.',
+    ],
+    dica: 'Carga bem leve: o foco é o ombro posterior, não balançar o tronco.',
+  },
+  {
+    padroes: ['crucifixo invertido no peck deck', 'crucifixo invertido peck deck', 'crucifixo invertido no aparelho'],
+    nome: 'Crucifixo Invertido no Peck Deck',
+    video: '/exercicios/crucifixo-invertido-peck-deck.mp4',
+    musculo: 'Ombro posterior',
+    comoFazer: [
+      'Sente de frente para o aparelho, peito apoiado no suporte.',
+      'Segure as alças com os braços estendidos à frente, na altura dos ombros.',
+      'Abra os braços para trás até alinhar com o tronco, apertando as omoplatas.',
+      'Volte devagar até as mãos se encontrarem à frente, sem soltar o peso.',
+    ],
+    dica: 'Cotovelos levemente dobrados e fixos: quem abre é o ombro, não o braço.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
