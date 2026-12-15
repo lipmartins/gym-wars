@@ -848,6 +848,58 @@ const BIBLIOTECA = [
     ],
     dica: 'Cotovelos levemente dobrados e fixos: quem abre é o ombro, não o braço.',
   },
+  {
+    padroes: ['supino declinado'],
+    nome: 'Supino Declinado',
+    video: '/exercicios/supino-declinado.mp4',
+    musculo: 'Peitoral inferior',
+    comoFazer: [
+      'Deite no banco declinado com os pés presos no apoio e a cabeça mais baixa que o quadril.',
+      'Segure a barra ou os halteres acima da parte baixa do peito.',
+      'Desça o peso até perto da parte inferior do peito, cotovelos a cerca de 45 graus.',
+      'Empurre para cima até quase estender os cotovelos e repita.',
+    ],
+    dica: 'Levante devagar no final da série: a posição de cabeça para baixo pode dar tontura.',
+  },
+  {
+    padroes: ['encolhimento com barra pela frente', 'encolhimento barra frente', 'encolhimento com barra frente'],
+    nome: 'Encolhimento com Barra pela Frente',
+    video: '/exercicios/encolhimento-barra-frente.mp4',
+    musculo: 'Trapézio',
+    comoFazer: [
+      'Em pé, segure a barra na frente das coxas com as palmas para baixo.',
+      'Braços estendidos e tronco ereto durante todo o movimento.',
+      'Eleve os ombros em direção às orelhas, sem dobrar os cotovelos.',
+      'Segure 1 segundo no topo e desça devagar até relaxar os ombros.',
+    ],
+    dica: 'Não gire os ombros; o movimento é só para cima e para baixo.',
+  },
+  {
+    padroes: ['encolhimento com barra por tras', 'encolhimento barra tras', 'encolhimento com barra tras'],
+    nome: 'Encolhimento com Barra por Trás',
+    video: '/exercicios/encolhimento-barra-tras.mp4',
+    musculo: 'Trapézio',
+    comoFazer: [
+      'Em pé, segure a barra atrás do corpo, encostada nos glúteos, palmas para trás.',
+      'Braços estendidos e peito aberto durante todo o movimento.',
+      'Eleve os ombros em direção às orelhas, sem dobrar os cotovelos.',
+      'Segure 1 segundo no topo e desça devagar até relaxar os ombros.',
+    ],
+    dica: 'A barra atrás força os ombros para trás: ótimo para postura, carga moderada.',
+  },
+  {
+    padroes: ['encolhimento no crossover', 'encolhimento crossover', 'encolhimento na polia'],
+    nome: 'Encolhimento no Crossover',
+    video: '/exercicios/encolhimento-crossover.mp4',
+    musculo: 'Trapézio',
+    comoFazer: [
+      'Fique no meio do crossover e segure as alças das polias baixas, cruzadas na frente do corpo.',
+      'Braços estendidos e tronco ereto, um passo à frente para firmar.',
+      'Eleve os ombros em direção às orelhas, sem dobrar os cotovelos.',
+      'Segure 1 segundo no topo e desça devagar resistindo aos cabos.',
+    ],
+    dica: 'O cabo mantém tensão o tempo todo: controle a descida, sem soltar de uma vez.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
