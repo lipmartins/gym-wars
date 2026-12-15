@@ -150,7 +150,14 @@ export async function registrarPassos(uid, total, usuarioDados) {
 
   let res
   try {
-    res = await cumprirMeta({ uid, usuarioDados, meta })
+    // Snapshot com o total recém-gravado: cumprirMeta exige
+    // passosHoje >= 10.000 para a meta de passos, e o snapshot do
+    // chamador ainda tem o total anterior.
+    res = await cumprirMeta({
+      uid,
+      usuarioDados: { ...usuarioDados, passosHoje: { data: hoje, total: novoTotal } },
+      meta,
+    })
   } catch (err) {
     console.error('Erro ao concluir meta de passos:', err)
     res = { sucesso: false, erro: 'Erro ao concluir a meta de passos.' }

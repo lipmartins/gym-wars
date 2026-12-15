@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { enviarMensagemChatIA } from '../utils/geminiService'
@@ -50,7 +50,14 @@ export default function AssistenteScreen() {
     }
   ])
   const [input, setInput] = useState('')
+  const listaMensagensRef = useRef(null)
   const [loading, setLoading] = useState(false)
+
+  // Rola até a mensagem mais nova (resposta da IA, envio, "processando").
+  useEffect(() => {
+    const el = listaMensagensRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages, loading])
 
   // SEGURANÇA: o plano vem da IA (o usuário pode induzir o modelo a
   // devolver um conteúdo gigante via prompt injection). Limita cada dia
@@ -249,7 +256,7 @@ export default function AssistenteScreen() {
           )}
         </div>
       )}
-      <div className="flex-1 overflow-y-auto space-y-3 p-2">
+      <div ref={listaMensagensRef} className="flex-1 overflow-y-auto space-y-3 p-2">
         {messages.map((m) => (
           <div
             key={m.id}

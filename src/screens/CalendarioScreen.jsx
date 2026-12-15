@@ -27,7 +27,27 @@ export default function CalendarioScreen() {
   const totalDias = new Date(ano, mes + 1, 0).getDate()
   const primeiroDiaSemana = new Date(ano, mes, 1).getDay() // 0 = Domingo, 1 = Segunda, ...
   const diaHoje = hoje.getDate()
-  const hist = usuarioDados.historicoDias || {}
+  const hist = { ...(usuarioDados.historicoDias || {}) }
+  // Hoje também é derivado do estado atual: metas concluídas hoje e
+  // check-in de hoje marcam o dia mesmo se o historicoDias ainda não
+  // tiver a entrada (contas antigas, conclusão por outro caminho).
+  const hojeKey = formatarDataKey(ano, mes + 1, diaHoje)
+  const metasHoje =
+    usuarioDados.dataUltimaAtividade === hojeKey &&
+    Array.isArray(usuarioDados.metasConcluidasHoje) &&
+    usuarioDados.metasConcluidasHoje.length > 0
+  const treinouHoje = usuarioDados.dataUltimoCheckin === hojeKey
+  if (metasHoje || treinouHoje) {
+    const atual = hist[hojeKey]
+    hist[hojeKey] =
+      atual === 'treinou_e_metas' || (metasHoje && treinouHoje)
+        ? 'treinou_e_metas'
+        : atual === 'treinou' && metasHoje
+          ? 'treinou_e_metas'
+          : atual === 'metas' && treinouHoje
+            ? 'treinou_e_metas'
+            : atual || (treinouHoje ? 'treinou' : 'metas')
+  }
   // Dia em que a conta foi criada (YYYY-MM-DD): dias anteriores não
   // são "Faltou" — a pessoa nem tinha conta ainda.
   const criadoEmKey = usuarioDados.criadoEm

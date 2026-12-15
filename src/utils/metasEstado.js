@@ -32,17 +32,3 @@ export function isMetaConcluida(usuarioDados, meta) {
     usuarioDados.metasConcluidasHoje.includes(meta.id)
   )
 }
-
-/**
- * Pede o peso em kg num prompt simples (meta semanal de peso).
- * @returns {{ cancelado: boolean, valido?: boolean, pesoKg?: number }}
- */
-export function pedirPesoKg() {
-  const raw = window.prompt('Qual o seu peso hoje (kg)? Ex.: 82,5', '')
-  if (raw === null) return { cancelado: true }
-  const peso = Number(String(raw).replace(',', '.').trim())
-  if (!Number.isFinite(peso) || peso <= 0 || peso > 500) {
-    return { cancelado: false, valido: false }
-  }
-  return { cancelado: false, valido: true, pesoKg: peso }
-}

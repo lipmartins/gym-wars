@@ -18,6 +18,7 @@ import { corNickname, itemEquipadoPorTipo, bannerEquipado, estiloFundoBanner, sa
 import { obterPosicaoAtual, calcularDistanciaM, raioEfetivoM, RAIO_VERIFICACAO_PADRAO_M } from '../utils/localizacao'
 import { atualizarDadosPrivados } from '../utils/perfilPrivado'
 import { isMetaConcluida } from '../utils/metasEstado'
+import { treinoDeHoje } from '../utils/treinoSemanal'
 import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../firebase'
 import { Brain, Camera, Check, Coins, Dumbbell, Flame, HeartPulse, Info, ListChecks, LoaderCircle, LocateFixed, Lock, MapPin, Share2, ShieldHalf, SwitchCamera, Target, Trash2, Trophy, X } from 'lucide-react'
@@ -158,32 +159,10 @@ export default function HomeScreen({ onNavigate }) {
     })
   }, [user?.uid, usuarioDados?.xpTemporada])
 
-  // 3. Extração Inteligente do Treino do Dia
-  const treinoHoje = () => {
-    const hojeChave = todayDiaKey() // ex: 'segunda'
-    const fonteTreino = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual || usuarioDados?.treino || {}
-
-    if (typeof fonteTreino !== 'object' || !fonteTreino) return []
-
-    let lista = fonteTreino[hojeChave]
-    if (!lista) {
-      const chaveCurta = hojeChave.substring(0, 3) // 'seg'
-      const chaveExtensa = Object.keys(fonteTreino).find(k => k.toLowerCase().startsWith(chaveCurta))
-      if (chaveExtensa) lista = fonteTreino[chaveExtensa]
-    }
-
-    if (Array.isArray(lista)) {
-      return lista.map(item => {
-        if (typeof item === 'string') return item
-        if (typeof item === 'object' && item !== null) {
-          return `${item.nome || 'Exercício'} ${item.series ? `(${item.series}x${item.repeticoes || ''})` : ''}`
-        }
-        return String(item)
-      })
-    }
-
-    return []
-  }
+  // 3. Treino do dia: mesma normalização da tela de Treino
+  // (utils/treinoSemanal) — formatos da IA, chaves com acento e plano
+  // em string aparecem aqui igual aparecem lá.
+  const treinoHoje = () => treinoDeHoje(usuarioDados)
 
   // Antes de abrir o seletor de foto, tenta obter a localização do aparelho
   // para verificar o check-in na academia. Se a permissão for negada ou a

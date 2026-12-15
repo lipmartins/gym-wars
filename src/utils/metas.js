@@ -12,7 +12,6 @@ import { registrarAcaoSemanal } from './desafios'
 // era gravada — a tela otimista mostrava "Feito" e o servidor, não.)
 import { isMetaConcluida } from './metasEstado'
 export { isMetaConcluida }
-export { pedirPesoKg } from './metasEstado'
 import { incrementosXp } from './xp'
 import { privadoDocRef } from './perfilPrivado'
 
@@ -69,6 +68,22 @@ export async function cumprirMeta({ uid, usuarioDados, meta, pesoKg }) {
   // meta e não serve como prova de nada. Faixa 0–500 kg, como antes.
   if (ehSemanal && !(Number(pesoKg) > 0 && Number(pesoKg) <= 500)) {
     return { sucesso: false, erro: 'Informe o peso em kg para registrar.' }
+  }
+
+  // A meta de passos só conclui com o total do dia registrado
+  // (passosHoje de hoje >= 10.000, via registrarPassos). Sem esta
+  // trava, o botão "Concluir" da lista marcava a meta com 0 passos e
+  // o cartão exibia "concluída" com o contador zerado.
+  if (metaOficial.id === 'passos_10k') {
+    const registro = usuarioDados?.passosHoje
+    const totalHoje =
+      registro && registro.data === hoje ? Number(registro.total) || 0 : 0
+    if (totalHoje < 10000) {
+      return {
+        sucesso: false,
+        erro: 'Registre seus passos de hoje: a meta conclui ao atingir 10.000.',
+      }
+    }
   }
 
   // Checagem rápida com o snapshot local (a transação reconfere de forma

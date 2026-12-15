@@ -104,12 +104,23 @@ export async function registrarAcaoSemanal(uid, { checkins = 0, xp = 0 } = {}, {
     id = semanaExplicita
   }
   try {
+    // Objeto aninhado de verdade: no setDoc, chave com ponto
+    // ('participantes.<uid>.xp') vira campo LITERAL com esse nome, não
+    // caminho aninhado (só o updateDoc interpreta ponto como caminho).
+    // Era por isso que o placar semanal ficava sempre zerado: a escrita
+    // era negada pelas regras (chaves fora de semanaInicio/participantes)
+    // e o erro morria no console. Com merge:true, o Firestore mescla o
+    // mapa participantes sem apagar as linhas dos outros.
     await setDoc(
       doc(db, 'desafios_semanais', id),
       {
         semanaInicio: id,
-        [`participantes.${uid}.checkins`]: increment(checkinsValidos),
-        [`participantes.${uid}.xp`]: increment(xpValido),
+        participantes: {
+          [uid]: {
+            checkins: increment(checkinsValidos),
+            xp: increment(xpValido),
+          },
+        },
       },
       { merge: true }
     )

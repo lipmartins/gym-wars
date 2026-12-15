@@ -73,8 +73,12 @@ export function ouvirRegistrosEvolucao(uid, onDados, onErro, limite = 100) {
  */
 export async function salvarRegistroEvolucao(uid, { data, peso, files }) {
   if (!uid) throw new Error('Usuário não autenticado.')
+  // Foto é opcional: registro só de peso também vale (o gráfico usa).
   const temFoto = ANGULOS_EVOLUCAO.some((a) => files?.[a.id])
-  if (!temFoto) throw new Error('Adicione pelo menos uma foto para salvar o registro.')
+  const temPeso = Number.isFinite(Number(peso)) && Number(peso) > 0
+  if (!temFoto && !temPeso) {
+    throw new Error('Informe o peso ou adicione pelo menos uma foto para salvar o registro.')
+  }
 
   const registroId = Date.now().toString()
   const urls = { frente: '', lado: '', costas: '' }

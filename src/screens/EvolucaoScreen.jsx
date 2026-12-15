@@ -174,8 +174,9 @@ export default function EvolucaoScreen({ onNavigate }) {
 
   async function salvarRegistro() {
     if (!user?.uid) return
-    if (!temFoto) {
-      toast.showToast('Adicione pelo menos uma foto para salvar o registro!', 'info')
+    const pesoNumPrevio = peso === '' ? null : parseFloat(String(peso).replace(',', '.'))
+    if (!temFoto && !(Number.isFinite(pesoNumPrevio) && pesoNumPrevio > 0)) {
+      toast.showToast('Informe o peso ou adicione pelo menos uma foto para salvar o registro!', 'info')
       return
     }
     if (!dataRegistro) {
@@ -311,7 +312,7 @@ export default function EvolucaoScreen({ onNavigate }) {
 
         <button
           onClick={salvarRegistro}
-          disabled={busySalvar || !temFoto}
+          disabled={busySalvar || (!temFoto && !(parseFloat(String(peso).replace(',', '.')) > 0))}
           className="w-full bg-brand text-black font-bold p-3 rounded-xl text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-all disabled:opacity-40 shadow-lg shadow-brand/10 cursor-pointer"
         >
           {busySalvar ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}

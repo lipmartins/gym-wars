@@ -3,7 +3,8 @@ import { Target, Camera, PersonWalking, RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { METAS, todayISO } from '../lib/constants'
-import { cumprirMeta, isMetaConcluida, pedirPesoKg } from '../utils/metas'
+import { cumprirMeta, isMetaConcluida } from '../utils/metas'
+import Modal from '../components/Modal'
 import { semanaId } from '../utils/semana'
 import MissaoDiaria from '../components/MissaoDiaria'
 import {
@@ -40,6 +41,11 @@ export default function MetasScreen({ onNavigate }) {
   const [salvandoPassos, setSalvandoPassos] = useState(false)
   const [sincronizando, setSincronizando] = useState(false)
   const [passosDetectados, setPassosDetectados] = useState(0)
+  // Modal da meta semanal de peso (substitui o window.prompt, que em
+  // PWA/automação é dispensado sem aparecer — o botão parecia morto).
+  const [metaPesoAberta, setMetaPesoAberta] = useState(null)
+  const [pesoInput, setPesoInput] = useState('')
+  const [salvandoPeso, setSalvandoPeso] = useState(false)
 
   if (!usuarioDados) {
     return (
@@ -126,7 +132,7 @@ export default function MetasScreen({ onNavigate }) {
 
   // Cumprir Meta (diária ou semanal) — mesma função do card da Home
   // (utils/metas.js): transação atômica + XP via concederXp.
-  const handleCumprirMeta = async (meta) => {
+  const handleCumprirMeta = async (meta, pesoInformado) => {
     if (!user?.uid) return
 
     if (isMetaConcluida(usuarioDados, meta)) {
@@ -141,13 +147,13 @@ export default function MetasScreen({ onNavigate }) {
 
     let pesoKg
     if (meta.frequencia === 'semanal') {
-      const resposta = pedirPesoKg()
-      if (resposta.cancelado) return
-      if (!resposta.valido) {
-        toast.showToast('Informe um peso válido em kg (ex.: 82,5).', 'error')
+      if (pesoInformado === undefined) {
+        // Abre o modal de peso; a conclusão acontece no confirmar.
+        setPesoInput('')
+        setMetaPesoAberta(meta)
         return
       }
-      pesoKg = resposta.pesoKg
+      pesoKg = pesoInformado
     }
 
     // Otimista: marca "Feito" já no toque (também trava o duplo toque,
@@ -296,7 +302,11 @@ export default function MetasScreen({ onNavigate }) {
                     </p>
                   </div>
                   <button
-                    onClick={() => handleCumprirMeta(meta)}
+                    onClick={() =>
+                      meta.id === META_PASSOS_ID && !feito
+                        ? toast.showToast('Registre seus passos no cartão acima: a meta conclui ao atingir 10.000.', 'info')
+                        : handleCumprirMeta(meta)
+                    }
                     disabled={feito}
                     className={`font-bold px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
                       feito ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : 'bg-brand text-black hover:opacity-90'
@@ -333,6 +343,47 @@ export default function MetasScreen({ onNavigate }) {
           </div>
         </div>
       )}
+    
+      {/* Modal da meta semanal de peso */}
+      <Modal
+        open={!!metaPesoAberta}
+        onClose={() => !salvandoPeso && setMetaPesoAberta(null)}
+        title="Registrar o peso da semana"
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-gray-400">
+            Qual o seu peso hoje (kg)? Fica só no seu registro privado e conclui a meta semanal.
+          </p>
+          <input
+            type="number"
+            min="0"
+            step="0.1"
+            inputMode="decimal"
+            autoFocus
+            value={pesoInput}
+            onChange={(e) => setPesoInput(e.target.value)}
+            placeholder="Ex.: 82,5"
+            className="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-brand"
+          />
+          <button
+            disabled={salvandoPeso}
+            onClick={async () => {
+              const pesoKg = Number(String(pesoInput).replace(',', '.').trim())
+              if (!Number.isFinite(pesoKg) || pesoKg <= 0 || pesoKg > 500) {
+                toast.showToast('Informe um peso válido em kg (ex.: 82,5).', 'error')
+                return
+              }
+              setSalvandoPeso(true)
+              await handleCumprirMeta(metaPesoAberta, pesoKg)
+              setSalvandoPeso(false)
+              setMetaPesoAberta(null)
+            }}
+            className="w-full bg-brand text-black font-bold p-3 rounded-xl text-sm hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
+          >
+            {salvandoPeso ? 'Salvando...' : 'Salvar peso e concluir meta'}
+          </button>
+        </div>
+      </Modal>
     </section>
   )
 }

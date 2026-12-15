@@ -7,6 +7,7 @@ import { DIAS_SEMANA_CHAVES, DIAS_SEMANA_NOMES, BANCO_EXERCICIOS, EXERCICIO_CATE
 import { registrarCarga, formatarCarga } from '../utils/recordes'
 import { buscarVideoExercicio } from '../utils/exerciciosVideos'
 import { normalizarPlanoAlimentar, planoAlimentarVazio } from '../utils/planoAlimentar'
+import { normalizarChaveDia, normalizarTreinoSemanal } from '../utils/treinoSemanal'
 import { CirclePlay, CloudUpload, Coffee, Cookie, Drumstick, Dumbbell, Lightbulb, Moon, Pencil, Plus, Soup, Trash2, Trophy, Utensils } from 'lucide-react'
 import Icone from '../components/Icone'
 
@@ -27,6 +28,11 @@ export default function TreinoScreen({ onNavigate }) {
   const [diaSelecionado, setDiaSelecionado] = useState(null)
   const [categoriaSel, setCategoriaSel] = useState('cardio')
   const [exercicioCustom, setExercicioCustom] = useState('')
+  // Editor de refeição em modal (substitui o window.prompt, que em
+  // PWA/automação é dispensado sem aparecer — clicar não fazia nada).
+  const [refeicaoEditando, setRefeicaoEditando] = useState(null) // { campo, rotulo }
+  const [refeicaoTexto, setRefeicaoTexto] = useState('')
+  const [salvandoRefeicao, setSalvandoRefeicao] = useState(false)
 
   // Recordes pessoais: exercício selecionado para registrar a carga
   const [exercicioRecorde, setExercicioRecorde] = useState(null)
@@ -38,71 +44,9 @@ export default function TreinoScreen({ onNavigate }) {
   // Animação do exercício (biblioteca de vídeos): entrada aberta no modal
   const [videoExercicio, setVideoExercicio] = useState(null)
 
-  // Normalizador de chaves de dias da semana
-  const normalizarChaveDia = (str = '') => {
-    const keyLower = str.toLowerCase()
-    if (keyLower.includes('seg')) return 'seg'
-    if (keyLower.includes('ter')) return 'ter'
-    if (keyLower.includes('qua')) return 'qua'
-    if (keyLower.includes('qui')) return 'qui'
-    if (keyLower.includes('sex')) return 'sex'
-    if (keyLower.includes('sab') || keyLower.includes('sáb')) return 'sab'
-    if (keyLower.includes('dom')) return 'dom'
-    return null
-  }
-
-  // Memoização do cálculo de treino formatado
-  const treinoMensal = useMemo(() => {
-    let raw = usuarioDados?.treinoMensal || usuarioDados?.treinoAtual || usuarioDados?.treino || usuarioDados?.treino_semanal || {}
-
-    if (typeof raw === 'string') {
-      try {
-        raw = JSON.parse(raw)
-      } catch {
-        raw = {}
-      }
-    }
-
-    const resultado = { seg: [], ter: [], qua: [], qui: [], sex: [], sab: [], dom: [] }
-
-    if (Array.isArray(raw)) {
-      raw.forEach((item) => {
-        if (!item) return
-        const key = normalizarChaveDia(item.dia || item.diaChave || 'seg')
-        const exList = Array.isArray(item.exercicios)
-          ? item.exercicios.map((e) => (typeof e === 'string' ? e : `${e.nome || 'Exercício'} ${e.series ? `(${e.series}x${e.repeticoes || ''})` : ''}`))
-          : [String(item.descricao || item.nome || item)]
-
-        if (key && resultado[key]) {
-          resultado[key] = [...resultado[key], ...exList]
-        }
-      })
-      return resultado
-    }
-
-    if (typeof raw === 'object' && raw !== null) {
-      Object.keys(raw).forEach((key) => {
-        const chaveNormalizada = normalizarChaveDia(key)
-
-        if (chaveNormalizada) {
-          const valor = raw[key]
-          if (Array.isArray(valor)) {
-            resultado[chaveNormalizada] = valor.map((ex) => {
-              if (typeof ex === 'string') return ex
-              if (typeof ex === 'object' && ex !== null) {
-                return `${ex.nome || 'Exercício'} ${ex.series ? `(${ex.series}x${ex.repeticoes || ''})` : ''}`
-              }
-              return String(ex)
-            })
-          } else if (typeof valor === 'string') {
-            resultado[chaveNormalizada] = [valor]
-          }
-        }
-      })
-    }
-
-    return resultado
-  }, [usuarioDados])
+  // Plano semanal normalizado (utils/treinoSemanal, compartilhado com
+  // a Home para as duas telas lerem o plano do mesmo jeito).
+  const treinoMensal = useMemo(() => normalizarTreinoSemanal(usuarioDados), [usuarioDados])
 
   const planoAlimentar = useMemo(() => {
     // Normaliza na exibição: planos JÁ SALVOS com as chaves antigas da IA
@@ -157,19 +101,34 @@ export default function TreinoScreen({ onNavigate }) {
     }
   }, [treinoMensal, salvarTreino, notify])
 
-  const editarRefeicao = async (campo, valorAtual) => {
-    const novoTexto = window.prompt(`Editar ${campo}:`, valorAtual || '')
-    if (novoTexto !== null && atualizarUsuario) {
-      const novaDieta = {
-        ...planoAlimentar,
-        [campo]: novoTexto
-      }
-      const resultado = await atualizarUsuario({ planoAlimentar: novaDieta })
-      if (resultado?.sucesso) {
-        notify('Alimentação atualizada!', 'success')
-      } else {
-        notify('Não foi possível salvar a alimentação. Tente novamente.', 'error')
-      }
+  const ROTULOS_REFEICAO = {
+    cafeDaManha: 'Café da Manhã',
+    almoco: 'Almoço',
+    lanche: 'Lanche da Tarde',
+    jantar: 'Jantar',
+    ceia: 'Ceia',
+    dicaEspecial: 'Dica do Mestre',
+  }
+
+  const editarRefeicao = (campo, valorAtual) => {
+    setRefeicaoTexto(valorAtual || '')
+    setRefeicaoEditando({ campo, rotulo: ROTULOS_REFEICAO[campo] || campo })
+  }
+
+  const salvarRefeicao = async () => {
+    if (!refeicaoEditando || !atualizarUsuario || salvandoRefeicao) return
+    setSalvandoRefeicao(true)
+    const novaDieta = {
+      ...planoAlimentar,
+      [refeicaoEditando.campo]: refeicaoTexto,
+    }
+    const resultado = await atualizarUsuario({ planoAlimentar: novaDieta })
+    setSalvandoRefeicao(false)
+    if (resultado?.sucesso) {
+      notify('Alimentação atualizada!', 'success')
+      setRefeicaoEditando(null)
+    } else {
+      notify('Não foi possível salvar a alimentação. Tente novamente.', 'error')
     }
   }
 
@@ -318,7 +277,7 @@ export default function TreinoScreen({ onNavigate }) {
                   ) : (
                     lista.map((ex, idx) => (
                       <div key={idx} className="flex justify-between items-center bg-gray-900 p-2 rounded border border-gray-800/50">
-                        <span className="text-gray-200 font-medium flex-1 min-w-0">{ex}</span>
+                        <span className="text-gray-200 font-medium flex-1 min-w-0 break-words pr-2">{ex}</span>
                         {/* Animação de como executar (só quando há vídeo na biblioteca). */}
                         {buscarVideoExercicio(ex) && (
                           <button
@@ -568,6 +527,30 @@ export default function TreinoScreen({ onNavigate }) {
             </p>
           </div>
         )}
+      </Modal>
+    
+      <Modal
+        open={!!refeicaoEditando}
+        onClose={() => !salvandoRefeicao && setRefeicaoEditando(null)}
+        title={refeicaoEditando ? `Editar ${refeicaoEditando.rotulo}` : 'Editar refeição'}
+      >
+        <div className="space-y-3">
+          <textarea
+            autoFocus
+            rows={4}
+            value={refeicaoTexto}
+            onChange={(e) => setRefeicaoTexto(e.target.value)}
+            placeholder="Ex.: 2 ovos mexidos, 1 fatia de pão integral e café sem açúcar"
+            className="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-brand resize-y"
+          />
+          <button
+            onClick={salvarRefeicao}
+            disabled={salvandoRefeicao}
+            className="w-full bg-brand text-black font-bold p-3 rounded-xl text-sm hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer"
+          >
+            {salvandoRefeicao ? 'Salvando...' : 'Salvar'}
+          </button>
+        </div>
       </Modal>
     </section>
   )
