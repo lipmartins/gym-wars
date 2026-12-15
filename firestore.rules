@@ -360,112 +360,63 @@ service cloud.firestore {
       function updateProprio(uid) {
         let chaves = request.resource.data.diff(resource.data).affectedKeys();
         let novo = request.resource.data;
-        // A allowlist vai como string com split(','): uma lista literal
-        // de ~50 elementos conta ~50 expressões no orçamento de
-        // avaliação das regras (limite 1000) em TODA escrita; a string
-        // conta como uma. Mesmo truque em idsCatalogo/poolItemDoDia.
-        // (Bug da caixa misteriosa, 11 dez 2026: o caminho de compra
-        // estourava o orçamento e negava compras legítimas.)
-        return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
-            + 'fcmTokens,xp,xpTemporada,moedas,forca,resistencia,disciplina,'
-            + 'checkinsTotal,streak,dataUltimoCheckin,dataUltimaAtividade,'
-            + 'metasConcluidasHoje,historicoDias,treinoAtual,treinoMensal,'
-            + 'planoAlimentar,conquistas,amigos,tutorialVisto,'
-            + 'exigeVerificacaoEmail,emailVerificado,mesXp,xpMensal,'
-            + 'mesTemporada,passosHoje,missaoConcluidaEm,bonusDiaPerfeitoEm,'
-            + 'ligaMesAnterior,academia,ultimoCheckinLocalizacao,'
-            + 'itensComprados,itemEquipado,itensEquipados,'
-            + 'ultimaPosicaoRanking,escudos,caixasAbertas,'
-            + 'notificacoesConquistasSincronizadas,notificacoesDispensadas,'
-            + 'bonusConviteRecebido,convitesResgatados,missaoSemanalIA,'
-            + 'ultimoConviteResgatado,email,historicoPeso,historicoFotos,'
-            + 'evolucaoCorporal,pesoSemanaRegistro,objetivo').split(','))
-          && (!chaves.hasAny(['email']) || !('email' in novo))
-          && (!chaves.hasAny(['historicoPeso']) || !('historicoPeso' in novo))
-          && (!chaves.hasAny(['historicoFotos']) || !('historicoFotos' in novo))
-          && (!chaves.hasAny(['evolucaoCorporal']) || !('evolucaoCorporal' in novo))
-          && (!chaves.hasAny(['pesoSemanaRegistro']) || !('pesoSemanaRegistro' in novo))
-          && (!chaves.hasAny(['objetivo']) || !('objetivo' in novo))
-          // nivel/mesTemporada NÃO são validados no documento inteiro:
-          // nivel nem está na allowlist (nunca muda por aqui; nível é
-          // calculado do XP) e um valor legado fora do formato não pode
-          // travar toda escrita do dono (check-in negado em 14 dez 2026).
-          // mesTemporada só é validado quando ele mesmo muda.
-          && (!chaves.hasAny(['mesTemporada'])
-              || novo.get('mesTemporada', null) == null
-              || mesValido(novo.get('mesTemporada', '')))
-          && (!chaves.hasAny(['nickname']) || nicknameValido(novo.nickname))
-          // CR-1 — tetos por ESCRITA (delta contra o valor antigo), não
-          // faixas absolutas no valor novo. Teto de XP = +50, o maior
-          // ganho legítimo numa escrita só: check-in +50 (CHECKIN_XP,
-          // utils/xp.js); meta no máximo +35 (esteira 20 + bônus dia
-          // perfeito 15 na mesma transação, utils/metas.js); duelo +30;
-          // missão +10. Nenhum fluxo soma ganhos numa escrita só —
-          // conquista (+50 moedas/conquista) e referral (+100 moedas)
-          // são escritas separadas, sem XP (ver moedasBonusValido).
-          // Repetir escritas de +50 continua possível — a proteção
-          // real exige Cloud Functions.
-          // `deltaNum` usa request.resource.data (valor pós-incremento,
-          // pois increment() já está aplicado quando a regra avalia).
-          && (!chaves.hasAny(['xp']) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 50))
-          && (!chaves.hasAny(['xpTemporada']) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 50))
-          && (!chaves.hasAny(['xpMensal']) || xpMensalValido(chaves))
-          && (!chaves.hasAny(['moedas']) || moedasValido())
+        // ORÇAMENTO DE AVALIAÇÃO (1000 expressões): a cadeia completa
+        // de validadores estourava o limite em escritas que tocam
+        // muitos campos (check-in = 15 campos; compra idem) sobre um
+        // documento grande — a regra negava escrita legítima com
+        // permission-denied (check-in do dono, 14 dez 2026 21:38,
+        // comprovado na API de teste de regras: "maximum of 1000
+        // expressions" dentro de updateProprio). Por isso há dois
+        // ramos rápidos por CONJUNTO DE CAMPOS: escrita só com campos
+        // de ganho (check-in/metas/missão/conquista) ou só de loja
+        // (compra/equipar/escudo/caixa) valida só o relevante — os
+        // mesmos validadores do caminho completo, sem afrouxar nada:
+        // campo fora do conjunto cai no caminho completo, e os
+        // conjuntos são subconjuntos da allowlist geral.
+        let ehGanho = chaves.hasOnly(('xp,xpTemporada,moedas,xpMensal,mesXp,mesTemporada,forca,resistencia,disciplina,checkinsTotal,streak,escudos,photoCheckinURL,historicoDias,dataUltimoCheckin,dataUltimaAtividade,metasConcluidasHoje,bonusDiaPerfeitoEm,missaoConcluidaEm,passosHoje,conquistas,caixasAbertas,missaoSemanalIA').split(','));
+        return (ehGanho && (true
+          && (!('mesTemporada' in chaves)
+              || novo.mesTemporada == null
+              || mesValido(novo.mesTemporada))
+          && (!('xp' in chaves) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 50))
+          && (!('xpTemporada' in chaves) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 50))
+          && (!('xpMensal' in chaves) || xpMensalValido(chaves))
+          && (!('moedas' in chaves) || moedasValido())
           // Atributos: teto por campo = valor do check-in (CHECKIN_FORCA
           // 10 / CHECKIN_RES 5 / CHECKIN_DISC 3 em lib/constants.ts);
           // metas dão no máximo força 3 / resistência 5 / disciplina 2.
-          && (!chaves.hasAny(['forca']) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
-          && (!chaves.hasAny(['resistencia']) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 5))
-          && (!chaves.hasAny(['disciplina']) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 3))
+          && (!('forca' in chaves) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
+          && (!('resistencia' in chaves) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 5))
+          && (!('disciplina' in chaves) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 3))
           // Check-in de verdade: checkinsTotal +1 só junto com uma
           // dataUltimoCheckin NOVA (dataUltimoCheckinValida exige data
           // estritamente maior que a anterior e no máximo amanhã UTC).
           // Sem isso, repetir a escrita farmava checkinsTotal/streak/
           // escudo no mesmo dia. O preenchimento inicial 0 (campo
           // ausente, AuthContext) continua livre.
-          && (!chaves.hasAny(['checkinsTotal'])
-              || (deltaNum('checkinsTotal') == 1 && chaves.hasAny(['dataUltimoCheckin']))
+          && (!('checkinsTotal' in chaves)
+              || (deltaNum('checkinsTotal') == 1 && ('dataUltimoCheckin' in chaves))
               || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
-          && (!chaves.hasAny(['streak']) || streakValido(chaves))
+          && (!('streak' in chaves) || streakValido(chaves))
           // FUNC-2: escudos de sequência — 0..3; +1 só com -200 moedas
           // na mesma escrita, -1 só no check-in (ver escudosValido).
-          && (!chaves.hasAny(['escudos']) || escudosValido(chaves))
+          && (!('escudos' in chaves) || escudosValido(chaves))
           // FUNC-7: caixas misteriosas abertas — inteiro >= 0, delta 0 ou +1.
-          && (!chaves.hasAny(['caixasAbertas']) || caixasAbertasValido())
-          && (!chaves.hasAny(['dataUltimoCheckin']) || dataUltimoCheckinValida())
-          && (!chaves.hasAny(['dataUltimaAtividade']) || novo.get('dataUltimaAtividade', '') is string)
-          && (!chaves.hasAny(['amigos']) || amigosUpdateValido())
-          && (!chaves.hasAny(['metasConcluidasHoje']) || novo.get('metasConcluidasHoje', []) is list)
+          && (!('caixasAbertas' in chaves) || caixasAbertasValido())
+          && (!('dataUltimoCheckin' in chaves) || dataUltimoCheckinValida())
+          && (!('dataUltimaAtividade' in chaves) || novo.dataUltimaAtividade is string)
+          && (!('metasConcluidasHoje' in chaves) || novo.metasConcluidasHoje is list)
           // Missão semanal da IA: mapa enxuto ou nulo. O XP (+30) já
           // passa pelo teto geral de +50/escrita acima.
-          && (!chaves.hasAny(['missaoSemanalIA'])
-              || novo.get('missaoSemanalIA', null) == null
+          && (!('missaoSemanalIA' in chaves)
+              || novo.missaoSemanalIA == null
               || (novo.missaoSemanalIA is map
                   && novo.missaoSemanalIA.keys().hasOnly(['titulo','descricao','semana','aceitaEm','concluidaSemana'])
                   && novo.missaoSemanalIA.titulo is string && novo.missaoSemanalIA.titulo.size() <= 80
                   && novo.missaoSemanalIA.descricao is string && novo.missaoSemanalIA.descricao.size() <= 300
                   && novo.missaoSemanalIA.semana is string && novo.missaoSemanalIA.semana.size() <= 10))
-          && (!chaves.hasAny(['conquistas']) || conquistasValidas())
-          && (!chaves.hasAny(['itensComprados']) || itensCompradosValidos())
-          // AL-11/M-3/M-14: academia, localização do último check-in, liga
-          // do mês anterior e fcmTokens só podem ser REMOVIDOS do documento
-          // público (docs legados) — nunca adicionados ou alterados. A
-          // academia e a localização agora vivem no documento privado
-          // (users/{uid}/privado/dados); a liga passa a derivar do ranking
-          // arquivado; os tokens já migraram para a subcoleção fcmTokens.
-          && (!chaves.hasAny(['academia']) || !('academia' in novo))
-          && (!chaves.hasAny(['ultimoCheckinLocalizacao']) || !('ultimoCheckinLocalizacao' in novo))
-          && (!chaves.hasAny(['ligaMesAnterior']) || !('ligaMesAnterior' in novo))
-          // fcmTokens: só sai do público — deleteField() (caminho do
-          // cliente) ou lista vazia (limpeza legada da migração). Token
-          // nenhum pode ser (re)adicionado aqui: os tokens vivem na
-          // subcoleção privada users/{uid}/fcmTokens. LIMITAÇÃO: campo
-          // legado ainda presente neste documento é legível por qualquer
-          // logado (get do perfil público) até o dono logar e a migração
-          // removê-lo — regras não mascaram campo de documento.
-          && (!chaves.hasAny(['fcmTokens'])
-              || !('fcmTokens' in novo) || novo.get('fcmTokens', []) == [])
-          && (!chaves.hasAny(['passosHoje']) || novo.get('passosHoje', null) == null || novo.get('passosHoje', null) is map)
+          && (!('conquistas' in chaves) || conquistasValidas())
+          && (!('passosHoje' in chaves) || novo.passosHoje == null || novo.passosHoje is map)
           // AL-3: itensEquipados é validado quando ele muda, e também
           // quando itensComprados ENCOLHE sem ele mudar — sem isso,
           // remover da lista um item ainda equipado deixava o item
@@ -479,36 +430,192 @@ service cloud.firestore {
           // O legado itemEquipado segue validado só quando ele mesmo
           // muda, para não travar compras de contas com o campo legado
           // inconsistente (só leitura hoje).
-          && (!chaves.hasAny(['itemEquipado']) || itemEquipadoValido())
-          && (!chaves.hasAny(['itensEquipados', 'itensComprados'])
-              || (!chaves.hasAny(['itensEquipados'])
-                  && novo.get('itensComprados', []).size()
-                     >= resource.data.get('itensComprados', []).size())
-              || itensEquipadosValidos())
-          && (!chaves.hasAny(['treinoMensal']) || novo.get('treinoMensal', null) == null || novo.get('treinoMensal', null) is map)
-          && (!chaves.hasAny(['planoAlimentar']) || novo.get('planoAlimentar', null) == null || novo.get('planoAlimentar', null) is map)
-          && (!chaves.hasAny(['treinoAtual']) || novo.get('treinoAtual', null) == null || novo.get('treinoAtual', null) is map)
-          && (!chaves.hasAny(['historicoDias']) || novo.get('historicoDias', null) == null || novo.get('historicoDias', null) is map)
-          && (!chaves.hasAny(['nome']) || (novo.get('nome', '') is string && novo.get('nome', '').size() <= 80))
-          && (!chaves.hasAny(['missaoConcluidaEm']) || (novo.get('missaoConcluidaEm', '') is string && novo.get('missaoConcluidaEm', '').size() <= 10))
-          && (!chaves.hasAny(['bonusDiaPerfeitoEm']) || (novo.get('bonusDiaPerfeitoEm', '') is string && novo.get('bonusDiaPerfeitoEm', '').size() <= 10))
+          && (!('historicoDias' in chaves) || novo.historicoDias == null || novo.historicoDias is map)
+          && (!('missaoConcluidaEm' in chaves) || (novo.missaoConcluidaEm is string && novo.missaoConcluidaEm.size() <= 10))
+          && (!('bonusDiaPerfeitoEm' in chaves) || (novo.bonusDiaPerfeitoEm is string && novo.bonusDiaPerfeitoEm.size() <= 10))
           // mesXp só vira o mês corrente (com tolerância de fuso) —
           // virar para mês passado/futuro era o caminho para reiniciar
           // xpMensal fora de hora (ver xpMensalValido).
-          && (!chaves.hasAny(['mesXp']) || mesAtualValido(novo.get('mesXp', '')))
-          && (!chaves.hasAny(['photoURL']) || urlValida(novo.get('photoURL', '')))
-          && (!chaves.hasAny(['photoCheckinURL']) || urlValida(novo.get('photoCheckinURL', '')))
-          && (!chaves.hasAny(['tutorialVisto']) || novo.get('tutorialVisto', false) is bool)
-          && (!chaves.hasAny(['emailVerificado']) || novo.get('emailVerificado', false) is bool)
-          && (!chaves.hasAny(['exigeVerificacaoEmail']) || novo.get('exigeVerificacaoEmail', false) is bool)
-          && (!chaves.hasAny(['notificacoesConquistasSincronizadas']) || novo.get('notificacoesConquistasSincronizadas', false) is bool)
+          && (!('mesXp' in chaves) || mesAtualValido(novo.mesXp))
+          && (!('photoCheckinURL' in chaves) || urlValida(novo.photoCheckinURL))
+          ))
+          || (!ehGanho && chaves.hasOnly(('moedas,escudos,caixasAbertas,itensComprados,itemEquipado,itensEquipados').split(',')) && (true
+          && (!('moedas' in chaves) || moedasValido())
+          // Atributos: teto por campo = valor do check-in (CHECKIN_FORCA
+          // 10 / CHECKIN_RES 5 / CHECKIN_DISC 3 em lib/constants.ts);
+          // metas dão no máximo força 3 / resistência 5 / disciplina 2.
+          && (!('escudos' in chaves) || escudosValido(chaves))
+          // FUNC-7: caixas misteriosas abertas — inteiro >= 0, delta 0 ou +1.
+          && (!('caixasAbertas' in chaves) || caixasAbertasValido())
+          && (!('itensComprados' in chaves) || itensCompradosValidos())
+          // AL-11/M-3/M-14: academia, localização do último check-in, liga
+          // do mês anterior e fcmTokens só podem ser REMOVIDOS do documento
+          // público (docs legados) — nunca adicionados ou alterados. A
+          // academia e a localização agora vivem no documento privado
+          // (users/{uid}/privado/dados); a liga passa a derivar do ranking
+          // arquivado; os tokens já migraram para a subcoleção fcmTokens.
+          && (!('itemEquipado' in chaves) || itemEquipadoValido())
+          && (!chaves.hasAny(['itensEquipados', 'itensComprados'])
+              || (!('itensEquipados' in chaves)
+                  && novo.get('itensComprados', []).size()
+                     >= resource.data.get('itensComprados', []).size())
+              || itensEquipadosValidos())
+          && (!chaves.hasAny(['itensEquipados', 'itensComprados'])
+              || (!('itensEquipados' in chaves)
+                  && novo.get('itensComprados', []).size()
+                     >= resource.data.get('itensComprados', []).size())
+              || itensEquipadosValidos())
+          ))
+          || (!ehGanho && !chaves.hasOnly(('moedas,escudos,caixasAbertas,itensComprados,itemEquipado,itensEquipados').split(',')) && updateProprioCompleto(chaves, novo));
+      }
+
+      // Caminho completo: allowlist geral + todos os validadores.
+      // `novo.campo` direto (sem get com default) só onde o campo
+      // mudou — campo alterado está presente no documento novo.
+      function updateProprioCompleto(chaves, novo) {
+return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
+            + 'fcmTokens,xp,xpTemporada,moedas,forca,resistencia,disciplina,'
+            + 'checkinsTotal,streak,dataUltimoCheckin,dataUltimaAtividade,'
+            + 'metasConcluidasHoje,historicoDias,treinoAtual,treinoMensal,'
+            + 'planoAlimentar,conquistas,amigos,tutorialVisto,'
+            + 'exigeVerificacaoEmail,emailVerificado,mesXp,xpMensal,'
+            + 'mesTemporada,passosHoje,missaoConcluidaEm,bonusDiaPerfeitoEm,'
+            + 'ligaMesAnterior,academia,ultimoCheckinLocalizacao,'
+            + 'itensComprados,itemEquipado,itensEquipados,'
+            + 'ultimaPosicaoRanking,escudos,caixasAbertas,'
+            + 'notificacoesConquistasSincronizadas,notificacoesDispensadas,'
+            + 'bonusConviteRecebido,convitesResgatados,missaoSemanalIA,'
+            + 'ultimoConviteResgatado,email,historicoPeso,historicoFotos,'
+            + 'evolucaoCorporal,pesoSemanaRegistro,objetivo').split(','))
+          && (!('email' in chaves) || !('email' in novo))
+          && (!('historicoPeso' in chaves) || !('historicoPeso' in novo))
+          && (!('historicoFotos' in chaves) || !('historicoFotos' in novo))
+          && (!('evolucaoCorporal' in chaves) || !('evolucaoCorporal' in novo))
+          && (!('pesoSemanaRegistro' in chaves) || !('pesoSemanaRegistro' in novo))
+          && (!('objetivo' in chaves) || !('objetivo' in novo))
+          // nivel/mesTemporada NÃO são validados no documento inteiro:
+          // nivel nem está na allowlist (nunca muda por aqui; nível é
+          // calculado do XP) e um valor legado fora do formato não pode
+          // travar toda escrita do dono (check-in negado em 14 dez 2026).
+          // mesTemporada só é validado quando ele mesmo muda.
+          && (!('mesTemporada' in chaves)
+              || novo.mesTemporada == null
+              || mesValido(novo.mesTemporada))
+          && (!('nickname' in chaves) || nicknameValido(novo.nickname))
+          // CR-1 — tetos por ESCRITA (delta contra o valor antigo), não
+          // faixas absolutas no valor novo. Teto de XP = +50, o maior
+          // ganho legítimo numa escrita só: check-in +50 (CHECKIN_XP,
+          // utils/xp.js); meta no máximo +35 (esteira 20 + bônus dia
+          // perfeito 15 na mesma transação, utils/metas.js); duelo +30;
+          // missão +10. Nenhum fluxo soma ganhos numa escrita só —
+          // conquista (+50 moedas/conquista) e referral (+100 moedas)
+          // são escritas separadas, sem XP (ver moedasBonusValido).
+          // Repetir escritas de +50 continua possível — a proteção
+          // real exige Cloud Functions.
+          // `deltaNum` usa request.resource.data (valor pós-incremento,
+          // pois increment() já está aplicado quando a regra avalia).
+          && (!('xp' in chaves) || (deltaNum('xp') >= 0 && deltaNum('xp') <= 50))
+          && (!('xpTemporada' in chaves) || (deltaNum('xpTemporada') >= 0 && deltaNum('xpTemporada') <= 50))
+          && (!('xpMensal' in chaves) || xpMensalValido(chaves))
+          && (!('moedas' in chaves) || moedasValido())
+          // Atributos: teto por campo = valor do check-in (CHECKIN_FORCA
+          // 10 / CHECKIN_RES 5 / CHECKIN_DISC 3 em lib/constants.ts);
+          // metas dão no máximo força 3 / resistência 5 / disciplina 2.
+          && (!('forca' in chaves) || (deltaNum('forca') >= 0 && deltaNum('forca') <= 10))
+          && (!('resistencia' in chaves) || (deltaNum('resistencia') >= 0 && deltaNum('resistencia') <= 5))
+          && (!('disciplina' in chaves) || (deltaNum('disciplina') >= 0 && deltaNum('disciplina') <= 3))
+          // Check-in de verdade: checkinsTotal +1 só junto com uma
+          // dataUltimoCheckin NOVA (dataUltimoCheckinValida exige data
+          // estritamente maior que a anterior e no máximo amanhã UTC).
+          // Sem isso, repetir a escrita farmava checkinsTotal/streak/
+          // escudo no mesmo dia. O preenchimento inicial 0 (campo
+          // ausente, AuthContext) continua livre.
+          && (!('checkinsTotal' in chaves)
+              || (deltaNum('checkinsTotal') == 1 && ('dataUltimoCheckin' in chaves))
+              || (request.resource.data.get('checkinsTotal', 0) == 0 && !('checkinsTotal' in resource.data)))
+          && (!('streak' in chaves) || streakValido(chaves))
+          // FUNC-2: escudos de sequência — 0..3; +1 só com -200 moedas
+          // na mesma escrita, -1 só no check-in (ver escudosValido).
+          && (!('escudos' in chaves) || escudosValido(chaves))
+          // FUNC-7: caixas misteriosas abertas — inteiro >= 0, delta 0 ou +1.
+          && (!('caixasAbertas' in chaves) || caixasAbertasValido())
+          && (!('dataUltimoCheckin' in chaves) || dataUltimoCheckinValida())
+          && (!('dataUltimaAtividade' in chaves) || novo.dataUltimaAtividade is string)
+          && (!('amigos' in chaves) || amigosUpdateValido())
+          && (!('metasConcluidasHoje' in chaves) || novo.metasConcluidasHoje is list)
+          // Missão semanal da IA: mapa enxuto ou nulo. O XP (+30) já
+          // passa pelo teto geral de +50/escrita acima.
+          && (!('missaoSemanalIA' in chaves)
+              || novo.missaoSemanalIA == null
+              || (novo.missaoSemanalIA is map
+                  && novo.missaoSemanalIA.keys().hasOnly(['titulo','descricao','semana','aceitaEm','concluidaSemana'])
+                  && novo.missaoSemanalIA.titulo is string && novo.missaoSemanalIA.titulo.size() <= 80
+                  && novo.missaoSemanalIA.descricao is string && novo.missaoSemanalIA.descricao.size() <= 300
+                  && novo.missaoSemanalIA.semana is string && novo.missaoSemanalIA.semana.size() <= 10))
+          && (!('conquistas' in chaves) || conquistasValidas())
+          && (!('itensComprados' in chaves) || itensCompradosValidos())
+          // AL-11/M-3/M-14: academia, localização do último check-in, liga
+          // do mês anterior e fcmTokens só podem ser REMOVIDOS do documento
+          // público (docs legados) — nunca adicionados ou alterados. A
+          // academia e a localização agora vivem no documento privado
+          // (users/{uid}/privado/dados); a liga passa a derivar do ranking
+          // arquivado; os tokens já migraram para a subcoleção fcmTokens.
+          && (!('academia' in chaves) || !('academia' in novo))
+          && (!('ultimoCheckinLocalizacao' in chaves) || !('ultimoCheckinLocalizacao' in novo))
+          && (!('ligaMesAnterior' in chaves) || !('ligaMesAnterior' in novo))
+          // fcmTokens: só sai do público — deleteField() (caminho do
+          // cliente) ou lista vazia (limpeza legada da migração). Token
+          // nenhum pode ser (re)adicionado aqui: os tokens vivem na
+          // subcoleção privada users/{uid}/fcmTokens. LIMITAÇÃO: campo
+          // legado ainda presente neste documento é legível por qualquer
+          // logado (get do perfil público) até o dono logar e a migração
+          // removê-lo — regras não mascaram campo de documento.
+          && (!('fcmTokens' in chaves)
+              || !('fcmTokens' in novo) || novo.fcmTokens == [])
+          && (!('passosHoje' in chaves) || novo.passosHoje == null || novo.passosHoje is map)
+          // AL-3: itensEquipados é validado quando ele muda, e também
+          // quando itensComprados ENCOLHE sem ele mudar — sem isso,
+          // remover da lista um item ainda equipado deixava o item
+          // equipado sem ter sido comprado. Numa compra comum
+          // (equipados intacto, lista só cresce) a validação é pulada:
+          // a validade anterior se preserva e o orçamento de avaliação
+          // agradece (bug da caixa, 11 dez 2026). Nuance aceita:
+          // remover um item equipado e adicionar outro na mesma escrita
+          // (tamanho não encolhe) pula a conferência — exige já ter
+          // comprado o item equipado; dano cosmético ao próprio dono.
+          // O legado itemEquipado segue validado só quando ele mesmo
+          // muda, para não travar compras de contas com o campo legado
+          // inconsistente (só leitura hoje).
+          && (!('itemEquipado' in chaves) || itemEquipadoValido())
+          && (!chaves.hasAny(['itensEquipados', 'itensComprados'])
+              || (!('itensEquipados' in chaves)
+                  && novo.get('itensComprados', []).size()
+                     >= resource.data.get('itensComprados', []).size())
+              || itensEquipadosValidos())
+          && (!('treinoMensal' in chaves) || novo.treinoMensal == null || novo.treinoMensal is map)
+          && (!('planoAlimentar' in chaves) || novo.planoAlimentar == null || novo.planoAlimentar is map)
+          && (!('treinoAtual' in chaves) || novo.treinoAtual == null || novo.treinoAtual is map)
+          && (!('historicoDias' in chaves) || novo.historicoDias == null || novo.historicoDias is map)
+          && (!('nome' in chaves) || (novo.nome is string && novo.nome.size() <= 80))
+          && (!('missaoConcluidaEm' in chaves) || (novo.missaoConcluidaEm is string && novo.missaoConcluidaEm.size() <= 10))
+          && (!('bonusDiaPerfeitoEm' in chaves) || (novo.bonusDiaPerfeitoEm is string && novo.bonusDiaPerfeitoEm.size() <= 10))
+          // mesXp só vira o mês corrente (com tolerância de fuso) —
+          // virar para mês passado/futuro era o caminho para reiniciar
+          // xpMensal fora de hora (ver xpMensalValido).
+          && (!('mesXp' in chaves) || mesAtualValido(novo.mesXp))
+          && (!('photoURL' in chaves) || urlValida(novo.photoURL))
+          && (!('photoCheckinURL' in chaves) || urlValida(novo.photoCheckinURL))
+          && (!('tutorialVisto' in chaves) || novo.tutorialVisto is bool)
+          && (!('emailVerificado' in chaves) || novo.emailVerificado is bool)
+          && (!('exigeVerificacaoEmail' in chaves) || novo.exigeVerificacaoEmail is bool)
+          && (!('notificacoesConquistasSincronizadas' in chaves) || novo.notificacoesConquistasSincronizadas is bool)
           // Tombstone de notificações dispensadas (bug 10/12/2026: a
           // derivação recriava notificações excluídas a cada entrada no
           // app). Lista de chaves (strings ≤ 120, mesmo teto de
           // chaveUnica/origemId), no máximo 500 — sem iterar a lista
           // (a linguagem de regras não itera), o teto de tamanho é o
           // que cabe aqui; só o dono lê/escreve o próprio documento.
-          && (!chaves.hasAny(['notificacoesDispensadas']) || (novo.get('notificacoesDispensadas', []) is list && novo.get('notificacoesDispensadas', []).size() <= 500))
+          && (!('notificacoesDispensadas' in chaves) || (novo.notificacoesDispensadas is list && novo.notificacoesDispensadas.size() <= 500))
           // FUNC-4: resgates de convite — o bônus do indicado só pode
           // virar true uma vez (false→true); a lista de indicados
           // resgatados é MONOTÔNICA (nunca encolhe — remover um uid e
@@ -518,22 +625,22 @@ service cloud.firestore {
           // ≤ 60). Quem já passou de 10 por resíduo/forja antiga não
           // consegue mais mexer na lista — e nem precisa: o teto de
           // prêmios já foi atingido.
-          && (!chaves.hasAny(['bonusConviteRecebido'])
-              || (novo.get('bonusConviteRecebido', false) is bool
-                  && novo.get('bonusConviteRecebido', false) == true
+          && (!('bonusConviteRecebido' in chaves)
+              || (novo.bonusConviteRecebido is bool
+                  && novo.bonusConviteRecebido == true
                   && resource.data.get('bonusConviteRecebido', false) == false))
-          && (!chaves.hasAny(['convitesResgatados'])
-              || (novo.get('convitesResgatados', []) is list
-                  && novo.get('convitesResgatados', []).size() <= 10
+          && (!('convitesResgatados' in chaves)
+              || (novo.convitesResgatados is list
+                  && novo.convitesResgatados.size() <= 10
                   && resource.data.get('convitesResgatados', []).toSet()
-                       .difference(novo.get('convitesResgatados', []).toSet()).size() == 0
-                  && novo.get('convitesResgatados', []).toSet()
+                       .difference(novo.convitesResgatados.toSet()).size() == 0
+                  && novo.convitesResgatados.toSet()
                        .difference(resource.data.get('convitesResgatados', []).toSet()).size() <= 1))
-          && (!chaves.hasAny(['ultimoConviteResgatado'])
-              || (novo.get('ultimoConviteResgatado', '') is string
-                  && novo.get('ultimoConviteResgatado', '').size() >= 1
-                  && novo.get('ultimoConviteResgatado', '').size() <= 60))
-          && (!chaves.hasAny(['ultimaPosicaoRanking']) || novo.get('ultimaPosicaoRanking', 0) >= 0);
+          && (!('ultimoConviteResgatado' in chaves)
+              || (novo.ultimoConviteResgatado is string
+                  && novo.ultimoConviteResgatado.size() >= 1
+                  && novo.ultimoConviteResgatado.size() <= 60))
+          && (!('ultimaPosicaoRanking' in chaves) || novo.ultimaPosicaoRanking >= 0);
       }
 
       // -----------------------------------------------------------------
@@ -563,10 +670,10 @@ service cloud.firestore {
         let novo = request.resource.data.get('xpMensal', 0);
         let dXp = deltaNum('xp');
         return dXp >= 0 && dXp <= 50
-          && ((chaves.hasAny(['mesXp'])
+          && ((('mesXp' in chaves)
                 && mesAtualValido(request.resource.data.get('mesXp', ''))
                 && novo == dXp)
-              || (!chaves.hasAny(['mesXp'])
+              || (!('mesXp' in chaves)
                   && deltaNum('xpMensal') == dXp
                   && (dXp == 0
                       || mesAtualValido(request.resource.data.get('mesXp', '')))));
@@ -672,7 +779,7 @@ service cloud.firestore {
           && (d == 0
               || (d == 1 && deltaNum('moedas') == -200)
               || (d == -1 && deltaNum('checkinsTotal') == 1
-                  && chaves.hasAny(['dataUltimoCheckin'])));
+                  && ('dataUltimoCheckin' in chaves)));
       }
 
       // Streak só muda dentro da escrita de check-in de verdade
@@ -696,7 +803,7 @@ service cloud.firestore {
           : -1;
         return (novo == 0 && !('streak' in resource.data))
           || (deltaNum('checkinsTotal') == 1
-              && chaves.hasAny(['dataUltimoCheckin'])
+              && ('dataUltimoCheckin' in chaves)
               && ((novo == antigo + 1
                     && (gapDias == 1
                         || (gapDias > 1 && deltaNum('escudos') == -1)))
@@ -1441,39 +1548,39 @@ service cloud.firestore {
             + 'evolucaoCorporal,historicoFotos,objetivo,academia,'
             + 'ultimoCheckinLocalizacao,historicoHorasCheckin,'
             + 'lembreteCheckinAtivo,lembreteCheckinUltimoEnvio').split(','))
-          && (!chaves.hasAny(['email'])
+          && (!('email' in chaves)
               || !('email' in novo)
               || novo.email == request.auth.token.email)
-          && (!chaves.hasAny(['historicoPeso'])
+          && (!('historicoPeso' in chaves)
               || !('historicoPeso' in novo)
               || (novo.historicoPeso is list && novo.historicoPeso.size() <= 500))
-          && (!chaves.hasAny(['historicoFotos'])
+          && (!('historicoFotos' in chaves)
               || !('historicoFotos' in novo)
               || (novo.historicoFotos is list && novo.historicoFotos.size() <= 100))
-          && (!chaves.hasAny(['evolucaoCorporal'])
+          && (!('evolucaoCorporal' in chaves)
               || !('evolucaoCorporal' in novo)
               || (novo.evolucaoCorporal is list && novo.evolucaoCorporal.size() <= 100))
-          && (!chaves.hasAny(['objetivo'])
+          && (!('objetivo' in chaves)
               || !('objetivo' in novo)
               || (novo.objetivo is string && novo.objetivo.size() <= 50))
-          && (!chaves.hasAny(['pesoSemanaRegistro'])
+          && (!('pesoSemanaRegistro' in chaves)
               || !('pesoSemanaRegistro' in novo)
               || (novo.pesoSemanaRegistro is string && novo.pesoSemanaRegistro.size() <= 10))
-          && (!chaves.hasAny(['academia'])
+          && (!('academia' in chaves)
               || !('academia' in novo)
               || novo.academia == null
               || academiaPrivadaValida(novo.academia))
-          && (!chaves.hasAny(['ultimoCheckinLocalizacao'])
+          && (!('ultimoCheckinLocalizacao' in chaves)
               || !('ultimoCheckinLocalizacao' in novo)
               || novo.ultimoCheckinLocalizacao == null
               || localizacaoCheckinValida(novo.ultimoCheckinLocalizacao))
-          && (!chaves.hasAny(['historicoHorasCheckin'])
+          && (!('historicoHorasCheckin' in chaves)
               || !('historicoHorasCheckin' in novo)
               || (novo.historicoHorasCheckin is list && novo.historicoHorasCheckin.size() <= 30))
-          && (!chaves.hasAny(['lembreteCheckinAtivo'])
+          && (!('lembreteCheckinAtivo' in chaves)
               || !('lembreteCheckinAtivo' in novo)
               || novo.lembreteCheckinAtivo is bool)
-          && (!chaves.hasAny(['lembreteCheckinUltimoEnvio'])
+          && (!('lembreteCheckinUltimoEnvio' in chaves)
               || !('lembreteCheckinUltimoEnvio' in novo)
               || (novo.lembreteCheckinUltimoEnvio is string && novo.lembreteCheckinUltimoEnvio.size() <= 10));
       }
