@@ -666,6 +666,58 @@ const BIBLIOTECA = [
     ],
     dica: 'Use carga bem mais leve que na rosca direta: são 21 repetições seguidas.',
   },
+  {
+    padroes: ['rosca na polia alta', 'rosca polia alta'],
+    nome: 'Rosca na Polia Alta',
+    video: '/exercicios/rosca-polia-alta.mp4',
+    musculo: 'Bíceps',
+    comoFazer: [
+      'Em pé no meio do crossover, segure as alças das polias altas.',
+      'Braços abertos na altura dos ombros, como um crucifixo invertido.',
+      'Dobre os cotovelos trazendo as mãos em direção à cabeça.',
+      'Aperte o bíceps no final e volte devagar até estender os braços.',
+    ],
+    dica: 'Ombros parados: só o antebraço se move, como posar de bíceps.',
+  },
+  {
+    padroes: ['triceps paralelas', 'paralelas'],
+    nome: 'Paralelas (Dips) — Tríceps',
+    video: '/exercicios/paralelas-triceps.mp4',
+    musculo: 'Tríceps',
+    comoFazer: [
+      'Segure nas barras paralelas e suba com os braços estendidos.',
+      'Tronco ereto e cotovelos rente ao corpo.',
+      'Desça dobrando os cotovelos até os braços ficarem a 90 graus.',
+      'Empurre as barras para baixo até estender os braços.',
+    ],
+    dica: 'Tronco ereto foca o tríceps; inclinado para a frente pega mais peito.',
+  },
+  {
+    padroes: ['triceps banco', 'mergulho no banco', 'triceps mergulho'],
+    nome: 'Tríceps Banco / Mergulho',
+    video: '/exercicios/triceps-banco.mp4',
+    musculo: 'Tríceps',
+    comoFazer: [
+      'Sente na beirada do banco e segure a borda com as mãos ao lado do quadril.',
+      'Deslize o corpo para a frente, calcanhares no chão e pernas estendidas.',
+      'Desça o quadril dobrando os cotovelos até cerca de 90 graus.',
+      'Empurre o banco para baixo até estender os braços.',
+    ],
+    dica: 'Quadril sempre perto do banco; para facilitar, dobre os joelhos.',
+  },
+  {
+    padroes: ['rosca inversa'],
+    nome: 'Rosca Inversa',
+    video: '/exercicios/rosca-inversa.mp4',
+    musculo: 'Antebraços e bíceps',
+    comoFazer: [
+      'Em pé, segure a barra com as palmas para baixo, na largura dos ombros.',
+      'Cotovelos colados ao lado do corpo, sem balançar o tronco.',
+      'Suba a barra até a altura do peito mantendo os pulsos firmes.',
+      'Desça devagar até quase estender os braços e repita.',
+    ],
+    dica: 'A pegada invertida pega o antebraço; use carga menor que na rosca direta.',
+  },
 ]
 
 // Devolve a entrada da biblioteca para o nome do exercício, ou null
@@ -681,6 +733,8 @@ export function buscarVideoExercicio(nomeExercicio) {
       if (entrada.nome === 'Puxada Alta Frontal' && alvo.includes('triangulo')) continue
       // Crucifixo invertido no aparelho é ombro posterior, não peito.
       if (entrada.nome.startsWith('Peck Deck') && alvo.includes('invertido')) continue
+      // Paralelas para peito (tronco inclinado) é outro vídeo.
+      if (entrada.nome.startsWith('Paralelas') && alvo.includes('peito')) continue
       return entrada
     }
   }
