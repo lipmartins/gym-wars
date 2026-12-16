@@ -28,7 +28,7 @@ import { Brain, Camera, Check, Coins, Dumbbell, Flame, HeartPulse, Info, ListChe
 let cacheRankingHome = { chave: '', lista: [] }
 
 export default function HomeScreen({ onNavigate }) {
-  const { usuarioDados, user } = useAuth()
+  const { usuarioDados, user, restaurandoSessao } = useAuth()
   const toast = useToast()
   const [ranking, setRanking] = useState(() => cacheRankingHome.lista)
   const rankingRef = useRef([])
@@ -106,6 +106,9 @@ export default function HomeScreen({ onNavigate }) {
   // ordenado por xpTemporada, igual à aba "Amigos" da tela de Ranking.
   // (Antes era carregarRanking(), o ranking global de todos os usuários.)
   useEffect(() => {
+    // Abertura com cache local: espera a sessão real antes de buscar
+    // (sem auth, a leitura seria negada e apagaria o ranking em cache).
+    if (restaurandoSessao) return undefined
     let cancelado = false
     async function carregarRankingAmigos() {
       // Só mostra "carregando" na primeira vez: recarregar por cima de
@@ -140,7 +143,7 @@ export default function HomeScreen({ onNavigate }) {
     // Serializado: `usuarioDados.amigos` muda de identidade a cada
     // snapshot do perfil e refazia a busca dos amigos sem parar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, JSON.stringify(usuarioDados?.amigos || [])])
+  }, [user?.uid, restaurandoSessao, JSON.stringify(usuarioDados?.amigos || [])])
 
   // Reordena o ranking localmente quando o XP da temporada do usuário
   // muda (ex.: ganhou XP no check-in): sem refazer a busca no

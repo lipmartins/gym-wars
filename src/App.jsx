@@ -81,6 +81,7 @@ import {
   normalizarTela,
 } from './lib/rotas';
 import { guardarRefConviteDaUrl } from './utils/convites';
+import { lerCacheAbertura, usuarioProvisorioDoCache } from './utils/cacheAbertura';
 
 // Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
@@ -154,8 +155,12 @@ function rotaInicial() {
 
 export default function App() {
   const { showToast } = useToast();
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Com cache de abertura, a Home pinta na hora com o usuário
+  // provisório e a sessão real substitui ao responder (sem cache,
+  // comportamento de sempre: esqueleto até o Auth responder).
+  const [cacheAbertura] = useState(() => lerCacheAbertura());
+  const [user, setUser] = useState(() => usuarioProvisorioDoCache(cacheAbertura));
+  const [loading, setLoading] = useState(() => !cacheAbertura);
   // A URL é a fonte da verdade da navegação: rota.tela é a tela atual
   // e rota.contexto carrega o mínimo para reabrir a mesma tela ao
   // atualizar a página (conversa do chat, aba de Amigos, origem do
@@ -229,7 +234,7 @@ useEffect(() => {
   // celular logo após a abertura (relato de lentidão em 14 dez 2026).
   // Em conexão lenta ou economia de dados, nenhuma pré-carga roda.
   useEffect(() => {
-    if (!usuarioReal) return undefined;
+    if (!usuarioReal || usuarioReal.provisorio) return undefined;
     const conexao = navigator.connection;
     if (conexao?.saveData || /(^|-)2g$/.test(conexao?.effectiveType || '')) {
       return undefined;
@@ -256,7 +261,7 @@ useEffect(() => {
   // convite de duelo) podem aparecer. Sem requestIdleCallback
   // (Safari antigo), um setTimeout curto faz o mesmo papel. Tocar no
   // sino-placeholder também antecipa a montagem (ver shellLogado).
-  const uidReal = usuarioReal?.uid || null;
+  const uidReal = usuarioReal && !usuarioReal.provisorio ? usuarioReal.uid : null;
   useEffect(() => {
     if (!uidReal || extrasProntos) return undefined;
     const montar = () => setExtrasProntos(true);

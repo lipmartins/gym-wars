@@ -26,6 +26,7 @@ import { lerRefConvite, limparRefConvite } from '../utils/refConvite'
 import { deveBloquearEmailNaoConfirmado } from '../utils/verificacaoEmail'
 import { sincronizarResumo } from '../utils/resumoPerfil'
 import TelaAbertura from '../components/TelaAbertura'
+import { lerCacheAbertura, salvarCacheAbertura, limparCacheAbertura, usuarioProvisorioDoCache } from '../utils/cacheAbertura'
 
 const AuthContext = createContext({})
 
@@ -56,8 +57,11 @@ const CAMPOS_ATUALIZAVEIS_PERFIL = [
 ]
 
 export function AuthProvider({ children }) {
+  // Cache local de abertura: pinta a Home na hora com o último perfil
+  // enquanto a sessão real restaura (ver utils/cacheAbertura.js).
+  const [cacheAbertura] = useState(() => lerCacheAbertura())
   const [user, setUser] = useState(null)
-  const [usuarioDados, setUsuarioDados] = useState(null)
+  const [usuarioDados, setUsuarioDados] = useState(() => cacheAbertura?.perfil || null)
   const [loading, setLoading] = useState(true)
   // E-mail da conta de e-mail/senha que ainda não confirmou o e-mail
   // (conta nova OU antiga — a regra vale para todas). Enquanto estiver
@@ -315,7 +319,7 @@ export function AuthProvider({ children }) {
     // para sempre e as telas em branco sem erro. Após a graça, cai na
     // tela de erro com "Tentar de novo".
     timerPerfilAusenteRef.current = setTimeout(() => {
-      if (!perfilPublicoRef.current) setErroCarregamento(true)
+      if (!perfilPublicoRef.current && !lerCacheAbertura()) setErroCarregamento(true)
     }, 10000)
     unsubscribeFirestoreRef.current = onSnapshot(
       userRef,
@@ -329,6 +333,11 @@ export function AuthProvider({ children }) {
           // mudança dentro de sincronizarResumo): mantém resumos/{uid}
           // em dia sem escrita a cada snapshot.
           sincronizarResumo(currentUser.uid, perfilPublicoRef.current)
+          salvarCacheAbertura(
+            currentUser.uid,
+            perfilPublicoRef.current,
+            !deveBloquearEmailNaoConfirmado(currentUser)
+          )
         }
       },
       (error) => {
@@ -570,6 +579,7 @@ export function AuthProvider({ children }) {
         console.error('Erro ao recarregar usuário:', err)
       }
       if (deveBloquearEmailNaoConfirmado(auth.currentUser || currentUser)) {
+        limparCacheAbertura()
         setBloqueioVerificacao((auth.currentUser || currentUser).email)
         setUsuarioDados(null)
         setErroCarregamento(false)
@@ -644,6 +654,7 @@ export function AuthProvider({ children }) {
       const emCadastro = cadastroEmAndamentoRef.current
       try {
         if (!currentUser) {
+          limparCacheAbertura()
           encerrarEscutaPerfil()
           setUser(null)
           setUsuarioDados(null)
@@ -782,6 +793,7 @@ export function AuthProvider({ children }) {
   // transação do Firestore: aborta se já houver check-in hoje.
   const realizarCheckinDiario = useCallback(async (urlFoto) => {
     if (!user) return { sucesso: false, erro: 'Usuário não autenticado' }
+    if (!auth.currentUser) return { sucesso: false, erro: 'Sessão ainda restaurando, tente em instantes.' }
 
     let res
     try {
@@ -875,6 +887,7 @@ export function AuthProvider({ children }) {
   // não reaproveitar a tela atual como destino da próxima conta.
   // (Sessão expirada sem essa marca mantém o destino preservado.)
   const logout = useCallback(async () => {
+    limparCacheAbertura()
     try {
       window.sessionStorage.setItem('gymwars_logout_explicito', '1')
     } catch {
@@ -898,7 +911,8 @@ export function AuthProvider({ children }) {
   // As funções têm identidade estável (useCallback acima); o value só
   // muda quando user/usuarioDados/loading/bloqueio/erro mudam.
   const value = useMemo(() => ({
-    user,
+    user: user || (loading ? usuarioProvisorioDoCache(cacheAbertura) : null),
+    restaurandoSessao: loading && !user && Boolean(cacheAbertura),
     usuarioDados,
     loading,
     loginGoogle,
@@ -919,6 +933,7 @@ export function AuthProvider({ children }) {
     tentarCarregarSessaoNovamente
   }), [
     user,
+    cacheAbertura,
     usuarioDados,
     loading,
     bloqueioVerificacao,
@@ -957,7 +972,7 @@ export function AuthProvider({ children }) {
         <TelaVerificacaoEmail email={bloqueioVerificacao || user?.email} />
       ) : erroCarregamento && user ? (
         <TelaErroCarregamento />
-      ) : loading ? (
+      ) : loading && !cacheAbertura ? (
         // Abertura: enquanto a sessão resolve (IndexedDB + eventual
         // renovação de token/App Check na rede), mostra a splash da
         // marca — NUNCA tela vazia. Antes, este ramo renderizava só
