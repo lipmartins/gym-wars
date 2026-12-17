@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { db } from '../firebase'
-import { QrCode, ScanLine, Copy, Check, X, Image, ChevronRight, HandFist, Heart, MessageCircle, MessagesSquare, Search, Send, Trash2, UserPlus, Users } from 'lucide-react'
+import { QrCode, ScanLine, Copy, Check, X, Image, HandFist, Heart, MessageCircle, Search, Send, ShieldHalf, Trash2, UserPlus, Users } from 'lucide-react'
 import { criarConteudoQrAmigo, extrairNicknameDoQr, gerarQrDataUrl } from '../utils/qrCode'
-import { notificarConviteAmizade, assinarNotificacoes, marcarTodasComoLidas } from '../utils/notificacoes'
+import { notificarConviteAmizade, assinarNotificacoes } from '../utils/notificacoes'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { corNickname } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
@@ -26,24 +26,27 @@ import {
   getDocs,
   limit,
   orderBy,
-  serverTimestamp,
   setDoc
 } from 'firebase/firestore'
 
-// Tela de Amigos em três abas internas (decisão do Filipe, 11 dez 2026):
-// Feed (check-ins dos amigos) | Amigos (lista, busca, QR, pedidos) |
-// Mensagens (conversas privadas). Antes o feed ficava espremido no topo
-// da aba Amigos e atrapalhava a visibilidade. Abre no Feed; quem chega
-// por notificação cai na aba certa via context.abaAmigos ('amigos' para
-// convite de amizade, 'chats' para mensagem/volta de conversa).
-const ABAS_INTERNAS = ['feed', 'amigos', 'chats']
+// Tela de Amigos em três abas internas: Feed (check-ins dos amigos) |
+// Amigos (lista, busca, QR, pedidos) | Clãs. A aba Mensagens saiu em
+// 17 dez 2026 (pedido de Filipe: a conversa já abre ao tocar no amigo
+// na lista) e os Clãs saíram do menu inferior para cá, no lugar dela.
+// Abre na lista de amigos; quem chega por notificação/link cai na aba
+// certa via context.abaAmigos ('amigos' para convite/mensagem, 'clas'
+// para convite de clã e links antigos /clas).
+const ABAS_INTERNAS = ['feed', 'amigos', 'clas']
+
+// Clãs carregam sob demanda, para não pesar a abertura de Amigos.
+const GruposScreen = lazy(() => import('./GruposScreen'))
 
 export default function AmigosScreen({ onNavigate, context }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
 
   const [abaAtiva, setAbaAtiva] = useState(
-    ABAS_INTERNAS.includes(context?.abaAmigos) ? context.abaAmigos : 'feed'
+    ABAS_INTERNAS.includes(context?.abaAmigos) ? context.abaAmigos : 'amigos'
   )
 
   // Se uma notificação abrir esta tela já montada pedindo outra aba,
@@ -60,7 +63,7 @@ export default function AmigosScreen({ onNavigate, context }) {
   }, [context])
 
   // Troca manual de aba interna também atualiza a URL (substituindo a
-  // entrada atual): atualizar a página mantém Feed/Amigos/Mensagens,
+  // entrada atual): atualizar a página mantém Feed/Amigos/Clãs,
   // sem empilhar uma entrada de histórico para cada toque.
   const trocarAbaInterna = (aba) => {
     setAbaAtiva(aba)
@@ -82,11 +85,10 @@ export default function AmigosScreen({ onNavigate, context }) {
   const [desafiandoUid, setDesafiandoUid] = useState(null)
   // Amigo aguardando confirmação no pop-up de duelo (null = fechado)
   const [amigoParaDesafiar, setAmigoParaDesafiar] = useState(null)
-  // Ids dos chats privados que o usuário logado apagou só para si
-  // (campo ocultoPor no documento chats_privados/{chatId})
-  const [chatsOcultos, setChatsOcultos] = useState(new Set())
-  // Notificações de mensagem não lidas (badge da aba Mensagens). Reusa a
-  // mesma escuta do sininho — os chats não guardam contador de não lidas.
+  // Notificações de mensagem não lidas: badge na aba Amigos e no botão
+  // Chat de cada amigo (a aba Mensagens saiu; o aviso não some). Reusa
+  // a mesma escuta do sininho — os chats não guardam contador próprio.
+  // Abrir a conversa marca as dela como lidas (ver ChatScreen).
   const [notificacoesMensagem, setNotificacoesMensagem] = useState([])
 
   // QR Code: exibir o próprio QR e ler o QR de outro usuário
@@ -215,53 +217,14 @@ export default function AmigosScreen({ onNavigate, context }) {
     return () => { cancelado = true }
   }, [user?.uid])
 
-  // 2c. Conversas apagadas só para mim: escuta os chats privados do usuário
-  // e marca os chatIds em que o uid logado está no campo ocultoPor. A aba
-  // "chats" esconde essas conversas; uma mensagem nova limpa o ocultoPor
-  // e a conversa volta a aparecer (ver ChatScreen.enviar).
-  useEffect(() => {
-    if (!user?.uid) return
-
-    const qChats = query(
-      collection(db, 'chats_privados'),
-      where('participantes', 'array-contains', user.uid)
-    )
-
-    const unsub = onSnapshot(qChats, (snapshot) => {
-      const ocultos = new Set()
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data()
-        if (Array.isArray(data.ocultoPor) && data.ocultoPor.includes(user.uid)) {
-          ocultos.add(docSnap.id)
-        }
-      })
-      setChatsOcultos(ocultos)
-    }, (err) => {
-      console.error('Erro ao carregar conversas ocultas:', err)
-    })
-
-    return () => unsub()
-  }, [user?.uid])
-
-  // 2d. Badge da aba Mensagens: notificações do tipo 'mensagem' não
-  // lidas. Ao abrir a aba, marca essas notificações como lidas (o
-  // usuário já viu que tem mensagem; o sininho acompanha).
+  // 2c. Badge de mensagens não lidas (aba Amigos + botão Chat de cada
+  // amigo): notificações do tipo 'mensagem' ainda não lidas.
   useEffect(() => {
     if (!user?.uid) return
     return assinarNotificacoes(user.uid, (lista) => {
       setNotificacoesMensagem(lista.filter((n) => n.tipo === 'mensagem' && !n.lida))
     })
   }, [user?.uid])
-
-  useEffect(() => {
-    if (abaAtiva === 'chats' && user?.uid && notificacoesMensagem.length > 0) {
-      marcarTodasComoLidas(user.uid, notificacoesMensagem).catch(() => {})
-    }
-    // Inclui o tamanho da lista para cobrir a chegada das notificações
-    // depois de entrar na aba; ao marcar como lidas, o snapshot volta
-    // com a lista vazia e o efeito não redispara.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abaAtiva, user?.uid, notificacoesMensagem.length])
 
   // 3. Carregar Solicitações Recebidas e Enviadas em Tempo Real
   useEffect(() => {
@@ -415,26 +378,6 @@ export default function AmigosScreen({ onNavigate, context }) {
       id: amigo.id,
       nome: nomeExibicao(amigo)
     })
-  }
-
-  // 8a. Apagar a conversa só para mim: esconde a conversa da minha lista;
-  // a outra pessoa continua vendo tudo. Uma mensagem nova faz a conversa
-  // voltar a aparecer para os dois.
-  const handleApagarConversa = async (amigo) => {
-    if (!user?.uid || !amigo?.id) return
-    if (!window.confirm('Apagar esta conversa só para você? A outra pessoa continuará vendo as mensagens.')) return
-
-    const chatId = [user.uid, amigo.id].sort().join('_')
-    try {
-      await updateDoc(doc(db, 'chats_privados', chatId), {
-        [`apagadoEm.${user.uid}`]: serverTimestamp(),
-        ocultoPor: arrayUnion(user.uid)
-      })
-      toast.showToast('Conversa apagada só para você.', 'success')
-    } catch (err) {
-      console.error('Erro ao apagar conversa:', err)
-      toast.showToast('Não foi possível apagar a conversa.', 'error')
-    }
   }
 
   // 8b. Desafiar amigo para um duelo 1x1 na semana atual. O botão só
@@ -653,11 +596,14 @@ export default function AmigosScreen({ onNavigate, context }) {
 
   const idsComSolicitacaoEnviada = solicitacoesEnviadas.map(s => s.paraUid)
 
-  // Conversas da aba "chats": esconde as que o usuário apagou só para si
-  const conversasVisiveis = amigosDetalhes.filter((amigo) => {
-    const chatId = [user.uid, amigo.id].sort().join('_')
-    return !chatsOcultos.has(chatId)
-  })
+  // Mensagens não lidas por amigo, para o badge no botão Chat de cada
+  // um: casa pela conversa (origemId = chatId) ou pelo remetente.
+  const naoLidasPorAmigo = (amigoId) => {
+    const chatId = [user.uid, amigoId].sort().join('_')
+    return notificacoesMensagem.filter(
+      (n) => n.origemId === chatId || n.deUid === amigoId
+    ).length
+  }
 
   return (
     <section className="space-y-4">
@@ -682,27 +628,22 @@ export default function AmigosScreen({ onNavigate, context }) {
           }`}
         >
           <Users className="icone" aria-hidden="true" /> Amigos
-          {(solicitacoesRecebidas.length > 0) && (
+          {(solicitacoesRecebidas.length + notificacoesMensagem.length > 0) && (
             <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
-              {solicitacoesRecebidas.length}
+              {solicitacoesRecebidas.length + notificacoesMensagem.length}
             </span>
           )}
         </button>
 
         <button
-          onClick={() => trocarAbaInterna('chats')}
+          onClick={() => trocarAbaInterna('clas')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
-            abaAtiva === 'chats'
+            abaAtiva === 'clas'
               ? 'bg-brand text-black shadow-lg'
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          <MessagesSquare className="icone" aria-hidden="true" /> Mensagens
-          {(notificacoesMensagem.length > 0) && (
-            <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">
-              {notificacoesMensagem.length}
-            </span>
-          )}
+          <ShieldHalf className="icone" aria-hidden="true" /> Clãs
         </button>
       </div>
 
@@ -994,8 +935,13 @@ export default function AmigosScreen({ onNavigate, context }) {
                         <HandFist className="icone" aria-hidden="true" />
                         {desafiandoUid === amigo.id ? 'Enviando...' : duelosAtivosUids.has(amigo.id) ? 'Duelo ativo' : 'Desafiar'}
                       </button>
-                      <button onClick={() => handleAbrirChatComAmigo(amigo)} className="bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1 whitespace-nowrap shrink-0">
+                      <button onClick={() => handleAbrirChatComAmigo(amigo)} className="relative bg-brand/20 text-brand border border-brand/40 font-bold text-xs px-3 py-1.5 rounded-lg hover:bg-brand/30 flex items-center gap-1 whitespace-nowrap shrink-0">
                         <MessageCircle className="icone" aria-hidden="true" /> Chat
+                        {naoLidasPorAmigo(amigo.id) > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                            {naoLidasPorAmigo(amigo.id)}
+                          </span>
+                        )}
                       </button>
                       <button onClick={() => handleExcluirAmigo(amigo.id, nomeExibicao(amigo))} className="bg-red-500/10 text-red-400 border border-red-500/20 p-2 rounded-lg hover:bg-red-500/20 text-xs shrink-0">
                         <Trash2 className="icone" aria-hidden="true" />
@@ -1009,55 +955,16 @@ export default function AmigosScreen({ onNavigate, context }) {
         </div>
       )}
 
-      {abaAtiva === 'chats' && (
-        <div className="space-y-3">
-          <h3 className="font-bold text-gray-300 text-xs">Suas Conversas Ativas</h3>
-          {carregandoAmigos ? (
-            <p className="text-xs text-gray-500 italic">Carregando conversas...</p>
-          ) : amigosDetalhes.length === 0 ? (
-            <EstadoVazio
-              icone="message-circle"
-              titulo="Nenhuma conversa ainda."
-              texto="Adicione amigos primeiro — depois é só tocar num amigo para conversar aqui."
-              acaoLabel="Adicionar amigos"
-              onAcao={() => trocarAbaInterna('amigos')}
-            />
-          ) : conversasVisiveis.length === 0 ? (
-            <EstadoVazio
-              icone="message-circle"
-              titulo="Nenhuma conversa ativa."
-              texto="Toque num amigo para começar uma conversa. Conversas apagadas voltam a aparecer quando chegar uma mensagem nova."
-              acaoLabel="Ver amigos"
-              onAcao={() => trocarAbaInterna('amigos')}
-            />
-          ) : (
-            <div className="space-y-2">
-              {conversasVisiveis.map((amigo) => (
-                <div key={amigo.id} onClick={() => handleAbrirChatComAmigo(amigo)} className="flex items-center justify-between bg-cardBg p-3 rounded-xl border border-gray-800 hover:border-brand/40 cursor-pointer transition-all">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 shrink-0 bg-gray-800 rounded-full flex items-center justify-center font-bold text-brand border border-gray-700">
-                      {nomeExibicao(amigo)[0].toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate" style={corNickname(amigo) ? { color: corNickname(amigo) } : { color: '#fff' }}>@{nomeExibicao(amigo)}</p>
-                      <p className="text-[10px] text-gray-400">Clique para abrir a conversa</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleApagarConversa(amigo) }}
-                      title="Apagar conversa só para mim"
-                      className="text-red-400/70 hover:text-red-400 text-xs p-2"
-                    >
-                      <Trash2 className="icone" aria-hidden="true" />
-                    </button>
-                    <ChevronRight className="icone text-xs text-gray-500" aria-hidden="true" />
-                  </div>
-                </div>
-              ))}
+      {abaAtiva === 'clas' && (
+        <Suspense
+          fallback={
+            <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+              <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar seus clãs...</p>
             </div>
-          )}
-        </div>
+          }
+        >
+          <GruposScreen onNavigate={onNavigate} embutida />
+        </Suspense>
       )}
 
       {/* Pop-up de benefícios antes de enviar o desafio de duelo */}

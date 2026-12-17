@@ -16,7 +16,7 @@ export const ROTAS_POR_TELA = {
   perfil: '/perfil',
   'perfil-publico': '/perfil-publico',
   amigos: '/amigos',
-  grupos: '/clas',
+  grupos: '/amigos?aba=clas',
   chat: '/chat',
   assistente: '/assistente',
   calendario: '/calendario',
@@ -68,7 +68,7 @@ const TELA_POR_CAMINHO = {
   '/entrar': 'entrar',
 }
 
-const ABAS_AMIGOS = ['feed', 'amigos', 'chats']
+const ABAS_AMIGOS = ['feed', 'amigos', 'clas']
 const ABAS_TREINO = ['treino', 'dieta', 'evolucao']
 const RESULTADOS_PAGAMENTO = ['sucesso', 'falha', 'pendente']
 const ORIGENS_VALIDAS = new Set([
@@ -202,15 +202,21 @@ export function construirCaminho(telaBruta, contexto = null) {
       return `/chat/${tipo}/${encodeURIComponent(contexto.id)}`
     }
     // /chat sem conversa não tem o que mostrar: a entrada natural é a
-    // lista de conversas em Amigos > Mensagens.
-    return '/amigos?aba=chats'
+    // lista de amigos (a conversa abre ao tocar no amigo; a aba
+    // Mensagens saiu em 17 dez 2026).
+    return '/amigos'
   }
+
+  // Clãs viraram aba dentro de Amigos (17 dez 2026): o nome de tela
+  // histórico 'grupos' continua aceito e cai em Amigos já com a aba
+  // Clãs aberta; links antigos /clas e /grupos redirecionam para cá.
+  if (tela === 'grupos') return '/amigos?aba=clas'
 
   if (tela === 'amigos') {
     const aba = ABAS_AMIGOS.includes(contexto?.abaAmigos)
       ? contexto.abaAmigos
-      : 'feed'
-    return aba === 'feed' ? '/amigos' : `/amigos?aba=${aba}`
+      : 'amigos'
+    return aba === 'amigos' ? '/amigos' : `/amigos?aba=${aba}`
   }
 
   // Evolução virou aba dentro do Treino (17 dez 2026): o nome de tela
@@ -384,10 +390,10 @@ export function analisarLocalizacao(pathname, busca) {
     }
     params.delete('tipo')
     params.delete('id')
-    params.set('aba', 'chats')
+    params.delete('aba')
     return resultadoRota({
       tela: 'amigos',
-      contexto: { abaAmigos: 'chats' },
+      contexto: { abaAmigos: 'amigos' },
       caminho: '/amigos',
       params,
       pathnameOriginal,
@@ -397,6 +403,21 @@ export function analisarLocalizacao(pathname, busca) {
 
   const tela = TELA_POR_CAMINHO[caminhoMinusculo]
   if (!tela) return resultadoNaoEncontrada(pathnameOriginal, buscaOriginal)
+
+  // Links antigos /clas e /grupos: redirecionam para Amigos com a aba
+  // Clãs aberta (a tela não existe mais sozinha).
+  if (tela === 'grupos') {
+    params.delete('aba')
+    params.set('aba', 'clas')
+    return resultadoRota({
+      tela: 'amigos',
+      contexto: { abaAmigos: 'clas' },
+      caminho: '/amigos',
+      params,
+      pathnameOriginal,
+      buscaOriginal,
+    })
+  }
 
   // Link antigo /evolucao: redireciona para o Treino com a aba
   // Evolução aberta (a tela não existe mais sozinha).
@@ -422,10 +443,12 @@ export function analisarLocalizacao(pathname, busca) {
     else params.set('aba', abaValida)
   }
   if (tela === 'amigos') {
+    // Aba antiga 'chats' (Mensagens, removida) e qualquer valor
+    // inválido caem na lista de amigos, a aba padrão.
     const aba = params.get('aba')
-    const abaValida = ABAS_AMIGOS.includes(aba) ? aba : 'feed'
+    const abaValida = ABAS_AMIGOS.includes(aba) ? aba : 'amigos'
     contexto = { abaAmigos: abaValida }
-    if (abaValida === 'feed') params.delete('aba')
+    if (abaValida === 'amigos') params.delete('aba')
     else params.set('aba', abaValida)
   }
 

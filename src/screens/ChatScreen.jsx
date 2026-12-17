@@ -214,9 +214,9 @@ export default function ChatScreen({ context, onNavigate }) {
 
   // Ler a conversa limpa o badge: marca como lidas as notificações
   // de mensagem DESTA conversa (origemId = chatId) ao abrir e sempre
-  // que uma nova chegar com a conversa aberta. Antes, só tocar na
-  // notificação ou abrir a aba Mensagens limpava — abrir o chat pelo
-  // amigo deixava o sininho/badge acesos.
+  // que uma nova chegar com a conversa aberta. Abrir o chat pelo amigo
+  // na lista também limpa o badge dele (a aba Mensagens saiu em
+  // 17 dez 2026; o badge mora na lista de amigos).
   useEffect(() => {
     if (!user?.uid || !chatIdFinal) return undefined
     return assinarNotificacoes(user.uid, (lista) => {
@@ -470,7 +470,7 @@ export default function ChatScreen({ context, onNavigate }) {
         ocultoPor: arrayUnion(user.uid)
       })
       toast.showToast('Conversa apagada só para você.', 'success')
-      onNavigate('amigos', { abaAmigos: 'chats' })
+      onNavigate('amigos', { abaAmigos: 'amigos' })
     } catch (e) {
       console.error('Erro ao apagar conversa:', e)
       toast.showToast('Não foi possível apagar a conversa.', 'error')
@@ -532,7 +532,7 @@ export default function ChatScreen({ context, onNavigate }) {
   return (
     <section className="space-y-4 flex flex-col h-[calc(100vh-160px)] fade-in">
       <div className="flex justify-between items-center gap-2 border-b border-gray-800 pb-2">
-        <button onClick={() => (tipo === 'grupo' ? onNavigate('grupos') : onNavigate('amigos', { abaAmigos: 'chats' }))} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
+        <button onClick={() => (tipo === 'grupo' ? onNavigate('grupos') : onNavigate('amigos', { abaAmigos: 'amigos' }))} className="shrink-0 text-xs text-brand flex items-center gap-1 font-bold">
           <ArrowLeft className="icone" aria-hidden="true" /> Voltar
         </button>
         <h2 className="flex-1 min-w-0 truncate text-center text-base font-bold text-brand">{tipo === 'grupo' ? `Clã: ${nome}` : `Chat com ${nomeExibido}`}</h2>

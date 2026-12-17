@@ -29,7 +29,7 @@ import Modal from '../components/Modal'
 import EstadoVazio from '../components/EstadoVazio'
 import { LogOut, Mail, MailOpen, Shield, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react'
 
-export default function GruposScreen({ onNavigate }) {
+export default function GruposScreen({ onNavigate, embutida = false }) {
   const { user, usuarioDados } = useAuth()
   const toast = useToast()
   
@@ -453,9 +453,12 @@ export default function GruposScreen({ onNavigate }) {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
-        <Shield className="icone" aria-hidden="true" /> Clãs & Grupos
-      </h2>
+      {/* Título grande some quando embutida na aba Clãs de Amigos */}
+      {!embutida && (
+        <h2 className="text-2xl font-bold text-brand flex items-center gap-2">
+          <Shield className="icone" aria-hidden="true" /> Clãs & Grupos
+        </h2>
+      )}
 
       {/* Convites recebidos para entrar em clãs */}
       {convitesVisiveis.length > 0 && (

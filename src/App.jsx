@@ -38,7 +38,6 @@ const TreinoScreen = lazyComRetry(() => import('./screens/TreinoScreen'));
 const RankingScreen = lazyComRetry(() => import('./screens/RankingScreen'));
 const PerfilPublicoScreen = lazyComRetry(() => import('./screens/PerfilPublicoScreen'));
 const AmigosScreen = lazyComRetry(() => import('./screens/AmigosScreen'));
-const GruposScreen = lazyComRetry(() => import('./screens/GruposScreen'));
 const ChatScreen = lazyComRetry(() => import('./screens/ChatScreen'));
 const AssistenteScreen = lazyComRetry(() => import('./screens/AssistenteScreen'));
 const CalendarioScreen = lazyComRetry(() => import('./screens/CalendarioScreen'));
@@ -86,14 +85,15 @@ import { lerCacheAbertura, usuarioProvisorioDoCache } from './utils/cacheAbertur
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
 // metas, alcançada a partir do Perfil, acende "Perfil"). Loja e
 // Ranking têm botão próprio e acendem eles mesmos; a Evolução virou
-// aba dentro do Treino, então acende "Treino". O chat não está no
-// mapa: resolve pelo contexto (grupo -> "Clãs", privado -> "Amigos").
+// aba dentro do Treino, então acende "Treino", e os Clãs viraram aba
+// dentro de Amigos, então acendem "Amigos". O chat (privado ou de
+// clã) também acende "Amigos", onde as duas conversas moram.
 const ABA_PARA_BOTTOM_NAV = {
   home: 'home',
   treinos: 'treinos',
   evolucao: 'treinos',
   amigos: 'amigos',
-  grupos: 'grupos',
+  grupos: 'amigos',
   perfil: 'perfil',
   'perfil-publico': 'perfil',
   ranking: 'ranking',
@@ -228,9 +228,9 @@ useEffect(() => {
   // Pré-carga em tempo ocioso das telas das abas principais: depois que
   // a Home já abriu e o celular está livre, baixa os chunks de Perfil,
   // Loja, Treino e Ranking para o toque na aba ser instantâneo
-  // (sem competir com o carregamento inicial). Amigos e Clãs ficam
-  // FORA de propósito: a tela de Amigos puxa a biblioteca de QR Code
-  // e as duas juntas somam ~75 KB que competiam com a rede/CPU do
+  // (sem competir com o carregamento inicial). Amigos fica FORA de
+  // propósito: a tela puxa a biblioteca de QR Code (e a aba Clãs, sob
+  // demanda) e somaria ~75 KB competindo com a rede/CPU do
   // celular logo após a abertura (relato de lentidão em 14 dez 2026).
   // Em conexão lenta ou economia de dados, nenhuma pré-carga roda.
   useEffect(() => {
@@ -372,13 +372,13 @@ useEffect(() => {
       return;
     }
 
-    // Amigos sem contexto é o Feed e Treino sem contexto é a aba
-    // Treino (ex.: toque na aba inferior já estando em Evolução):
-    // contexto explícito para a tela montada trocar de aba interna
-    // junto com a URL.
+    // Amigos sem contexto é a lista de amigos e Treino sem contexto é
+    // a aba Treino (ex.: toque na aba inferior já estando em Clãs ou
+    // Evolução): contexto explícito para a tela montada trocar de aba
+    // interna junto com a URL.
     const contextoPedido =
       aba === 'amigos' && !contexto
-        ? { abaAmigos: 'feed' }
+        ? { abaAmigos: 'amigos' }
         : aba === 'treinos' && !contexto
           ? { abaTreino: 'treino' }
           : contexto;
@@ -769,7 +769,6 @@ useEffect(() => {
         />
       )}
       {abaAtiva === 'amigos' && <AmigosScreen onNavigate={handleNavigate} context={navContext} />}
-      {abaAtiva === 'grupos' && <GruposScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'chat' && (
         <ChatScreen
           key={`${navContext?.tipo || ''}:${navContext?.id || ''}`}
@@ -793,9 +792,7 @@ useEffect(() => {
 
   const abaBottomNav =
     abaAtiva === 'chat'
-      ? navContext?.tipo === 'grupo'
-        ? 'grupos'
-        : 'amigos'
+      ? 'amigos'
       : ABA_PARA_BOTTOM_NAV[abaAtiva] || 'home';
 
   return shellLogado(conteudo, abaBottomNav);
