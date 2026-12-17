@@ -564,6 +564,18 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
         </svg>
         Entrar com Google
       </button>
+
+      <p className="text-[11px] text-gray-500 text-center leading-relaxed pt-1">
+        Ao entrar ou criar sua conta, você concorda com os{' '}
+        <a href="/termos" className="text-gray-300 underline hover:text-brand">
+          Termos de Uso
+        </a>{' '}
+        e a{' '}
+        <a href="/privacidade" className="text-gray-300 underline hover:text-brand">
+          Política de Privacidade
+        </a>
+        .
+      </p>
     </section>
   )
 }

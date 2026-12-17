@@ -50,6 +50,7 @@ const DuelosScreen = lazyComRetry(() => import('./screens/DuelosScreen'));
 const LojaScreen = lazyComRetry(() => import('./screens/LojaScreen'));
 const ConviteScreen = lazyComRetry(() => import('./screens/ConviteScreen'));
 const AdminScreen = lazyComRetry(() => import('./screens/AdminScreen'));
+const DocumentoLegalScreen = lazyComRetry(() => import('./screens/DocumentoLegalScreen'));
 import BottomNav from './components/BottomNav';
 import BannerOffline from './components/BannerOffline';
 // Extras do shell logado (sino de notificações, tutorial de primeiro
@@ -710,6 +711,18 @@ useEffect(() => {
   if (rota.tipo === 'nao-encontrada') {
     const conteudo = (
       <NaoEncontradaScreen onNavigate={handleNavigate} logado={Boolean(usuarioReal)} />
+    );
+    return usuarioReal ? shellLogado(conteudo, null) : shellVisitante(conteudo);
+  }
+
+  // Documentos legais públicos (/privacidade e /termos, 17 dez
+  // 2026): abrem sem login pelo link direto e também de dentro do
+  // app (Perfil → Menu), mantendo o shell de quem está logado.
+  if (abaAtiva === 'privacidade' || abaAtiva === 'termos') {
+    const conteudo = (
+      <Suspense fallback={<p className="animate-pulse text-lg font-bold text-center py-8">A carregar Gym Wars...</p>}>
+        <DocumentoLegalScreen tipo={abaAtiva} onNavigate={handleNavigate} />
+      </Suspense>
     );
     return usuarioReal ? shellLogado(conteudo, null) : shellVisitante(conteudo);
   }

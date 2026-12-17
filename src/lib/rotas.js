@@ -31,6 +31,10 @@ export const ROTAS_POR_TELA = {
   convite: '/convite',
   admin: '/admin',
   entrar: '/entrar',
+  // Documentos legais públicos (17 dez 2026): acessíveis sem login,
+  // com link compartilhável direto.
+  privacidade: '/privacidade',
+  termos: '/termos',
 }
 
 const ALIASES_TELA = {
@@ -66,6 +70,8 @@ const TELA_POR_CAMINHO = {
   '/convite': 'convite',
   '/admin': 'admin',
   '/entrar': 'entrar',
+  '/privacidade': 'privacidade',
+  '/termos': 'termos',
 }
 
 const ABAS_AMIGOS = ['feed', 'amigos', 'clas']
@@ -459,7 +465,7 @@ export function analisarLocalizacao(pathname, busca) {
     params,
     pathnameOriginal,
     buscaOriginal,
-    publica: tela === 'entrar',
+    publica: tela === 'entrar' || tela === 'privacidade' || tela === 'termos',
   })
 }
 

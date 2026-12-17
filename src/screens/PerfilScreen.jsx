@@ -9,7 +9,7 @@ import { useTravarRolagemFundo } from '../hooks/useTravarRolagemFundo'
 import { uploadFotoUsuario } from '../utils/photoStorage'
 import { updateProfile } from 'firebase/auth'
 import { auth } from '../firebase'
-import { Pencil, Swords, Ban, Bell, Bot, Brain, Calendar, CalendarCheck, CalendarDays, Camera, ChartColumn, Check, CircleHelp, Coins, Download, Dumbbell, Ellipsis, Flame, HeartPulse, ListChecks, LoaderCircle, LogOut, Medal, Menu, Share2, ShieldCheck, ShieldHalf, Store, Target, Trophy, UserPlus, Users, WandSparkles, X } from 'lucide-react'
+import { Pencil, Swords, Ban, Bell, Bot, Brain, Calendar, CalendarCheck, CalendarDays, Camera, ChartColumn, Check, CircleHelp, Coins, Download, Dumbbell, Ellipsis, FileText, Flame, HeartPulse, ListChecks, LoaderCircle, LogOut, Medal, Menu, Share2, ShieldCheck, ShieldHalf, Store, Target, Trophy, UserPlus, Users, WandSparkles, X } from 'lucide-react'
 import { normalizarNickname, validarNickname, verificarNicknameDisponivel } from '../utils/nickname'
 import { buscarItemPorId, equiparItem, desequiparItem, itemEquipadoPorTipo, corNickname, bannerEquipado, estiloFundoBanner, ITENS_LOJA, TIPOS_EQUIPAVEIS, TIPOS_ITEM, ROTULO_ORIGINAL } from '../utils/loja'
 import { nomeExibicao } from '../utils/firestoreHelpers'
@@ -669,6 +669,8 @@ export default function PerfilScreen({ onNavigate }) {
             { id: 'fotos', label: 'Fotos de Evolução', Icone: Camera },
             { id: 'calendario', label: 'Calendário', Icone: Calendar },
             { id: 'como-funciona', label: 'Como funciona', Icone: CircleHelp },
+            { id: 'privacidade', label: 'Privacidade', Icone: ShieldCheck },
+            { id: 'termos', label: 'Termos de Uso', Icone: FileText },
             // Instalar na tela inicial (PWA): só aparece quando dá para
             // instalar e some depois de instalado.
             ...(mostrarInstalar
