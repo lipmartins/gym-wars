@@ -8,7 +8,7 @@
 // Controlador: Filipe Manoel Martins de Souza (pessoa física).
 // Encarregado de dados: o próprio controlador, pelo mesmo e-mail.
 
-export const EMAIL_CONTATO = 'martins.lipbnh@gmail.com'
+export const EMAIL_CONTATO = 'gymwars.app@gmail.com'
 
 export const POLITICA_PRIVACIDADE = {
   titulo: 'Política de Privacidade',
@@ -20,7 +20,7 @@ export const POLITICA_PRIVACIDADE = {
       titulo: '1. Quem é o controlador dos dados',
       paragrafos: [
         'Controlador: Filipe Manoel Martins de Souza, pessoa física, responsável pelo Gym Wars.',
-        'Encarregado de dados (DPO): o próprio controlador. Para qualquer assunto de privacidade, escreva para martins.lipbnh@gmail.com.',
+        'Encarregado de dados (DPO): o próprio controlador. Para qualquer assunto de privacidade, escreva para gymwars.app@gmail.com.',
       ],
     },
     {
@@ -82,7 +82,7 @@ export const POLITICA_PRIVACIDADE = {
       titulo: '8. Os seus direitos (LGPD, art. 18)',
       paragrafos: [
         'Você pode, a qualquer momento: confirmar se tratamos os seus dados e pedir acesso a eles; corrigir dados incompletos ou desatualizados; pedir a anonimização, o bloqueio ou a exclusão de dados desnecessários ou tratados em desconformidade com a LGPD; pedir a portabilidade dos dados; pedir a exclusão dos dados tratados com o seu consentimento; revogar o consentimento; e pedir informações sobre com quem compartilhamos os dados.',
-        'Para exercer qualquer direito, incluindo a exclusão da conta, escreva para martins.lipbnh@gmail.com a partir do e-mail da sua conta. Responderemos em até 15 dias. Podemos pedir uma confirmação de identidade antes de atender ao pedido, para proteger a sua conta.',
+        'Para exercer qualquer direito, incluindo a exclusão da conta, escreva para gymwars.app@gmail.com a partir do e-mail da sua conta. Responderemos em até 15 dias. Podemos pedir uma confirmação de identidade antes de atender ao pedido, para proteger a sua conta.',
         'Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).',
       ],
     },
@@ -107,7 +107,7 @@ export const POLITICA_PRIVACIDADE = {
     {
       titulo: '12. Contato',
       paragrafos: [
-        'Dúvidas sobre privacidade ou pedidos sobre os seus dados: martins.lipbnh@gmail.com.',
+        'Dúvidas sobre privacidade ou pedidos sobre os seus dados: gymwars.app@gmail.com.',
       ],
     },
   ],
@@ -155,7 +155,7 @@ export const TERMOS_DE_USO = {
       titulo: '5. Compras e pagamentos',
       paragrafos: [
         'As compras de moedas são processadas pelo Mercado Pago, nas condições de pagamento exibidas no momento da compra (Pix, cartão ou outros meios disponíveis). O pagamento acontece no ambiente do Mercado Pago; não armazenamos dados do seu cartão, conta bancária ou Pix.',
-        'Após a confirmação do pagamento, as moedas são creditadas na sua conta. Se houver atraso ou se você pagou e as moedas não foram creditadas, escreva para martins.lipbnh@gmail.com: corrigiremos o crédito ou devolveremos o valor, conforme o caso.',
+        'Após a confirmação do pagamento, as moedas são creditadas na sua conta. Se houver atraso ou se você pagou e as moedas não foram creditadas, escreva para gymwars.app@gmail.com: corrigiremos o crédito ou devolveremos o valor, conforme o caso.',
         'Moedas já utilizadas não são reembolsáveis, salvo disposição legal em contrário. Em caso de arrependimento em até 7 dias da compra (art. 49 do Código de Defesa do Consumidor), fale conosco antes de gastar as moedas.',
       ],
     },
@@ -190,7 +190,7 @@ export const TERMOS_DE_USO = {
     {
       titulo: '10. Encerramento e exclusão da conta',
       paragrafos: [
-        'Você pode pedir a exclusão da sua conta a qualquer momento escrevendo para martins.lipbnh@gmail.com a partir do e-mail da conta. Ao excluir, você perde XP, moedas e itens, que não poderão ser recuperados, observados os prazos da Política de Privacidade.',
+        'Você pode pedir a exclusão da sua conta a qualquer momento escrevendo para gymwars.app@gmail.com a partir do e-mail da conta. Ao excluir, você perde XP, moedas e itens, que não poderão ser recuperados, observados os prazos da Política de Privacidade.',
         'Podemos suspender ou excluir contas que violem estes termos.',
       ],
     },
@@ -203,7 +203,7 @@ export const TERMOS_DE_USO = {
     {
       titulo: '12. Contato',
       paragrafos: [
-        'Dúvidas, suporte e solicitações: martins.lipbnh@gmail.com.',
+        'Dúvidas, suporte e solicitações: gymwars.app@gmail.com.',
       ],
     },
   ],
