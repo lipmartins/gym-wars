@@ -34,7 +34,6 @@ const CAMPOS_RESUMO = [
   'xpTemporada',
   'mesTemporada',
   'xpMensal',
-  'mesMensal',
   'streak',
   'dataUltimoCheckin',
   'checkinsTotal',
@@ -52,6 +51,15 @@ export function montarResumo(uid, perfil) {
   for (const campo of CAMPOS_RESUMO) {
     if (perfil[campo] !== undefined) resumo[campo] = perfil[campo]
   }
+  // Mês do xpMensal: no perfil o campo é `mesXp` (utils/xp.js) — antes
+  // esta lista procurava `mesMensal` no perfil, campo inexistente, e o
+  // resumo nunca carregava o mês. A CHAVE gravada no resumo continua
+  // `mesMensal` porque é o nome que as regras atuais de resumos/{uid}
+  // aceitam (hasOnly em firestore.rules): gravar `mesXp` seria negado
+  // em silêncio e congelaria o resumo inteiro. Quem lê aceita os dois
+  // nomes; renomear a chave de verdade exige publicar a regra nova
+  // junto com o cliente.
+  if (perfil.mesXp !== undefined) resumo.mesMensal = perfil.mesXp
   if (typeof resumo.photoURL === 'string' && resumo.photoURL.length > TETO_PHOTO_URL) {
     delete resumo.photoURL
   }

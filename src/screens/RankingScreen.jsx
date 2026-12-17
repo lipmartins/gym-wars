@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { calcularProgressoRPG } from '../lib/constants'
+import { calcularProgressoRPG, currentMonthKey } from '../lib/constants'
 import { deduplicarUsuarios, nomeExibicao } from '../utils/firestoreHelpers'
 import { buscarResumosPorListaIds, carregarRankingResumos } from '../utils/resumoPerfil'
 import {
@@ -338,7 +338,7 @@ export default function RankingScreen({ onNavigate }) {
                   {/* Liga mensal do próprio usuário (XP do mês corrente) */}
                   {isMe && (
                     <div className="mt-1">
-                      <LigaBadge xpMensal={d.xpMensal || 0} />
+                      <LigaBadge xpMensal={(d.mesXp ?? d.mesMensal) === currentMonthKey() ? d.xpMensal || 0 : 0} />
                     </div>
                   )}
                 </div>

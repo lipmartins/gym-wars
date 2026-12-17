@@ -4,7 +4,7 @@ import { signOut } from 'firebase/auth'
 import { db, auth } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { calcularProgressoRPG, NOMES_MESES } from '../lib/constants'
+import { calcularProgressoRPG, NOMES_MESES, currentMonthKey } from '../lib/constants'
 import { nomeExibicao } from '../utils/firestoreHelpers'
 import { notificarConviteAmizade } from '../utils/notificacoes'
 import { resolverUidPorNickname } from '../utils/convites'
@@ -245,7 +245,9 @@ export default function PerfilPublicoScreen({ context, onNavigate }) {
   const rpg = calcularProgressoRPG(perfil.xp || 0)
   const xp = perfil.xp || 0
   const xpTemporada = perfil.xpTemporada || 0
-  const xpMensal = perfil.xpMensal || 0
+  // Na virada do mês, xpMensal guardado ainda é do mês passado até o
+  // próximo ganho de XP zerar (mesXp !== mês corrente): exibir 0.
+  const xpMensal = perfil.mesXp === currentMonthKey() ? perfil.xpMensal || 0 : 0
   const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
 
   // Itens equipados da Loja (por tipo): título, moldura, banner e cor

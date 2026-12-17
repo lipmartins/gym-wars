@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { calcularProgressoRPG, NOMES_MESES, isAdminUid } from '../lib/constants'
+import { calcularProgressoRPG, NOMES_MESES, isAdminUid, currentMonthKey } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LigaBadge from '../components/LigaBadge'
 import Tutorial from '../components/Tutorial'
@@ -246,8 +246,10 @@ export default function PerfilScreen({ onNavigate }) {
     )
   }
 
-  // Liga mensal: XP do mês corrente (xpMensal; ausência = 0).
-  const xpMensal = usuarioDados?.xpMensal || 0
+  // Liga mensal: XP do mês corrente. Na virada do mês, xpMensal só é
+  // zerado no próximo ganho de XP (utils/xp.js) — até lá, mesXp ainda é
+  // o mês passado e o valor guardado NÃO é deste mês: exibir 0.
+  const xpMensal = usuarioDados?.mesXp === currentMonthKey() ? usuarioDados?.xpMensal || 0 : 0
   const nomeMesAtual = NOMES_MESES[new Date().getMonth()].toLowerCase()
 
   // Liga do mês anterior: esta tela não a exibe; a derivação a partir

@@ -84,7 +84,12 @@ export default function MetasScreen({ onNavigate }) {
       return
     }
     setPassosInput('')
-    if (res.metaConcluida && res.xpGanho) {
+    if (res.erroMeta) {
+      // Passos salvaram, mas concluir a meta (e o XP) falhou: avisar em
+      // vez de mostrar só sucesso. Salvar de novo tenta concluir outra
+      // vez (cumprirMeta é idempotente, não duplica XP).
+      toast.showToast('Passos salvos, mas a meta de 10.000 passos não concluiu. Salve de novo para tentar concluir.', 'error')
+    } else if (res.metaConcluida && res.xpGanho) {
       toast.showToast(`Meta de 10.000 passos concluída! +${res.xpGanho} XP`, 'success')
       if (res.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
     } else if (res.metaConcluida) {
@@ -124,7 +129,9 @@ export default function MetasScreen({ onNavigate }) {
       `Sincronização beta: +${res.passosDetectados} passos detectados. Total hoje: ${salvo.total.toLocaleString('pt-BR')}`,
       'success'
     )
-    if (salvo.metaConcluida && salvo.xpGanho) {
+    if (salvo.erroMeta) {
+      toast.showToast('Passos salvos, mas a meta de 10.000 passos não concluiu. Salve os passos de novo para tentar concluir.', 'error')
+    } else if (salvo.metaConcluida && salvo.xpGanho) {
       toast.showToast(`Meta de 10.000 passos concluída! +${salvo.xpGanho} XP`, 'success')
       if (salvo.bonus) toast.showToast('Dia perfeito! +15 XP de bônus', 'success')
     }

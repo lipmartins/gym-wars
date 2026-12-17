@@ -25,10 +25,9 @@ export { segundaDaSemana, semanaId, diasDaSemana, semanaAnteriorId } from './sem
  * (`uid === auth.currentUser.uid`); (b) os incrementos são validados e
  * limitados ao que uma ação honesta gera (no máximo 1 check-in e 50 XP
  * por chamada — o maior ganho honesto de uma única ação é o check-in);
- * (c) há um teto por dia no cliente (no máximo 200 XP/dia — check-in 50
- * + metas 95 + bônus dia perfeito 15 + missão 10 + bônus de duelo 30 —
- * e 1 check-in/dia); (d) a escrita vai SEMPRE para a semana corrente,
- * exceto quando o chamador passa `semanaId` explícita — usada SÓ pelo
+ * (c) há um teto por dia no cliente (no máximo 235 XP/dia registrados —
+ * ver a conta em MAX_XP_POR_DIA — e 1 check-in/dia); (d) a escrita
+ * vai SEMPRE para a semana corrente, exceto quando o chamador passa `semanaId` explícita — usada SÓ pelo
  * encerramento de duelo (AL-5), que credita o bônus na semana do duelo;
  * a semana explícita precisa ser uma segunda-feira válida, nunca futura.
  * Tudo isso é defesa no cliente: a trava definitiva precisa estar nas
@@ -43,9 +42,15 @@ export { segundaDaSemana, semanaId, diasDaSemana, semanaAnteriorId } from './sem
 // máximo 20 XP por chamada, o bônus de duelo 30 XP.
 export const MAX_XP_POR_ACAO = 50
 export const MAX_CHECKINS_POR_ACAO = 1
-// Maior total honesto de UM dia: check-in 50 + 9 metas diárias 95 +
-// bônus "Dia perfeito" 15 + missão surpresa 10 + bônus de duelo 30.
-export const MAX_XP_POR_DIA = 200
+// Maior total honesto REGISTRADO num dia: check-in 50 + 9 metas
+// diárias 95 + bônus "Dia perfeito" 15 + missão surpresa 10 + missão
+// semanal da IA 30 + peso da semana 5 = 205. O bônus de duelo (+30)
+// entra na conta (235) porque o resgate/encerramento pode cair no
+// MESMO dia de um dia completo, e esta escrita conta no acumulado do
+// dia do registro mesmo creditando a semana do duelo — sem os +30, o
+// bônus seria descartado em silêncio justamente no dia perfeito. (O
+// teto antigo, 200, incluía o duelo mas esquecia missão IA + peso.)
+export const MAX_XP_POR_DIA = 235
 export const MAX_CHECKINS_POR_DIA = 1
 
 // Totais já registrados nesta sessão, por uid+dia — base do teto diário
@@ -103,34 +108,47 @@ export async function registrarAcaoSemanal(uid, { checkins = 0, xp = 0 } = {}, {
     }
     id = semanaExplicita
   }
-  try {
-    // Objeto aninhado de verdade: no setDoc, chave com ponto
-    // ('participantes.<uid>.xp') vira campo LITERAL com esse nome, não
-    // caminho aninhado (só o updateDoc interpreta ponto como caminho).
-    // Era por isso que o placar semanal ficava sempre zerado: a escrita
-    // era negada pelas regras (chaves fora de semanaInicio/participantes)
-    // e o erro morria no console. Com merge:true, o Firestore mescla o
-    // mapa participantes sem apagar as linhas dos outros.
-    await setDoc(
-      doc(db, 'desafios_semanais', id),
-      {
-        semanaInicio: id,
-        participantes: {
-          [uid]: {
-            checkins: increment(checkinsValidos),
-            xp: increment(xpValido),
+  // Escrita com UMA nova tentativa após falha (espera curta): sem isso,
+  // uma falha transitória de rede/regras apagava o registro da semana
+  // (e do duelo) para sempre, em silêncio. Continua fire-and-forget:
+  // nunca lança para quem chama nem bloqueia a UI (quem chama não
+  // espera esta promessa, ou espera sem travar a tela).
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      // Objeto aninhado de verdade: no setDoc, chave com ponto
+      // ('participantes.<uid>.xp') vira campo LITERAL com esse nome, não
+      // caminho aninhado (só o updateDoc interpreta ponto como caminho).
+      // Era por isso que o placar semanal ficava sempre zerado: a escrita
+      // era negada pelas regras (chaves fora de semanaInicio/participantes)
+      // e o erro morria no console. Com merge:true, o Firestore mescla o
+      // mapa participantes sem apagar as linhas dos outros.
+      await setDoc(
+        doc(db, 'desafios_semanais', id),
+        {
+          semanaInicio: id,
+          participantes: {
+            [uid]: {
+              checkins: increment(checkinsValidos),
+              xp: increment(xpValido),
+            },
           },
         },
-      },
-      { merge: true }
-    )
-    // Só soma no acumulado do dia depois da escrita bem-sucedida.
-    _totaisDoDia.set(chaveDia, {
-      checkins: acumulado.checkins + checkinsValidos,
-      xp: acumulado.xp + xpValido,
-    })
-  } catch (err) {
-    console.error('Erro ao registrar ação no desafio semanal:', err)
+        { merge: true }
+      )
+      // Só soma no acumulado do dia depois da escrita bem-sucedida
+      // (uma vez só, mesmo que tenha precisado da 2ª tentativa).
+      _totaisDoDia.set(chaveDia, {
+        checkins: acumulado.checkins + checkinsValidos,
+        xp: acumulado.xp + xpValido,
+      })
+      return
+    } catch (err) {
+      if (tentativa === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 800))
+      } else {
+        console.error('Erro ao registrar ação no desafio semanal (após 2 tentativas):', err)
+      }
+    }
   }
 }
 
