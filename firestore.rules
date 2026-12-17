@@ -18,7 +18,9 @@
 //    (CR-1, dez/2026; apertado em 14 dez 2026): XP/xpTemporada no máximo
 //    +50 por escrita (o check-in, maior ganho legítimo numa escrita só);
 //    moedas só crescem junto com o XP (1:1, mesmo teto) e só caem numa
-//    compra ou presente (no máximo 1.500, o preço do item mais caro);
+//    compra ou presente (no máximo 20.000 por escrita — teto elevado
+//    em 17 dez 2026 a pedido de Filipe; o item mais caro hoje custa
+//    1.500, o teto alto é para itens premium futuros);
 //    atributos no máximo força +10 / resistência +5 / disciplina +3 por
 //    escrita (valores do check-in); checkinsTotal +1 por escrita; streak
 //    +1 ou recomeço em 1. Itens da loja só entram em itensComprados pelo
@@ -680,8 +682,8 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       }
 
       // Moedas: só crescem junto com o XP (1:1, mesmo teto de +50) e só
-      // caem numa compra ou presente (no máximo 1.500, o preço do item
-      // mais caro). O crédito do Mercado Pago é feito pelo servidor
+      // caem numa compra ou presente (no máximo 20.000 por escrita,
+      // teto elevado em 17 dez 2026 a pedido de Filipe). O crédito do Mercado Pago é feito pelo servidor
       // (Admin SDK) e não passa por estas regras.
       // FUNC-3 (carve-out): quando a lista de conquistas cresce, permite
       // +50 moedas por conquista nova (1..8), SEM ganho de XP
@@ -707,7 +709,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
         // custavam orçamento de avaliação em toda escrita com moedas e,
         // somados ao resto do caminho de compra, estouravam o limite de
         // 1000 expressões das regras (bug da caixa, 11 dez 2026).
-        return (dMoedas >= -1500 && dMoedas <= 50 && dMoedas <= deltaNum('xp'))
+        return (dMoedas >= -20000 && dMoedas <= 50 && dMoedas <= deltaNum('xp'))
           || moedasBonusValido(dMoedas);
       }
 
@@ -757,7 +759,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
 
       // FUNC-7 — caixas misteriosas abertas: inteiro >= 0, delta 0 ou +1
       // por escrita. A abertura (+1, -300 moedas, +1 item) passa em
-      // moedasValido (queda de até 1.500) e no ramo da caixa em
+      // moedasValido (queda de até 20.000) e no ramo da caixa em
       // compraValida().
       function caixasAbertasValido() {
         let novo = request.resource.data.get('caixasAbertas', 0);
