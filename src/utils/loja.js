@@ -255,7 +255,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickman',
     descricao: 'Um Stickman musculoso fazendo bíceps — só para os mais fortes.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -267,7 +267,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickman Agachamento',
     descricao: 'Agachamento pesado, estilo Stickman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -279,7 +279,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickman Supino',
     descricao: 'Supino reto com tudo, estilo Stickman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -291,7 +291,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickman Terra',
     descricao: 'Levantamento terra pesado, estilo Stickman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -303,7 +303,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickwoman Agachamento',
     descricao: 'Agachamento pesado, estilo Stickwoman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -315,7 +315,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickwoman Barra',
     descricao: 'Força total na barra, estilo Stickwoman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -327,7 +327,7 @@ export const ITENS_LOJA = [
     tipo: 'banner',
     nome: 'Banner Stickwoman Desenvolvimento',
     descricao: 'Desenvolvimento com halteres, estilo Stickwoman.',
-    preco: 1500,
+    preco: 1000,
     icone: 'dumbbell',
     cor: '#00FF87',
     gradiente: 'linear-gradient(135deg, #0D0E15 0%, #14532d 60%, #00FF87 100%)',
@@ -476,6 +476,21 @@ export const ITENS_LOJA = [
     preco: 150,
     icone: '✨',
     cor: '#c084fc',
+  },
+  // --- Item vitrine premium (17 dez 2026) ---
+  // Ancora o pacote de 5.000 moedas: custa 7.500, entao pede o pacote
+  // grande + saldo/jogo (ou dois pacotes). Fica FORA do pool da oferta
+  // do dia (sem desconto de 20%) e fora do pool da caixa misteriosa
+  // (ver PRECO_MAX_CAIXA). Preco sincronizado nas regras
+  // (compraValida, ramo cobranca == 7500).
+  {
+    id: 'moldura-coroa-campeao',
+    tipo: 'moldura',
+    nome: 'Coroa do Campeão',
+    descricao: 'Moldura dourada exclusiva de quem manda na academia. Item premium.',
+    preco: 7500,
+    icone: 'crown',
+    cor: '#f59e0b',
   },
 ]
 
@@ -738,7 +753,7 @@ export async function comprarEscudo(uid) {
 // em viradas de mês curto (ex.: 28/fev → 1/mar salta 4) — isso não
 // importa: o que vale é que a mesma data dá sempre o mesmo item, no
 // cliente e nas regras. Todos os preços são múltiplos de 25, então
-// 20% off sempre dá inteiro (150→120, 1500→1200).
+// 20% off sempre dá inteiro (150→120, 1000→800).
 export const POOL_ITEM_DO_DIA = [
   'titulo-novato-ouro', 'titulo-guerreiro-academia', 'titulo-lenda-ferro',
   'titulo-imortal-gym', 'moldura-bronze', 'moldura-prata', 'moldura-ouro',
@@ -838,11 +853,16 @@ export async function comprarItemComDesconto(uid, itemId) {
 }
 
 // --- Caixa Misteriosa (FUNC-7) ---
-// Sorteia um item aleatório do catálogo (os 43 itens) que o usuário
-// ainda NÃO tem. Não é item de ITENS_LOJA nem pode ser presenteada.
+// Sorteia um item aleatório do catálogo que o usuário ainda NÃO tem,
+// só entre itens de até PRECO_MAX_CAIXA moedas (17 dez 2026): banners
+// stickman (1.000) e o item premium (7.500) ficam fora, para o prêmio
+// máximo ficar proporcional aos 300 da caixa (hoje o maior sorteável
+// é 600). As regras espelham a exclusão no ramo da caixa em
+// compraValida(). Não é item de ITENS_LOJA nem pode ser presenteada.
 // O sorteio é no cliente (a proteção real exigiria Cloud Function —
 // ver o ramo da caixa em compraValida() nas regras).
 export const PRECO_CAIXA_MISTERIOSA = 300
+export const PRECO_MAX_CAIXA = 900
 
 /**
  * Abre uma caixa misteriosa: desconta 300 moedas, sorteia um item
@@ -872,9 +892,9 @@ export async function abrirCaixaMisteriosa(uid) {
       }
 
       const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
-      const elegiveis = ITENS_LOJA.filter((item) => !comprados.includes(item.id))
+      const elegiveis = ITENS_LOJA.filter((item) => item.preco <= PRECO_MAX_CAIXA && !comprados.includes(item.id))
       if (elegiveis.length === 0) {
-        return { sucesso: false, erro: 'Você já tem todos os itens!' }
+        return { sucesso: false, erro: 'Você já tem todos os itens da caixa!' }
       }
 
       const sorteado = elegiveis[Math.floor(Math.random() * elegiveis.length)]

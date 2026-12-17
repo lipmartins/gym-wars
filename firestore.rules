@@ -871,7 +871,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           + 'emote-fogo,emote-raio,emote-bravo,emote-trofeu,emote-coroa,'
           + 'titulo-rainha-do-ferro,titulo-deusa-do-gym,moldura-rosa,'
           + 'moldura-lilas,banner-rosa-choque,banner-lilas,cor-nick-rosa,'
-          + 'cor-nick-lilas,emote-coracao,emote-flor,emote-brilho')
+          + 'cor-nick-lilas,emote-coracao,emote-flor,emote-brilho,moldura-coroa-campeao')
           .split(',');
       }
 
@@ -924,13 +924,13 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           id == 'banner-fogo' ? 300 :
           id == 'banner-oceano' ? 400 :
           id == 'banner-neon' ? 600 :
-          id == 'banner-stickman-biceps' ? 1500 :
-          id == 'banner-stickman-agachamento' ? 1500 :
-          id == 'banner-stickman-supino' ? 1500 :
-          id == 'banner-stickman-terra' ? 1500 :
-          id == 'banner-stickwoman-agachamento' ? 1500 :
-          id == 'banner-stickwoman-barra' ? 1500 :
-          id == 'banner-stickwoman-desenvolvimento' ? 1500 :
+          id == 'banner-stickman-biceps' ? 1000 :
+          id == 'banner-stickman-agachamento' ? 1000 :
+          id == 'banner-stickman-supino' ? 1000 :
+          id == 'banner-stickman-terra' ? 1000 :
+          id == 'banner-stickwoman-agachamento' ? 1000 :
+          id == 'banner-stickwoman-barra' ? 1000 :
+          id == 'banner-stickwoman-desenvolvimento' ? 1000 :
           id == 'cor-nick-dourado' ? 150 :
           id == 'cor-nick-vermelho' ? 250 :
           id == 'cor-nick-azul' ? 350 :
@@ -988,7 +988,8 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
                 || (cobranca == 450 && adicionados.difference(['moldura-ouro', 'titulo-deusa-do-gym', 'moldura-lilas'].toSet()).size() == 0)
                 || (cobranca == 500 && adicionados.difference(['titulo-imortal-gym', 'cor-nick-roxo', 'banner-lilas'].toSet()).size() == 0)
                 || (cobranca == 600 && adicionados.difference(['moldura-diamante', 'tema-neon', 'banner-neon'].toSet()).size() == 0)
-                || (cobranca == 1500 && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento'].toSet()).size() == 0)
+                || (cobranca == 1000 && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento'].toSet()).size() == 0)
+                || (cobranca == 7500 && adicionados.difference(['moldura-coroa-campeao'].toSet()).size() == 0)
               ))
               || (cobranca == 750 && adicionados.difference(['titulo-lenda-ferro', 'moldura-ouro', 'tema-fogo'].toSet()).size() == 0)
               || (cobranca == 1300 && adicionados.difference(['titulo-imortal-gym', 'moldura-diamante', 'tema-neon'].toSet()).size() == 0)
@@ -1002,7 +1003,11 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
               // direto. A proteção real exigiria Cloud Function.
               || (adicionados.size() == 1 && cobranca == 300
                   && deltaNum('caixasAbertas') == 1
-                  && adicionados.hasAny(idsCatalogo()))
+                  && adicionados.hasAny(idsCatalogo())
+                  // Pool da caixa só até 900 moedas (17 dez 2026):
+                  // banners stickman (1.000) e premium (7.500) fora —
+                  // espelha PRECO_MAX_CAIXA em src/utils/loja.js.
+                  && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento', 'moldura-coroa-campeao'].toSet()).size() == 1)
               // Exclusivos de Sábado — ver compraSabadoValida(). A
               // guarda de preço vem antes: compra comum que casa num
               // ramo acima nem chega aqui (curto-circuito do ||), e a
@@ -1078,7 +1083,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           && cobranca == (precoOntem / 5) * 4;
       }
 
-      // itensComprados: no máximo 300 itens (catálogo fixo tem 42; o
+      // itensComprados: no máximo 300 itens (catálogo fixo tem 43; o
       // teto subiu de 100 com os Exclusivos de Sábado — 12 itens
       // novos por semana encheriam 100 em ~5 sábados de colecionador),
       // e qualquer adição tem que ser uma compra válida (ver
