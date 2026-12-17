@@ -1025,7 +1025,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           // guarda de preço (figurinha custa no máximo 250) evita
           // pagar o custo da conferência nas outras compras.
           && (cobranca > 250 || adicionados.size() == 0
-              || figurinhaDaSemanaValida(adicionados));
+              || figurinhaDaSemanaValida(adicionados)));
       }
 
       // Figurinhas da semana (17 dez 2026): 18 figurinhas em 3 grupos
