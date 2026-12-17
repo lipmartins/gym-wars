@@ -1,8 +1,9 @@
 import React from 'react'
-import { Dumbbell, House, ShieldHalf, Target, Trophy, User, Users } from 'lucide-react'
+import { Dumbbell, House, ShieldHalf, ShoppingBag, Trophy, User, Users } from 'lucide-react'
 
-// Menu inferior: Início (onde fica o check-in diário) + os 5 atalhos
-// do vídeo antigo (Perfil, Evolução, Treino, Amigos e Clãs).
+// Menu inferior: Início (onde fica o check-in diário) + Perfil, Loja,
+// Treino, Ranking, Amigos e Clãs. A Evolução saiu do menu em 17 dez 2026
+// (pedido de Filipe: Loja mais visível) e virou aba dentro do Treino.
 // A aba Início existia antes e foi removida no layout e3f66e1, deixando
 // como único caminho à Home o título "Gym Wars" no topo — que NÃO é
 // fixo e some ao rolar a tela. Resultado: em telas longas como o Perfil,
@@ -13,7 +14,7 @@ export default function BottomNav({ abaAtiva, onNavigate }) {
   const abas = [
     { id: 'home', label: 'Início', icon: House },
     { id: 'perfil', label: 'Perfil', icon: User },
-    { id: 'evolucao', label: 'Evolução', icon: Target },
+    { id: 'loja', label: 'Loja', icon: ShoppingBag },
     { id: 'treinos', label: 'Treino', icon: Dumbbell },
     { id: 'ranking', label: 'Ranking', icon: Trophy },
     { id: 'amigos', label: 'Amigos', icon: Users },

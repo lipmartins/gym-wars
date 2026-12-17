@@ -33,7 +33,7 @@ import { mesclarHistoricoPeso, resumirPeso, formatarPeso, formatarVariacaoPeso }
 import GraficoPeso from '../components/GraficoPeso'
 import EstadoVazio from '../components/EstadoVazio'
 
-export default function EvolucaoScreen({ onNavigate }) {
+export default function EvolucaoScreen({ onNavigate, embutida = false }) {
   const { usuarioDados, user } = useAuth()
   const toast = useToast()
 
@@ -238,13 +238,15 @@ export default function EvolucaoScreen({ onNavigate }) {
 
   return (
     <section className="space-y-4 pb-10 fade-in">
-      {/* Voltar */}
-      <button
-        onClick={() => onNavigate && onNavigate('perfil')}
-        className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" /> Voltar para o perfil
-      </button>
+      {/* Voltar (some quando embutida na aba Evolução do Treino) */}
+      {!embutida && (
+        <button
+          onClick={() => onNavigate && onNavigate('perfil')}
+          className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" /> Voltar para o perfil
+        </button>
+      )}
 
       {/* Cabeçalho + aviso de privacidade */}
       <div className="bg-cardBg p-4 rounded-2xl border border-gray-800 space-y-2 relative overflow-hidden">

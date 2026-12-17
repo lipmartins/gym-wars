@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react'
+import React, { Suspense, lazy, useState, useMemo, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import Modal from '../components/Modal'
@@ -8,10 +8,15 @@ import { registrarCarga, formatarCarga } from '../utils/recordes'
 import { buscarVideoExercicio } from '../utils/exerciciosVideos'
 import { normalizarPlanoAlimentar, planoAlimentarVazio } from '../utils/planoAlimentar'
 import { normalizarChaveDia, normalizarTreinoSemanal } from '../utils/treinoSemanal'
-import { CirclePlay, CloudUpload, Coffee, Cookie, Drumstick, Dumbbell, Lightbulb, Moon, Pencil, Plus, Soup, Trash2, Trophy, Utensils } from 'lucide-react'
+import { CirclePlay, CloudUpload, Coffee, Cookie, Drumstick, Dumbbell, Lightbulb, Moon, Pencil, Plus, Soup, Target, Trash2, Trophy, Utensils } from 'lucide-react'
 import Icone from '../components/Icone'
 
-export default function TreinoScreen({ onNavigate }) {
+// Evolução virou aba dentro do Treino (17 dez 2026, pedido de Filipe:
+// Loja no menu inferior, Evolução aqui). Carrega sob demanda para não
+// pesar a abertura da aba Treino.
+const EvolucaoScreen = lazy(() => import('./EvolucaoScreen'))
+
+export default function TreinoScreen({ onNavigate, context }) {
   const { user, usuarioDados, atualizarUsuario } = useAuth()
   const toastObj = useToast()
 
@@ -24,7 +29,24 @@ export default function TreinoScreen({ onNavigate }) {
     }
   }, [toastObj])
 
-  const [abaAtiva, setAbaAtiva] = useState('treino')
+  // Aba inicial vem da rota (/treino?aba=evolucao, link antigo
+  // /evolucao redirecionado); sem contexto, abre no Treino.
+  const [abaAtiva, setAbaAtiva] = useState(
+    ['treino', 'dieta', 'evolucao'].includes(context?.abaTreino)
+      ? context.abaTreino
+      : 'treino'
+  )
+  // Link direto com a tela já montada (ex.: "Minha Evolução" no Perfil
+  // ou botão em Metas): quando a rota pede outra aba, troca junto —
+  // ajuste durante a renderização, sem efeito (padrão do React para
+  // estado derivado de prop que muda).
+  const [abaDaRota, setAbaDaRota] = useState(context?.abaTreino)
+  if (context?.abaTreino !== abaDaRota) {
+    setAbaDaRota(context?.abaTreino)
+    if (['treino', 'dieta', 'evolucao'].includes(context?.abaTreino)) {
+      setAbaAtiva(context.abaTreino)
+    }
+  }
   const [diaSelecionado, setDiaSelecionado] = useState(null)
   const [categoriaSel, setCategoriaSel] = useState('cardio')
   const [exercicioCustom, setExercicioCustom] = useState('')
@@ -254,6 +276,14 @@ export default function TreinoScreen({ onNavigate }) {
         >
           <Utensils className="icone mr-2" aria-hidden="true" /> Alimentação
         </button>
+        <button
+          onClick={() => setAbaAtiva('evolucao')}
+          className={`flex-1 min-h-[44px] py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            abaAtiva === 'evolucao' ? 'bg-brand text-black shadow-md' : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Target className="icone mr-2" aria-hidden="true" /> Evolução
+        </button>
       </div>
 
       {abaAtiva === 'treino' && (
@@ -361,6 +391,18 @@ export default function TreinoScreen({ onNavigate }) {
             </div>
           </div>
         </div>
+      )}
+
+      {abaAtiva === 'evolucao' && (
+        <Suspense
+          fallback={
+            <div className="bg-cardBg p-4 rounded-xl border border-gray-800">
+              <p className="text-sm text-gray-400 text-center py-8 animate-pulse">A carregar sua evolução...</p>
+            </div>
+          }
+        >
+          <EvolucaoScreen onNavigate={onNavigate} embutida />
+        </Suspense>
       )}
 
       <Modal

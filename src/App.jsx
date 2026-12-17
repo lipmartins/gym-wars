@@ -44,7 +44,6 @@ const AssistenteScreen = lazyComRetry(() => import('./screens/AssistenteScreen')
 const CalendarioScreen = lazyComRetry(() => import('./screens/CalendarioScreen'));
 const FotosScreen = lazyComRetry(() => import('./screens/FotosScreen'));
 const MetasScreen = lazyComRetry(() => import('./screens/MetasScreen'));
-const EvolucaoScreen = lazyComRetry(() => import('./screens/EvolucaoScreen'));
 const ConquistasScreen = lazyComRetry(() => import('./screens/ConquistasScreen'));
 const DesafiosScreen = lazyComRetry(() => import('./screens/DesafiosScreen'));
 const RecordesScreen = lazyComRetry(() => import('./screens/RecordesScreen'));
@@ -85,19 +84,20 @@ import { lerCacheAbertura, usuarioProvisorioDoCache } from './utils/cacheAbertur
 
 // Tela interna -> aba-mãe do BottomNav, para alguma aba ficar ativa
 // mesmo em telas que não têm botão próprio no menu inferior (ex.:
-// loja, alcançada a partir do Perfil, acende "Perfil"). O Ranking TEM
-// botão próprio, então acende ele mesmo. O chat não está no mapa:
-// resolve pelo contexto (grupo -> "Clãs", privado -> "Amigos").
+// metas, alcançada a partir do Perfil, acende "Perfil"). Loja e
+// Ranking têm botão próprio e acendem eles mesmos; a Evolução virou
+// aba dentro do Treino, então acende "Treino". O chat não está no
+// mapa: resolve pelo contexto (grupo -> "Clãs", privado -> "Amigos").
 const ABA_PARA_BOTTOM_NAV = {
   home: 'home',
   treinos: 'treinos',
-  evolucao: 'evolucao',
+  evolucao: 'treinos',
   amigos: 'amigos',
   grupos: 'grupos',
   perfil: 'perfil',
   'perfil-publico': 'perfil',
   ranking: 'ranking',
-  loja: 'perfil',
+  loja: 'loja',
   admin: 'perfil',
   assistente: 'perfil',
   calendario: 'perfil',
@@ -227,7 +227,7 @@ useEffect(() => {
 
   // Pré-carga em tempo ocioso das telas das abas principais: depois que
   // a Home já abriu e o celular está livre, baixa os chunks de Perfil,
-  // Evolução, Treino e Ranking para o toque na aba ser instantâneo
+  // Loja, Treino e Ranking para o toque na aba ser instantâneo
   // (sem competir com o carregamento inicial). Amigos e Clãs ficam
   // FORA de propósito: a tela de Amigos puxa a biblioteca de QR Code
   // e as duas juntas somam ~75 KB que competiam com a rede/CPU do
@@ -243,7 +243,7 @@ useEffect(() => {
       import('./screens/PerfilScreen');
       import('./screens/RankingScreen');
       import('./screens/TreinoScreen');
-      import('./screens/EvolucaoScreen');
+      import('./screens/LojaScreen');
     };
     if ('requestIdleCallback' in window) {
       const id = window.requestIdleCallback(preCarregar, { timeout: 8000 });
@@ -372,11 +372,16 @@ useEffect(() => {
       return;
     }
 
-    // Amigos sem contexto é o Feed (ex.: toque na aba inferior já
-    // estando em Mensagens): contexto explícito para a tela montada
-    // trocar de aba interna junto com a URL.
+    // Amigos sem contexto é o Feed e Treino sem contexto é a aba
+    // Treino (ex.: toque na aba inferior já estando em Evolução):
+    // contexto explícito para a tela montada trocar de aba interna
+    // junto com a URL.
     const contextoPedido =
-      aba === 'amigos' && !contexto ? { abaAmigos: 'feed' } : contexto;
+      aba === 'amigos' && !contexto
+        ? { abaAmigos: 'feed' }
+        : aba === 'treinos' && !contexto
+          ? { abaTreino: 'treino' }
+          : contexto;
     let caminho = construirCaminho(aba, contextoPedido);
     if (!caminho) {
       aplicarRota(analisarLocalizacao('/inicio', ''), { substituir: true });
@@ -776,7 +781,6 @@ useEffect(() => {
       {abaAtiva === 'calendario' && <CalendarioScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'fotos' && <FotosScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'metas' && <MetasScreen onNavigate={handleNavigate} context={navContext} />}
-      {abaAtiva === 'evolucao' && <EvolucaoScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'conquistas' && <ConquistasScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'desafios' && <DesafiosScreen onNavigate={handleNavigate} context={navContext} />}
       {abaAtiva === 'recordes' && <RecordesScreen onNavigate={handleNavigate} context={navContext} />}

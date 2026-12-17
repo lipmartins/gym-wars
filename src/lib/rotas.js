@@ -22,7 +22,7 @@ export const ROTAS_POR_TELA = {
   calendario: '/calendario',
   fotos: '/fotos',
   metas: '/metas',
-  evolucao: '/evolucao',
+  evolucao: '/treino?aba=evolucao',
   conquistas: '/conquistas',
   desafios: '/desafios',
   recordes: '/recordes',
@@ -69,6 +69,7 @@ const TELA_POR_CAMINHO = {
 }
 
 const ABAS_AMIGOS = ['feed', 'amigos', 'chats']
+const ABAS_TREINO = ['treino', 'dieta', 'evolucao']
 const RESULTADOS_PAGAMENTO = ['sucesso', 'falha', 'pendente']
 const ORIGENS_VALIDAS = new Set([
   'home',
@@ -210,6 +211,18 @@ export function construirCaminho(telaBruta, contexto = null) {
       ? contexto.abaAmigos
       : 'feed'
     return aba === 'feed' ? '/amigos' : `/amigos?aba=${aba}`
+  }
+
+  // Evolução virou aba dentro do Treino (17 dez 2026): o nome de tela
+  // histórico 'evolucao' continua aceito e cai no Treino já com a aba
+  // Evolução aberta; links antigos /evolucao redirecionam para cá.
+  if (tela === 'evolucao') return '/treino?aba=evolucao'
+
+  if (tela === 'treinos') {
+    const aba = ABAS_TREINO.includes(contexto?.abaTreino)
+      ? contexto.abaTreino
+      : 'treino'
+    return aba === 'treino' ? '/treino' : `/treino?aba=${aba}`
   }
 
   return ROTAS_POR_TELA[tela]
@@ -385,7 +398,29 @@ export function analisarLocalizacao(pathname, busca) {
   const tela = TELA_POR_CAMINHO[caminhoMinusculo]
   if (!tela) return resultadoNaoEncontrada(pathnameOriginal, buscaOriginal)
 
+  // Link antigo /evolucao: redireciona para o Treino com a aba
+  // Evolução aberta (a tela não existe mais sozinha).
+  if (tela === 'evolucao') {
+    params.delete('aba')
+    params.set('aba', 'evolucao')
+    return resultadoRota({
+      tela: 'treinos',
+      contexto: { abaTreino: 'evolucao' },
+      caminho: '/treino',
+      params,
+      pathnameOriginal,
+      buscaOriginal,
+    })
+  }
+
   let contexto = null
+  if (tela === 'treinos') {
+    const aba = params.get('aba')
+    const abaValida = ABAS_TREINO.includes(aba) ? aba : 'treino'
+    contexto = { abaTreino: abaValida }
+    if (abaValida === 'treino') params.delete('aba')
+    else params.set('aba', abaValida)
+  }
   if (tela === 'amigos') {
     const aba = params.get('aba')
     const abaValida = ABAS_AMIGOS.includes(aba) ? aba : 'feed'
