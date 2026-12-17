@@ -17,8 +17,8 @@ import { notificarDuelo } from './notificacoes'
 // As constantes moram em utils/duelosConstantes.js (o popup de
 // convite, na abertura do app, só precisa delas); reexportadas daqui
 // para quem já importava de duelos.js.
-import { BONUS_VENCEDOR_DUELO, STATUS_DUELO } from './duelosConstantes'
-export { BONUS_VENCEDOR_DUELO, STATUS_DUELO }
+import { BONUS_VENCEDOR_DUELO, STATUS_DUELO, resultadoParaMostrar } from './duelosConstantes'
+export { BONUS_VENCEDOR_DUELO, STATUS_DUELO, resultadoParaMostrar }
 
 // Duelos 1x1 semanais (segunda a domingo): quem ganhar mais XP na
 // semana vence. O XP semanal de cada um já é acumulado em
@@ -34,6 +34,13 @@ export { BONUS_VENCEDOR_DUELO, STATUS_DUELO }
 //     vencedorUid: string | null,
 //     criadoEm: string,       // ISO (mesmo padrão do resto do app)
 //   }
+
+// Duelo vencido: a semana dele (segunda-feira em semanaId, ISO) já
+// ficou para trás. Comparação de string funciona porque o formato é
+// YYYY-MM-DD. Pendente vencido expira; aceito vencido encerra.
+export function dueloVencido(duelo, idSemanaAtual = semanaId(new Date())) {
+  return Boolean(duelo?.semanaId) && duelo.semanaId < idSemanaAtual
+}
 
 function nomeExibicao(usuario) {
   if (!usuario) return 'Um atleta'
@@ -281,13 +288,10 @@ export async function placarDuelo(duelo) {
 // bônus acontecem na MESMA transação, para o bônus nunca se perder
 // (encerrado sem crédito) nem ser concedido duas vezes.
 //
-// Só o VENCEDOR pode encerrar (quando há vencedor): o bônus é
-// creditado no perfil do vencedor, e com as regras novas só o próprio
-// usuário pode escrever no próprio perfil — se o perdedor encerrasse
-// primeiro, o bônus seria bloqueado e se perderia. Nesse caso a
-// função devolve erro sem marcar o duelo como encerrado, para o
-// vencedor encerrar quando abrir o app. Empate não tem bônus, então
-// qualquer participante pode encerrar.
+// Qualquer participante pode encerrar. O bônus só é creditado na hora
+// se quem encerra é o vencedor (só ele escreve no próprio perfil); se
+// o perdedor encerrar primeiro, o duelo fecha com bonusCreditado=false
+// e o vencedor resgata ao abrir o app (resgatarBonusDuelo).
 export async function encerrarDuelo(dueloId, uid) {
   if (!dueloId) {
     return { sucesso: false, erro: 'Duelo não informado.' }
@@ -339,14 +343,11 @@ export async function encerrarDuelo(dueloId, uid) {
             ? duelo.desafiadorUid
             : duelo.desafiadoUid
 
-      // Só o vencedor encerra (quando há vencedor): o bônus é creditado
-      // no perfil dele e só ele pode escrever no próprio perfil. Se quem
-      // chama for o perdedor, não marca como encerrado — o vencedor
-      // encerra quando abrir o app. Empate não tem bônus, então qualquer
-      // participante pode encerrar.
-      if (vencedorUid && vencedorUid !== uid) {
-        return { sucesso: false, erro: 'Só o vencedor pode encerrar o duelo e receber o bônus.' }
-      }
+      // Qualquer participante encerra (17 dez 2026: antes só o vencedor
+      // podia, e duelo vencido ficava 'aceito' para sempre na tela do
+      // perdedor). Se quem encerra não é o vencedor, o duelo fecha com
+      // bonusCreditado=false e o vencedor resgata os +30 ao abrir o app
+      // (resgatarBonusDuelo) — o bônus nunca se perde nem duplica.
 
       // Bônus +30 NA MESMA transação do encerramento: antes o duelo
       // era marcado encerrado e o bônus vinha depois, numa escrita
@@ -355,20 +356,34 @@ export async function encerrarDuelo(dueloId, uid) {
       // ainda mostrava sucesso. Agora ou os dois acontecem, ou
       // nenhum: em caso de falha nada é marcado e dá para tentar
       // de novo. bonusCreditado registra que o crédito foi feito.
-      const updatesDuelo = { status: STATUS_DUELO.ENCERRADO, vencedorUid }
-      if (vencedorUid) {
+      const bonusAgora = Boolean(vencedorUid) && vencedorUid === uid
+      // Placar final gravado no duelo: é o que o pop-up de resultado
+      // mostra aos dois (comparação lado a lado), sem reler a semana.
+      const updatesDuelo = {
+        status: STATUS_DUELO.ENCERRADO,
+        vencedorUid,
+        bonusCreditado: bonusAgora,
+        xpDesafiador,
+        xpDesafiado,
+        checkinsDesafiador: participantes[duelo.desafiadorUid]?.checkins || 0,
+        checkinsDesafiado: participantes[duelo.desafiadoUid]?.checkins || 0,
+        resultadoEm: new Date().toISOString(),
+        vistoPorDesafiador: false,
+        vistoPorDesafiado: false,
+      }
+      if (bonusAgora) {
         const vencedorRef = doc(db, 'users', vencedorUid)
         const vencedorSnap = await txn.get(vencedorRef)
         if (!vencedorSnap.exists()) {
           return { sucesso: false, erro: 'Perfil do vencedor não encontrado.' }
         }
         txn.update(vencedorRef, incrementosXp(BONUS_VENCEDOR_DUELO, vencedorSnap.data()))
-        updatesDuelo.bonusCreditado = true
       }
       txn.update(ref, updatesDuelo)
 
       return {
         sucesso: true,
+        bonusCreditado: bonusAgora,
         vencedorUid,
         empate: vencedorUid === null,
         xpDesafiador,
@@ -385,7 +400,7 @@ export async function encerrarDuelo(dueloId, uid) {
     // só resta somar o bônus nos totais da semana do duelo
     // (best-effort: se falhar, o placar histórico fica sem os +30,
     // mas o XP do vencedor já está garantido).
-    if (encerrado.vencedorUid) {
+    if (encerrado.vencedorUid && encerrado.bonusCreditado) {
       // AL-5: o bônus soma nos totais da SEMANA DO DUELO (não da semana
       // corrente, que já é outra) — para o histórico do desafio semanal
       // refletir o XP ganho na semana em que o duelo aconteceu.
@@ -406,7 +421,7 @@ export async function encerrarDuelo(dueloId, uid) {
         ])
     const textoResultado = encerrado.empate
       ? `Empate! Os dois fizeram ${encerrado.xpDesafiador} XP na semana. Ninguém levou o bônus.`
-      : `${nomeVencedor} venceu o duelo com ${Math.max(encerrado.xpDesafiador, encerrado.xpDesafiado)} XP na semana e levou +${BONUS_VENCEDOR_DUELO} XP de bônus!`
+      : `${nomeVencedor} venceu o duelo com ${Math.max(encerrado.xpDesafiador, encerrado.xpDesafiado)} XP na semana e ${encerrado.bonusCreditado ? `levou +${BONUS_VENCEDOR_DUELO} XP de bônus!` : `leva +${BONUS_VENCEDOR_DUELO} XP de bônus ao abrir o app.`}`
     const perdedorUid = encerrado.empate
       ? null
       : encerrado.vencedorUid === encerrado.desafiadorUid
@@ -431,6 +446,121 @@ export async function encerrarDuelo(dueloId, uid) {
     console.error('Erro ao encerrar duelo:', err)
     return { sucesso: false, erro: 'Erro ao encerrar o duelo. Tente novamente.' }
   }
+}
+
+
+// Expira um convite pendente cuja semana já virou (ninguém respondeu).
+// Qualquer participante pode expirar; sem vencedor e sem bônus.
+export async function expirarDuelo(dueloId, uid) {
+  if (!dueloId || !uid || auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Usuário não autenticado.' }
+  }
+  try {
+    const ref = doc(db, 'duelos', dueloId)
+    return await runTransaction(db, async (txn) => {
+      const snap = await txn.get(ref)
+      if (!snap.exists()) return { sucesso: false, erro: 'Duelo não encontrado.' }
+      const duelo = snap.data()
+      if (duelo.desafiadorUid !== uid && duelo.desafiadoUid !== uid) {
+        return { sucesso: false, erro: 'Só os participantes podem expirar este duelo.' }
+      }
+      if (duelo.status !== STATUS_DUELO.PENDENTE || !dueloVencido(duelo)) {
+        return { sucesso: false, erro: 'Este duelo não está vencido.' }
+      }
+      const desafioSnap = await txn.get(doc(db, 'desafios_semanais', duelo.semanaId))
+      const participantes = desafioSnap.exists() ? desafioSnap.data().participantes || {} : {}
+      txn.update(ref, {
+        status: STATUS_DUELO.EXPIRADO,
+        vencedorUid: null,
+        xpDesafiador: participantes[duelo.desafiadorUid]?.xp || 0,
+        xpDesafiado: participantes[duelo.desafiadoUid]?.xp || 0,
+        checkinsDesafiador: participantes[duelo.desafiadorUid]?.checkins || 0,
+        checkinsDesafiado: participantes[duelo.desafiadoUid]?.checkins || 0,
+        resultadoEm: new Date().toISOString(),
+        vistoPorDesafiador: false,
+        vistoPorDesafiado: false,
+      })
+      return { sucesso: true }
+    })
+  } catch (err) {
+    console.error('Erro ao expirar duelo:', err)
+    return { sucesso: false, erro: 'Erro ao expirar o duelo.' }
+  }
+}
+
+// Resgata o bônus de um duelo já encerrado pelo outro participante:
+// credita os +30 XP no vencedor e marca bonusCreditado na mesma
+// transação (idempotente — segunda chamada não credita de novo).
+export async function resgatarBonusDuelo(dueloId, uid) {
+  if (!dueloId || !uid || auth.currentUser?.uid !== uid) {
+    return { sucesso: false, erro: 'Usuário não autenticado.' }
+  }
+  try {
+    const ref = doc(db, 'duelos', dueloId)
+    const resgate = await runTransaction(db, async (txn) => {
+      const snap = await txn.get(ref)
+      if (!snap.exists()) return { sucesso: false, erro: 'Duelo não encontrado.' }
+      const duelo = snap.data()
+      if (duelo.status !== STATUS_DUELO.ENCERRADO || duelo.vencedorUid !== uid || duelo.bonusCreditado) {
+        return { sucesso: false, erro: 'Sem bônus pendente neste duelo.' }
+      }
+      const vencedorRef = doc(db, 'users', uid)
+      const vencedorSnap = await txn.get(vencedorRef)
+      if (!vencedorSnap.exists()) return { sucesso: false, erro: 'Perfil não encontrado.' }
+      txn.update(vencedorRef, incrementosXp(BONUS_VENCEDOR_DUELO, vencedorSnap.data()))
+      txn.update(ref, { bonusCreditado: true })
+      return { sucesso: true, semanaId: duelo.semanaId }
+    })
+    if (resgate.sucesso) {
+      await registrarAcaoSemanal(uid, { xp: BONUS_VENCEDOR_DUELO }, { semanaId: resgate.semanaId })
+    }
+    return resgate
+  } catch (err) {
+    console.error('Erro ao resgatar bônus do duelo:', err)
+    return { sucesso: false, erro: 'Erro ao resgatar o bônus.' }
+  }
+}
+
+// Marca o pop-up de resultado como visto pelo próprio usuário (fecha
+// de verdade: sair e voltar não mostra de novo).
+export async function marcarResultadoDueloVisto(duelo, uid) {
+  if (!duelo?.id || !uid || auth.currentUser?.uid !== uid) return { sucesso: false }
+  const campo = duelo.desafiadorUid === uid ? 'vistoPorDesafiador' : 'vistoPorDesafiado'
+  try {
+    await updateDoc(doc(db, 'duelos', duelo.id), { [campo]: true })
+    return { sucesso: true }
+  } catch (err) {
+    console.error('Erro ao marcar resultado do duelo como visto:', err)
+    return { sucesso: false }
+  }
+}
+
+// Processa os duelos vencidos do usuário ao abrir o app/tela: pendente
+// de semana passada expira, aceito de semana passada encerra (com
+// vencedor pelo placar daquela semana) e bônus pendente do próprio
+// usuário é resgatado. Devolve quantos foram resolvidos. Falha em um
+// duelo não trava os outros.
+export async function processarDuelosVencidos(uid, lista) {
+  if (!uid || !Array.isArray(lista)) return 0
+  let resolvidos = 0
+  for (const d of lista) {
+    try {
+      if (d.status === STATUS_DUELO.PENDENTE && dueloVencido(d)) {
+        if ((await expirarDuelo(d.id, uid)).sucesso) resolvidos += 1
+      } else if (d.status === STATUS_DUELO.ACEITO && dueloVencido(d)) {
+        if ((await encerrarDuelo(d.id, uid)).sucesso) resolvidos += 1
+      } else if (
+        d.status === STATUS_DUELO.ENCERRADO &&
+        d.vencedorUid === uid &&
+        !d.bonusCreditado
+      ) {
+        if ((await resgatarBonusDuelo(d.id, uid)).sucesso) resolvidos += 1
+      }
+    } catch (err) {
+      console.error('Erro ao processar duelo vencido:', err)
+    }
+  }
+  return resolvidos
 }
 
 // Lista todos os duelos do usuário (como desafiador ou como desafiado),

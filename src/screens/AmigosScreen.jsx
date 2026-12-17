@@ -11,7 +11,8 @@ import { calcularProgressoRPG } from '../lib/constants'
 import FeedAmigos from '../components/FeedAmigos'
 import EstadoVazio from '../components/EstadoVazio'
 import { ModalDesafiarDuelo } from '../components/ModalDuelo'
-import { desafiarAmigo, listarDuelosDoUsuario, STATUS_DUELO } from '../utils/duelos'
+import { desafiarAmigo, listarDuelosDoUsuario, processarDuelosVencidos, STATUS_DUELO } from '../utils/duelos'
+import { semanaId } from '../utils/semana'
 import { 
   collection, 
   query, 
@@ -182,8 +183,11 @@ export default function AmigosScreen({ onNavigate, context }) {
     if (!user?.uid) return
     try {
       const duelos = await listarDuelosDoUsuario(user.uid)
+      // Duelo de semana passada não é mais "ativo" (bug 17 dez 2026:
+      // pendente/aceito antigo travava o botão Desafiar para sempre).
       const ativos = duelos.filter(
-        (d) => d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO
+        (d) => (d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO)
+          && d.semanaId === semanaId(new Date())
       )
       const uids = new Set(
         ativos.map((d) => (d.desafiadorUid === user.uid ? d.desafiadoUid : d.desafiadorUid))
@@ -200,9 +204,14 @@ export default function AmigosScreen({ onNavigate, context }) {
       if (!user?.uid) return
       try {
         const duelos = await listarDuelosDoUsuario(user.uid)
+        // Encerra/expira duelos vencidos e resgata bônus pendente ao
+        // abrir a tela (fire-and-forget; o filtro abaixo já ignora
+        // semana passada de qualquer forma).
+        processarDuelosVencidos(user.uid, duelos).catch(() => {})
         if (cancelado) return
         const ativos = duelos.filter(
-          (d) => d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO
+          (d) => (d.status === STATUS_DUELO.PENDENTE || d.status === STATUS_DUELO.ACEITO)
+            && d.semanaId === semanaId(new Date())
         )
         setDuelosAtivosUids(
           new Set(

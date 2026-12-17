@@ -64,6 +64,9 @@ import BannerOffline from './components/BannerOffline';
 const CentroNotificacoes = lazyComRetry(() => import('./components/CentroNotificacoes'));
 const PopupConviteDuelo = lazyComRetry(() =>
   import('./components/ModalDuelo').then((m) => ({ default: m.PopupConviteDuelo }))
+)
+const PopupResultadoDuelo = lazyComRetry(() =>
+  import('./components/ModalDuelo').then((m) => ({ default: m.PopupResultadoDuelo }))
 );
 const ModalLembreteCheckin = lazyComRetry(() => import('./components/ModalLembreteCheckin'));
 const Tutorial = lazyComRetry(() => import('./components/Tutorial'));
@@ -685,6 +688,10 @@ useEffect(() => {
 
           {/* Pop-up de convite de duelo recebido (aceitar/recusar) */}
           <PopupConviteDuelo />
+
+          {/* Pop-up de resultado de duelo encerrado/expirado (uma vez
+              para cada participante, com a comparação) */}
+          <PopupResultadoDuelo />
 
           {/* Oferta única do lembrete inteligente de check-in (após
               login com e-mail confirmado; some para sempre se

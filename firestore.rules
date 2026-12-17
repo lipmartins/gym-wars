@@ -2428,7 +2428,10 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
         && (resource.data.desafiadorUid == request.auth.uid
             || resource.data.desafiadoUid == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'vencedorUid', 'criadoEm', 'bonusCreditado'])
+             .hasOnly(['status', 'vencedorUid', 'criadoEm', 'bonusCreditado',
+                       'xpDesafiador', 'xpDesafiado', 'checkinsDesafiador',
+                       'checkinsDesafiado', 'resultadoEm',
+                       'vistoPorDesafiador', 'vistoPorDesafiado'])
         && request.resource.data.criadoEm is string
         && request.resource.data.criadoEm.size() >= 1
         && request.resource.data.criadoEm.size() <= 40
@@ -2450,11 +2453,47 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
                 && request.resource.data.vencedorUid == null
                 && request.resource.data.get('bonusCreditado', false) == false
                 && semanaCorrenteValida(resource.data.semanaId))
+            // Encerramento (17 dez 2026): qualquer participante encerra
+            // duelo de semana passada; placar final gravado e conferido
+            // contra desafios_semanais; bonusCreditado=true só se quem
+            // encerra é o vencedor (senão o vencedor resgata depois).
             || (resource.data.status == 'aceito'
                 && request.resource.data.status == 'encerrado'
                 && request.resource.data.criadoEm == resource.data.criadoEm
                 && request.resource.data.get('bonusCreditado', false) is bool
-                && vencedorDueloValido()));
+                && (request.resource.data.get('bonusCreditado', false) == false
+                    || request.auth.uid == request.resource.data.vencedorUid)
+                && resultadoDueloValido()
+                && vencedorDueloValido())
+            // Expiração: convite pendente de semana passada expira por
+            // qualquer participante, sem vencedor.
+            || (resource.data.status == 'pendente'
+                && request.resource.data.status == 'expirado'
+                && request.resource.data.vencedorUid == null
+                && request.resource.data.criadoEm == resource.data.criadoEm
+                && !semanaCorrenteValida(resource.data.semanaId)
+                && resultadoDueloValido()
+                && placarDueloValido())
+            // Resgate do bônus pelo vencedor (duelo já encerrado pelo
+            // outro): só vira bonusCreditado false -> true.
+            || (resource.data.status == 'encerrado'
+                && request.resource.data.status == 'encerrado'
+                && request.auth.uid == resource.data.vencedorUid
+                && resource.data.get('bonusCreditado', false) == false
+                && request.resource.data.get('bonusCreditado', false) == true
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly(['bonusCreditado']))
+            // Pop-up de resultado visto: cada um marca só o próprio
+            // campo, false -> true, sem tocar em mais nada.
+            || ((resource.data.status == 'encerrado'
+                 || resource.data.status == 'expirado')
+                && request.resource.data.status == resource.data.status
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly([request.auth.uid == resource.data.desafiadorUid
+                               ? 'vistoPorDesafiador' : 'vistoPorDesafiado'])
+                && request.resource.data.get(
+                     request.auth.uid == resource.data.desafiadorUid
+                       ? 'vistoPorDesafiador' : 'vistoPorDesafiado', false) == true));
       allow delete: if false;
 
       // Vencedor conferido contra o placar semanal (desafios_semanais
@@ -2463,6 +2502,36 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       // mesma conta de encerrarDuelo no cliente, que lê o placar
       // dentro da transação — se o placar mudar no meio, a transação
       // repete e a regra vê o placar novo.
+      // Placar final gravado no encerramento/expiração (pop-up de
+      // resultado): números conferidos contra desafios_semanais da
+      // semana do duelo — ninguém infla o placar do pop-up.
+      function resultadoDueloValido() {
+        return request.resource.data.get('resultadoEm', '') is string
+          && request.resource.data.get('resultadoEm', '').size() >= 1
+          && request.resource.data.get('resultadoEm', '').size() <= 40
+          && request.resource.data.get('vistoPorDesafiador', true) == false
+          && request.resource.data.get('vistoPorDesafiado', true) == false
+          && placarDueloValido();
+      }
+      function placarDueloValido() {
+        let caminho = /databases/$(database)/documents/desafios_semanais/$(resource.data.semanaId);
+        return exists(caminho)
+          ? placarConfere(get(caminho).data.get('participantes', {}))
+          : request.resource.data.get('xpDesafiador', -1) == 0
+            && request.resource.data.get('xpDesafiado', -1) == 0
+            && request.resource.data.get('checkinsDesafiador', -1) == 0
+            && request.resource.data.get('checkinsDesafiado', -1) == 0;
+      }
+      function placarConfere(participantes) {
+        return request.resource.data.get('xpDesafiador', -1)
+                 == participantes.get(resource.data.desafiadorUid, {}).get('xp', 0)
+          && request.resource.data.get('xpDesafiado', -1)
+                 == participantes.get(resource.data.desafiadoUid, {}).get('xp', 0)
+          && request.resource.data.get('checkinsDesafiador', -1)
+                 == participantes.get(resource.data.desafiadorUid, {}).get('checkins', 0)
+          && request.resource.data.get('checkinsDesafiado', -1)
+                 == participantes.get(resource.data.desafiadoUid, {}).get('checkins', 0);
+      }
       function vencedorDueloValido() {
         let caminho = /databases/$(database)/documents/desafios_semanais/$(resource.data.semanaId);
         return exists(caminho)

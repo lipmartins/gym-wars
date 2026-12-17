@@ -13,6 +13,7 @@ import {
   placarDuelo,
   encerrarDuelo,
   desafiarAmigo,
+  processarDuelosVencidos,
 } from '../utils/duelos'
 import { corNickname, itemEquipadoPorTipo } from '../utils/loja'
 import Avatar from '../components/Avatar'
@@ -56,7 +57,12 @@ export default function DuelosScreen({ onNavigate }) {
       setCarregando(true)
       setErro(null)
       try {
-        const lista = await listarDuelosDoUsuario(user.uid)
+        let lista = await listarDuelosDoUsuario(user.uid)
+        // Encerramento automático (17 dez 2026): duelo vencido encerra/
+        // expira ao abrir a tela, sem botão manual; bônus pendente do
+        // próprio usuário é resgatado. Se algo mudou, relê a lista.
+        const resolvidos = await processarDuelosVencidos(user.uid, lista)
+        if (resolvidos > 0) lista = await listarDuelosDoUsuario(user.uid)
         if (cancelado) return
         setDuelos(lista)
 
@@ -203,11 +209,12 @@ export default function DuelosScreen({ onNavigate }) {
   }
 
   const convitesPendentes = duelos.filter(
-    (d) => d.status === STATUS_DUELO.PENDENTE && d.desafiadoUid === user?.uid
+    (d) => d.status === STATUS_DUELO.PENDENTE && d.desafiadoUid === user?.uid && d.semanaId === idSemanaAtual
   )
   const aguardandoResposta = duelos.filter(
-    (d) => d.status === STATUS_DUELO.PENDENTE && d.desafiadorUid === user?.uid
+    (d) => d.status === STATUS_DUELO.PENDENTE && d.desafiadorUid === user?.uid && d.semanaId === idSemanaAtual
   )
+  const expirados = duelos.filter((d) => d.status === STATUS_DUELO.EXPIRADO)
   const duelosAtivos = duelos.filter(
     (d) => d.status === STATUS_DUELO.ACEITO && d.semanaId === idSemanaAtual
   )
@@ -431,6 +438,24 @@ export default function DuelosScreen({ onNavigate }) {
                     ) : (
                       <Crown className={`icone ${venci ? 'text-yellow-400' : 'text-gray-500'}`} aria-hidden="true" />
                     )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {expirados.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-bold text-gray-500 text-xs">Duelos expirados</h3>
+              {expirados.map((d) => {
+                const oponenteUid = d.desafiadorUid === user?.uid ? d.desafiadoUid : d.desafiadorUid
+                return (
+                  <div key={d.id} className="flex items-center gap-3 bg-cardBg p-3 rounded-xl border border-gray-800 opacity-70">
+                    <Avatar photoURL={usuarios[oponenteUid]?.photoURL} nome={nomeDe(oponenteUid)} size="sm" frame={itemEquipadoPorTipo(usuarios[oponenteUid], 'moldura')} />
+                    <p className="text-xs text-gray-400 truncate flex-1 min-w-0">
+                      Duelo com <span style={corNickname(usuarios[oponenteUid]) ? { color: corNickname(usuarios[oponenteUid]) } : undefined}>{nomeDe(oponenteUid)}</span> expirou sem resposta
+                      <span className="text-[10px] text-gray-500"> · semana de {formatarBR(d.semanaId)}</span>
+                    </p>
                   </div>
                 )
               })}
