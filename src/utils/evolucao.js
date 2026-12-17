@@ -18,12 +18,30 @@ import app, { db } from '../firebase'
 import { uploadFotoUsuario } from './photoStorage'
 import { privadoDocRef } from './perfilPrivado'
 
-// Ângulos de foto de um registro de evolução, na ordem exibida na tela.
+// Ângulos/poses de foto de um registro de evolução, na ordem exibida
+// na tela. A pose é escolhida no upload (seletor Frente/Costas/Lado)
+// e fica salva no registro: cada foto vai no campo do seu ângulo
+// (frente/costas/lado) e o campo `poses` lista as poses presentes.
 export const ANGULOS_EVOLUCAO = [
   { id: 'frente', label: 'Frente' },
   { id: 'costas', label: 'Costas' },
   { id: 'lado', label: 'Lado' },
 ]
+
+/**
+ * Poses presentes num registro (para rótulo/filtro na galeria).
+ * Registros antigos sem o campo `poses` derivam dos campos de foto;
+ * registro sem foto nenhuma retorna [] (sem marcação).
+ * @param {Object} registro
+ * @returns {Array<string>} ids de ângulo presentes
+ */
+export function posesDoRegistro(registro) {
+  if (!registro) return []
+  if (Array.isArray(registro.poses) && registro.poses.length > 0) {
+    return ANGULOS_EVOLUCAO.map((a) => a.id).filter((id) => registro.poses.includes(id) && registro[id])
+  }
+  return ANGULOS_EVOLUCAO.map((a) => a.id).filter((id) => Boolean(registro[id]))
+}
 
 // Caminho da subcoleção privada de evolução de um usuário.
 export function evolucaoCollectionRef(uid) {
@@ -96,6 +114,8 @@ export async function salvarRegistroEvolucao(uid, { data, peso, files }) {
     frente: urls.frente,
     lado: urls.lado,
     costas: urls.costas,
+    // Poses escolhidas no upload (só as que têm foto).
+    poses: ANGULOS_EVOLUCAO.map((a) => a.id).filter((id) => Boolean(urls[id])),
     ownerUid: uid,
     criadoEm: serverTimestamp(),
   })
@@ -177,6 +197,7 @@ export async function migrarEvolucaoLegada(uid) {
       frente: reg.frente || '',
       lado: reg.lado || '',
       costas: reg.costas || '',
+      poses: ANGULOS_EVOLUCAO.map((a) => a.id).filter((id) => Boolean(reg[id])),
       ownerUid: uid,
       criadoEm: serverTimestamp(),
     })

@@ -856,7 +856,8 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       // -----------------------------------------------------------------
       function idsCatalogo() {
         // String com split(',') pelo orçamento de avaliação (ver
-        // updateProprio). 42 ids: 31 do pool + 11 femininos (dez/2026;
+        // updateProprio). 52 ids: 31 do pool + 11 femininos + 9 figurinhas
+        // da rotação semanal + premium (dez/2026;
         // estavam no catálogo do código mas faltavam aqui — a compra
         // deles era negada pelas regras publicadas).
         return ('titulo-novato-ouro,titulo-guerreiro-academia,'
@@ -871,16 +872,18 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           + 'emote-fogo,emote-raio,emote-bravo,emote-trofeu,emote-coroa,'
           + 'titulo-rainha-do-ferro,titulo-deusa-do-gym,moldura-rosa,'
           + 'moldura-lilas,banner-rosa-choque,banner-lilas,cor-nick-rosa,'
-          + 'cor-nick-lilas,emote-coracao,emote-flor,emote-brilho,moldura-coroa-campeao')
+          + 'cor-nick-lilas,emote-coracao,emote-flor,emote-brilho,moldura-coroa-campeao,'
+          + 'emote-boxe,emote-hidratacao,emote-levantamento,emote-salada,'
+          + 'emote-zen,emote-proteina,emote-foguete,emote-braco-robo,emote-fone')
           .split(',');
       }
 
       // -----------------------------------------------------------------
-      // FUNC-6 — Oferta do dia (item do dia, -20%). Pool: os 31 ids
-      // originais do catálogo, NA MESMA ORDEM de idsCatalogo() antes
-      // dos itens femininos — a mesma ordem de POOL_ITEM_DO_DIA em
-      // src/utils/loja.js. Seed = ano*372 + mês*31 + dia e índice =
-      // seed % 31. A seed NÃO é consecutiva em viradas de mês curto
+      // FUNC-6 — Oferta do dia (item do dia, -20%). Pool: 25 ids do
+      // catálogo (sem figurinhas desde 17 dez 2026: figurinha tem a
+      // rotação semanal própria), NA MESMA ORDEM de POOL_ITEM_DO_DIA
+      // em src/utils/loja.js. Seed = ano*372 + mês*31 + dia e índice =
+      // seed % 25. A seed NÃO é consecutiva em viradas de mês curto
       // (28/fev → 1/mar salta 4, não 1 — conferido), então o "dia
       // anterior" NÃO é seed-1: é a data UTC de ontem de verdade
       // (request.time - 1 dia), para o item bater com o do cliente
@@ -892,7 +895,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       // -----------------------------------------------------------------
       function poolItemDoDia() {
         // String com split(',') pelo orçamento de avaliação (ver
-        // updateProprio). A ORDEM importa: é o índice seed % 31, igual
+        // updateProprio). A ORDEM importa: é o índice seed % 25, igual
         // ao pool do cliente (src/utils/loja.js).
         return ('titulo-novato-ouro,titulo-guerreiro-academia,'
           + 'titulo-lenda-ferro,titulo-imortal-gym,moldura-bronze,'
@@ -902,13 +905,13 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           + 'banner-stickman-supino,banner-stickman-terra,'
           + 'banner-stickwoman-agachamento,banner-stickwoman-barra,'
           + 'banner-stickwoman-desenvolvimento,cor-nick-dourado,'
-          + 'cor-nick-vermelho,cor-nick-azul,cor-nick-roxo,emote-forca,'
-          + 'emote-fogo,emote-raio,emote-bravo,emote-trofeu,emote-coroa')
+          + 'cor-nick-vermelho,cor-nick-azul,cor-nick-roxo')
           .split(',');
       }
 
-      // Preço de catálogo dos 31 itens do pool (só o pool — a oferta
-      // do dia nunca sorteia item feminino). 0 = id fora do pool.
+      // Preço de catálogo dos 25 itens do pool (só o pool — a oferta
+      // do dia nunca sorteia item feminino nem figurinha, que tem a
+      // rotação semanal própria). 0 = id fora do pool.
       function precoCatalogo(id) {
         return id == 'titulo-novato-ouro' ? 100 :
           id == 'titulo-guerreiro-academia' ? 200 :
@@ -935,12 +938,6 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           id == 'cor-nick-vermelho' ? 250 :
           id == 'cor-nick-azul' ? 350 :
           id == 'cor-nick-roxo' ? 500 :
-          id == 'emote-forca' ? 50 :
-          id == 'emote-fogo' ? 75 :
-          id == 'emote-raio' ? 100 :
-          id == 'emote-bravo' ? 125 :
-          id == 'emote-trofeu' ? 150 :
-          id == 'emote-coroa' ? 200 :
           0;
       }
 
@@ -950,7 +947,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       // que a divisão devolva float (120 == 120.0).
       function itemDoDiaEm(tempo) {
         let seed = tempo.year() * 372 + tempo.month() * 31 + tempo.day();
-        return poolItemDoDia()[seed % 31];
+        return poolItemDoDia()[seed % 25];
       }
 
       // Compra válida: quando itensComprados ganha itens, a escrita tem
@@ -972,16 +969,16 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
         // regras (1000 expressões) e negava compras legítimas acima dos
         // itens mais baratos — foi o bug da caixa misteriosa em
         // 11 dez 2026 (compra de 50 passava; 300/1500/caixa, não).
-        return adicionados.size() == 0
+        return (adicionados.size() == 0
           || (adicionados.size() <= 3
             && ((adicionados.size() == 1 && (
-                (cobranca == 50 && adicionados.difference(['emote-forca'].toSet()).size() == 0)
-                || (cobranca == 75 && adicionados.difference(['emote-fogo', 'emote-coracao'].toSet()).size() == 0)
-                || (cobranca == 100 && adicionados.difference(['emote-raio', 'titulo-novato-ouro'].toSet()).size() == 0)
-                || (cobranca == 125 && adicionados.difference(['emote-bravo', 'emote-flor'].toSet()).size() == 0)
-                || (cobranca == 150 && adicionados.difference(['emote-trofeu', 'moldura-bronze', 'cor-nick-dourado', 'emote-brilho'].toSet()).size() == 0)
-                || (cobranca == 200 && adicionados.difference(['emote-coroa', 'titulo-guerreiro-academia', 'tema-fogo', 'cor-nick-rosa'].toSet()).size() == 0)
-                || (cobranca == 250 && adicionados.difference(['cor-nick-vermelho', 'moldura-rosa'].toSet()).size() == 0)
+                (cobranca == 50 && adicionados.difference(['emote-forca', 'emote-hidratacao', 'emote-salada'].toSet()).size() == 0)
+                || (cobranca == 75 && adicionados.difference(['emote-fogo', 'emote-coracao', 'emote-zen', 'emote-proteina'].toSet()).size() == 0)
+                || (cobranca == 100 && adicionados.difference(['emote-raio', 'emote-boxe', 'titulo-novato-ouro'].toSet()).size() == 0)
+                || (cobranca == 125 && adicionados.difference(['emote-bravo', 'emote-flor', 'emote-fone'].toSet()).size() == 0)
+                || (cobranca == 150 && adicionados.difference(['emote-trofeu', 'emote-levantamento', 'moldura-bronze', 'cor-nick-dourado', 'emote-brilho'].toSet()).size() == 0)
+                || (cobranca == 200 && adicionados.difference(['emote-coroa', 'emote-foguete', 'titulo-guerreiro-academia', 'tema-fogo', 'cor-nick-rosa'].toSet()).size() == 0)
+                || (cobranca == 250 && adicionados.difference(['emote-braco-robo', 'cor-nick-vermelho', 'moldura-rosa'].toSet()).size() == 0)
                 || (cobranca == 300 && adicionados.difference(['moldura-prata', 'banner-fogo', 'titulo-rainha-do-ferro'].toSet()).size() == 0)
                 || (cobranca == 350 && adicionados.difference(['titulo-lenda-ferro', 'cor-nick-azul'].toSet()).size() == 0)
                 || (cobranca == 400 && adicionados.difference(['tema-oceano', 'banner-oceano', 'banner-rosa-choque', 'cor-nick-lilas'].toSet()).size() == 0)
@@ -1007,7 +1004,9 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
                   // Pool da caixa só até 900 moedas (17 dez 2026):
                   // banners stickman (1.000) e premium (7.500) fora —
                   // espelha PRECO_MAX_CAIXA em src/utils/loja.js.
-                  && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento', 'moldura-coroa-campeao'].toSet()).size() == 1)
+                  // Figurinhas também fora: rotação semanal própria,
+                  // a caixa não fura a renovação.
+                  && adicionados.difference(['banner-stickman-biceps', 'banner-stickman-agachamento', 'banner-stickman-supino', 'banner-stickman-terra', 'banner-stickwoman-agachamento', 'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento', 'moldura-coroa-campeao', 'emote-forca', 'emote-fogo', 'emote-trofeu', 'emote-coracao', 'emote-boxe', 'emote-hidratacao', 'emote-raio', 'emote-bravo', 'emote-coroa', 'emote-flor', 'emote-levantamento', 'emote-salada', 'emote-brilho', 'emote-zen', 'emote-proteina', 'emote-foguete', 'emote-braco-robo', 'emote-fone'].toSet()).size() == 1)
               // Exclusivos de Sábado — ver compraSabadoValida(). A
               // guarda de preço vem antes: compra comum que casa num
               // ramo acima nem chega aqui (curto-circuito do ||), e a
@@ -1020,7 +1019,37 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
               // FUNC-6: oferta do dia — ver ofertaDoDiaValida().
               || (adicionados.size() == 1
                   && ofertaDoDiaValida(adicionados, cobranca))
-            ));
+            ))
+          // Figurinhas da semana: figurinha só entra na coleção na
+          // semana do grupo dela (ver figurinhaDaSemanaValida). A
+          // guarda de preço (figurinha custa no máximo 250) evita
+          // pagar o custo da conferência nas outras compras.
+          && (cobranca > 250 || adicionados.size() == 0
+              || figurinhaDaSemanaValida(adicionados));
+      }
+
+      // Figurinhas da semana (17 dez 2026): 18 figurinhas em 3 grupos
+      // de 6, um grupo à venda por semana (segunda a domingo),
+      // rotação determinística espelhada de
+      // src/utils/figurinhasSemana.js — MANTER SINCRONIZADO.
+      // Conta da semana: dias desde a época (data local de São
+      // Paulo, request.time - 3h) menos 4 (1970-01-05 foi segunda);
+      // o resto da divisão por 21 diz o grupo (0-6 grupo 0, 7-13
+      // grupo 1, 14-20 grupo 2) sem precisar de divisão inteira.
+      function figurinhaDaSemanaValida(adicionados) {
+        let local = request.time - duration.value(3, 'h');
+        let resto = ((local.date().toMillis() / 86400000) - 4) % 21;
+        let grupo = resto < 7
+          ? 'emote-forca,emote-fogo,emote-trofeu,emote-coracao,emote-boxe,emote-hidratacao'.split(',')
+          : resto < 14
+            ? 'emote-raio,emote-bravo,emote-coroa,emote-flor,emote-levantamento,emote-salada'.split(',')
+            : 'emote-brilho,emote-zen,emote-proteina,emote-foguete,emote-braco-robo,emote-fone'.split(',');
+        // Item que não é figurinha passa; figurinha só passa se for
+        // do grupo desta semana.
+        return !adicionados.hasAny(('emote-forca,emote-fogo,emote-trofeu,emote-coracao,emote-boxe,emote-hidratacao,'
+            + 'emote-raio,emote-bravo,emote-coroa,emote-flor,emote-levantamento,emote-salada,'
+            + 'emote-brilho,emote-zen,emote-proteina,emote-foguete,emote-braco-robo,emote-fone').split(','))
+          || adicionados.hasAny(grupo);
       }
 
       // Exclusivos de Sábado (11 dez 2026): 2 itens novos por tipo,
@@ -1231,7 +1260,9 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           && antigos.difference(novos).size() == 0
           && adicionados.size() >= 1
           && adicionados.size() <= 3
-          && adicionados.difference(idsCatalogo().toSet()).size() == 0;
+          && adicionados.difference(idsCatalogo().toSet()).size() == 0
+          // Figurinha presenteada também só na semana dela.
+          && figurinhaDaSemanaValida(adicionados);
       }
 
       // itensEquipados: mapa tipo -> id do item equipado. Chaves só nos
@@ -1417,7 +1448,8 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
       // Só o dono lê, cria, atualiza e apaga. As FOTOS EM SI ficam no Storage
       // (regras em storage.rules); aqui ficam só as URLs e o peso.
       // Campos reais do código (src/utils/evolucao.js): id, data, peso,
-      // frente, lado, costas, ownerUid, criadoEm (serverTimestamp).
+      // frente, lado, costas, poses (lista das poses com foto:
+      // frente/costas/lado), ownerUid, criadoEm (serverTimestamp).
       // As fotos antigas da tela Fotos ficam em
       // users/{uid}/privado/dados.historicoFotos (só o dono lê) — ver P1-5.
       match /evolucao/{registroId} {
@@ -1436,14 +1468,24 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
           && (request.resource.data.lado == '' || fotoEvolucaoValida(request.resource.data.lado))
           && (request.resource.data.costas == '' || fotoEvolucaoValida(request.resource.data.costas))
           && request.resource.data.criadoEm == request.time
+          // poses (opcional p/ cliente antigo): só ids de ângulo.
+          && (!('poses' in request.resource.data)
+              || (request.resource.data.poses is list
+                  && request.resource.data.poses.size() <= 3
+                  && request.resource.data.poses.toSet()
+                      .difference(['frente', 'costas', 'lado'].toSet()).size() == 0))
           && request.resource.data.keys().hasOnly([
-            'id', 'data', 'peso', 'frente', 'lado', 'costas',
+            'id', 'data', 'peso', 'frente', 'lado', 'costas', 'poses',
             'ownerUid', 'criadoEm'
           ]);
         allow update: if isOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'peso', 'frente', 'lado', 'costas'
+            'peso', 'frente', 'lado', 'costas', 'poses'
           ])
+          && (!mudou('poses') || (request.resource.data.poses is list
+              && request.resource.data.poses.size() <= 3
+              && request.resource.data.poses.toSet()
+                  .difference(['frente', 'costas', 'lado'].toSet()).size() == 0))
           && naoMudou('id') && naoMudou('data') && naoMudou('ownerUid') && naoMudou('criadoEm')
           && (!mudou('peso') || request.resource.data.peso == null
               || (request.resource.data.peso is number

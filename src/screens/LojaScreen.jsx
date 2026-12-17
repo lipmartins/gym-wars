@@ -12,6 +12,7 @@ import {
   somaConjunto, economiaConjunto, comprarEscudo, PRECO_ESCUDO, MAX_ESCUDOS,
   itemDoDia, precoComDesconto, comprarItemComDesconto,
   abrirCaixaMisteriosa, PRECO_CAIXA_MISTERIOSA, sabadoSP, TIPOS_ITEM,
+  figurinhasDaSemana, diasRestantesFigurinhas,
 } from '../utils/loja'
 import { calcularProgressoRPG } from '../lib/constants'
 import { buscarUsuariosPorListaIds, nomeExibicao } from '../utils/firestoreHelpers'
@@ -45,7 +46,7 @@ const SECOES = [
   { id: 'moldura', titulo: 'Molduras', icone: Circle, descricao: 'O anel colorido ao redor do seu avatar.' },
   { id: 'tema', titulo: 'Temas', icone: Palette, descricao: 'As cores de destaque do seu perfil.' },
   { id: 'cor-nick', titulo: 'Cores de Nick', icone: Type, descricao: 'A cor do seu @nickname no app.' },
-  { id: 'emote', titulo: 'Figurinhas', icone: Smile, descricao: 'Figurinhas para enviar no chat.' },
+  { id: 'emote', titulo: 'Figurinhas da Semana', icone: Smile, descricao: 'Figurinhas para enviar no chat. Renova toda segunda — quem compra fica com ela para sempre.' },
 ]
 
 export default function LojaScreen({ onNavigate }) {
@@ -891,13 +892,23 @@ export default function LojaScreen({ onNavigate }) {
       {/* Itens agrupados por tipo: cada seção tem título, ícone e
           quantidade, e dentro dela a grade com os itens daquele tipo. */}
       {secoesVisiveis.map((secao) => {
-        const itens = itensDoTipo(secao.id)
+        // Figurinhas renovam a cada semana: a aba mostra só as 6 da
+        // semana atual (a coleção comprada continua no chat para
+        // sempre, mesmo fora da vitrine).
+        const itens = secao.id === 'emote' ? figurinhasDaSemana(agora) : itensDoTipo(secao.id)
         if (itens.length === 0) return null
         return (
           <div key={secao.id} className="space-y-3" id={`secao-${secao.id}`}>
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
               <secao.icone className="icone text-brand" aria-hidden="true" /> {secao.titulo}
               <span className="text-xs font-normal text-gray-400">({itens.length})</span>
+              {secao.id === 'emote' && (
+                <span className="text-[11px] font-bold text-brand bg-brand/10 border border-brand/40 rounded-full px-2 py-0.5 whitespace-nowrap">
+                  {diasRestantesFigurinhas(agora) === 1
+                    ? 'Último dia — renova amanhã'
+                    : `Renova em ${diasRestantesFigurinhas(agora)} dias`}
+                </span>
+              )}
             </h3>
             <p className="text-xs text-gray-400">{secao.descricao}</p>
             <div className="grid grid-cols-2 gap-3">

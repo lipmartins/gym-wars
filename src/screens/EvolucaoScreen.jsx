@@ -28,6 +28,7 @@ import {
   salvarRegistroEvolucao,
   excluirRegistroEvolucao,
   migrarEvolucaoLegada,
+  posesDoRegistro,
 } from '../utils/evolucao'
 import { mesclarHistoricoPeso, resumirPeso, formatarPeso, formatarVariacaoPeso } from '../utils/peso'
 import GraficoPeso from '../components/GraficoPeso'
@@ -45,6 +46,10 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
   const [files, setFiles] = useState({ frente: null, lado: null, costas: null })
   const [previews, setPreviews] = useState({ frente: '', lado: '', costas: '' })
   const [tipoAtual, setTipoAtual] = useState(null)
+  // Pose escolhida para a próxima foto (Frente/Costas/Lado).
+  const [poseSelecionada, setPoseSelecionada] = useState('frente')
+  // Filtro do histórico por pose ('todas' ou id do ângulo).
+  const [filtroPose, setFiltroPose] = useState('todas')
   const [busySalvar, setBusySalvar] = useState(false)
   const fileRef = useRef(null)
 
@@ -58,7 +63,11 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
   // ouvirRegistrosEvolucao em utils/evolucao.js, fora do escopo aqui.)
   const LIMITE_PAGINA = 20
   const [qtdVisivel, setQtdVisivel] = useState(LIMITE_PAGINA)
-  const registrosVisiveis = useMemo(() => registros.slice(0, qtdVisivel), [registros, qtdVisivel])
+  const registrosFiltrados = useMemo(
+    () => (filtroPose === 'todas' ? registros : registros.filter((r) => posesDoRegistro(r).includes(filtroPose))),
+    [registros, filtroPose]
+  )
+  const registrosVisiveis = useMemo(() => registrosFiltrados.slice(0, qtdVisivel), [registrosFiltrados, qtdVisivel])
 
   // Comparação entre 2 registros
   const [modoComparar, setModoComparar] = useState(false)
@@ -137,6 +146,7 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
 
   // Seletor de arquivos (um input oculto compartilhado, como em MetasScreen)
   function abrirSeletor(tipo) {
+    setPoseSelecionada(tipo)
     setTipoAtual(tipo)
     fileRef.current?.click()
   }
@@ -150,6 +160,10 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
       if (prev[tipoAtual]) URL.revokeObjectURL(prev[tipoAtual])
       return { ...prev, [tipoAtual]: objectUrl }
     })
+    // Avança para a próxima pose ainda sem foto (fluxo frente →
+    // costas → lado sem precisar escolher de novo).
+    const proxima = ANGULOS_EVOLUCAO.find((a) => a.id !== tipoAtual && !files[a.id])
+    if (proxima) setPoseSelecionada(proxima.id)
     setTipoAtual(null)
     e.target.value = ''
   }
@@ -300,12 +314,38 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
           onChange={processarArquivo}
         />
 
+        {/* Seletor de pose: a pessoa escolhe o modelo da foto
+            (frente, costas ou lado) e toca para enviar naquela pose. */}
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-gray-300">Qual é a pose da foto?</p>
+          <div className="flex gap-2">
+            {ANGULOS_EVOLUCAO.map((angulo) => (
+              <button
+                key={angulo.id}
+                type="button"
+                onClick={() => abrirSeletor(angulo.id)}
+                className={`flex-1 px-3 py-2.5 min-h-[40px] rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  poseSelecionada === angulo.id
+                    ? 'bg-brand text-black border-brand'
+                    : 'bg-darkBg/60 text-gray-300 border-gray-800 hover:border-brand'
+                }`}
+              >
+                {angulo.label}{files[angulo.id] ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-gray-500">
+            Toque na pose para enviar a foto dela. A marcação fica salva com a foto e aparece no histórico.
+          </p>
+        </div>
+
         <div className="grid grid-cols-3 gap-2">
           {ANGULOS_EVOLUCAO.map((angulo) => (
             <SlotFoto
               key={angulo.id}
               titulo={angulo.label}
               foto={previews[angulo.id]}
+              selecionado={poseSelecionada === angulo.id}
               onClicar={() => abrirSeletor(angulo.id)}
               onRemover={() => removerFoto(angulo.id)}
             />
@@ -394,7 +434,7 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
             ))}
           </div>
 
-          {ANGULOS_EVOLUCAO.map((angulo) => (
+          {ANGULOS_EVOLUCAO.filter((a) => filtroPose === 'todas' || a.id === filtroPose).map((angulo) => (
             <div key={angulo.id} className="space-y-1.5">
               <p className="text-[11px] font-bold text-gray-300 uppercase tracking-wider text-center">{angulo.label}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -417,7 +457,7 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
       <div className="space-y-3">
         <div className="flex justify-between items-center">
           <h3 className="font-bold text-sm text-white flex items-center gap-2">
-            <ImageIcon className="w-4 h-4 text-brand" /> Histórico ({registros.length})
+            <ImageIcon className="w-4 h-4 text-brand" /> Histórico ({registrosFiltrados.length})
           </h3>
           {registros.length >= 2 && (
             <button
@@ -438,15 +478,35 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
           </p>
         )}
 
+        {/* Filtro por pose: ver só frente, só costas ou só lado. */}
+        <div className="flex gap-2 flex-wrap">
+          {[{ id: 'todas', label: 'Todas as poses' }, ...ANGULOS_EVOLUCAO].map((opcao) => (
+            <button
+              key={opcao.id}
+              type="button"
+              onClick={() => { setFiltroPose(opcao.id); setQtdVisivel(LIMITE_PAGINA) }}
+              className={`px-3 py-2 min-h-[36px] rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                filtroPose === opcao.id
+                  ? 'bg-brand text-black border-brand'
+                  : 'bg-cardBg text-gray-300 border-gray-800 hover:border-brand'
+              }`}
+            >
+              {opcao.label}
+            </button>
+          ))}
+        </div>
+
         {carregando ? (
           <div className="bg-cardBg p-6 rounded-2xl border border-gray-800 text-center text-gray-500 text-xs flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin" /> Carregando seus registros...
           </div>
-        ) : registros.length === 0 ? (
+        ) : registrosFiltrados.length === 0 ? (
           <EstadoVazio
             icone="chart-line"
-            titulo="Nenhum registro de evolução ainda."
-            texto="Tire ou envie sua primeira sequência de fotos acima. Os registros aparecem aqui, com data e peso, para você comparar sua evolução ao longo do tempo."
+            titulo={registros.length === 0 ? 'Nenhum registro de evolução ainda.' : 'Nenhuma foto nesta pose ainda.'}
+            texto={registros.length === 0
+              ? 'Tire ou envie sua primeira sequência de fotos acima. Os registros aparecem aqui, com data e peso, para você comparar sua evolução ao longo do tempo.'
+              : 'Envie uma foto marcando esta pose no novo registro acima, ou veja todas as poses.'}
           />
         ) : (
           <div className="space-y-4">
@@ -493,13 +553,13 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    {ANGULOS_EVOLUCAO.map((angulo) => (
+                  <div className={filtroPose === 'todas' ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-1 gap-2'}>
+                    {ANGULOS_EVOLUCAO.filter((a) => filtroPose === 'todas' || a.id === filtroPose).map((angulo) => (
                       <MiniFoto
                         key={angulo.id}
                         label={angulo.label}
                         src={reg[angulo.id]}
-                        grande={expandido}
+                        grande={expandido || filtroPose !== 'todas'}
                       />
                     ))}
                   </div>
@@ -511,12 +571,12 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
                 </div>
               )
             })}
-            {registros.length > qtdVisivel && (
+            {registrosFiltrados.length > qtdVisivel && (
               <button
                 onClick={() => setQtdVisivel((q) => q + LIMITE_PAGINA)}
                 className="w-full bg-gray-900/60 border border-gray-800 rounded-xl p-3 text-sm font-bold text-gray-200 hover:border-brand transition-colors cursor-pointer"
               >
-                Carregar mais ({registros.length - qtdVisivel} restantes)
+                Carregar mais ({registrosFiltrados.length - qtdVisivel} restantes)
               </button>
             )}
           </div>
@@ -526,13 +586,13 @@ export default function EvolucaoScreen({ onNavigate, embutida = false }) {
   )
 }
 
-function SlotFoto({ titulo, foto, onClicar, onRemover }) {
+function SlotFoto({ titulo, foto, selecionado, onClicar, onRemover }) {
   return (
     <div className="flex flex-col items-center gap-1.5">
       <div
         onClick={onClicar}
         className={`w-full h-32 rounded-xl border border-dashed flex flex-col items-center justify-center relative overflow-hidden cursor-pointer transition-all ${
-          foto ? 'border-brand bg-brand/5' : 'border-gray-700 bg-darkBg/50 hover:border-brand/50'
+          foto ? 'border-brand bg-brand/5' : selecionado ? 'border-brand border-solid bg-brand/5' : 'border-gray-700 bg-darkBg/50 hover:border-brand/50'
         }`}
       >
         {foto ? (
@@ -564,12 +624,17 @@ function MiniFoto({ label, src, grande }) {
   return (
     <div className="space-y-1 text-center">
       <div
-        className={`w-full rounded-xl bg-darkBg border border-gray-800 overflow-hidden flex items-center justify-center transition-all ${
+        className={`relative w-full rounded-xl bg-darkBg border border-gray-800 overflow-hidden flex items-center justify-center transition-all ${
           grande ? 'h-56' : 'h-28'
         }`}
       >
         {src ? (
-          <img src={src} alt={label} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+          <>
+            <img src={src} alt={label} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+            <span className="absolute bottom-1 left-1 text-[10px] font-bold text-white bg-black/70 rounded-full px-2 py-0.5">
+              {label}
+            </span>
+          </>
         ) : (
           <span className="text-[10px] text-gray-600">Sem foto</span>
         )}

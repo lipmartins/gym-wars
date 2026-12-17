@@ -1,11 +1,15 @@
 import { db } from '../firebase'
 import { doc, increment, arrayUnion, runTransaction, deleteField } from 'firebase/firestore'
 import { buscarItemSabado, ehItemSabado, EMOTES_SABADO } from './itensSabado'
+import { figurinhasDaSemanaIds, ehFigurinhaDaSemana } from './figurinhasSemana'
 
 // Itens Exclusivos de Sábado (11 dez 2026): geração determinística em
 // src/utils/itensSabado.js. Reexportado daqui para as telas importarem
 // tudo da loja num lugar só.
 export { gerarItensSabado, sabadoSP, ehItemSabado, PRECOS_SABADO } from './itensSabado'
+// Figurinhas da semana (17 dez 2026): rotação semanal determinística
+// em src/utils/figurinhasSemana.js; reexportado para as telas.
+export { figurinhasDaSemanaIds, ehFigurinhaDaSemana, diasRestantesFigurinhas } from './figurinhasSemana'
 
 // Loja com XP (item 7): cosméticos comprados com "moedas".
 //
@@ -477,6 +481,90 @@ export const ITENS_LOJA = [
     icone: '✨',
     cor: '#c084fc',
   },
+  // --- Figurinhas novas da rotação semanal (17 dez 2026) ---
+  // Junto com as 9 acima, formam os 18 itens dos 3 grupos semanais
+  // (src/utils/figurinhasSemana.js). Preços sincronizados nas regras.
+  {
+    id: 'emote-boxe',
+    tipo: 'emote',
+    nome: 'Boxe',
+    descricao: 'Luta todo dia contra a preguiça.',
+    preco: 100,
+    icone: '🥊',
+    cor: '#ef4444',
+  },
+  {
+    id: 'emote-hidratacao',
+    tipo: 'emote',
+    nome: 'Hidratação',
+    descricao: 'Bebe água, guerreiro.',
+    preco: 50,
+    icone: '💧',
+    cor: '#38bdf8',
+  },
+  {
+    id: 'emote-levantamento',
+    tipo: 'emote',
+    nome: 'Levantamento',
+    descricao: 'Peso pra cima, sem desculpa.',
+    preco: 150,
+    icone: '🏋️',
+    cor: '#f97316',
+  },
+  {
+    id: 'emote-salada',
+    tipo: 'emote',
+    nome: 'Salada',
+    descricao: 'Dieta em dia, foco total.',
+    preco: 50,
+    icone: '🥗',
+    cor: '#22c55e',
+  },
+  {
+    id: 'emote-zen',
+    tipo: 'emote',
+    nome: 'Zen',
+    descricao: 'Mente calma, corpo forte.',
+    preco: 75,
+    icone: '🧘',
+    cor: '#a78bfa',
+  },
+  {
+    id: 'emote-proteina',
+    tipo: 'emote',
+    nome: 'Proteína',
+    descricao: 'Frango de todo dia, sem falhar.',
+    preco: 75,
+    icone: '🍗',
+    cor: '#f59e0b',
+  },
+  {
+    id: 'emote-foguete',
+    tipo: 'emote',
+    nome: 'Foguete',
+    descricao: 'Evolução decolando, ninguém segura.',
+    preco: 200,
+    icone: '🚀',
+    cor: '#60a5fa',
+  },
+  {
+    id: 'emote-braco-robo',
+    tipo: 'emote',
+    nome: 'Braço Robô',
+    descricao: 'Força de máquina, disciplina de ferro.',
+    preco: 250,
+    icone: '🦾',
+    cor: '#94a3b8',
+  },
+  {
+    id: 'emote-fone',
+    tipo: 'emote',
+    nome: 'Foco no Som',
+    descricao: 'Fone no ouvido, mundo desligado.',
+    preco: 125,
+    icone: '🎧',
+    cor: '#ec4899',
+  },
   // --- Item vitrine premium (17 dez 2026) ---
   // Ancora o pacote de 5.000 moedas: custa 7.500, entao pede o pacote
   // grande + saldo/jogo (ou dois pacotes). Fica FORA do pool da oferta
@@ -558,6 +646,19 @@ export function buscarItemPorId(id) {
  */
 export function buscarConjuntoPorId(id) {
   return CONJUNTOS_LOJA.find((conjunto) => conjunto.id === id)
+}
+
+/**
+ * Figurinhas à venda nesta semana (6 itens, rotação de
+ * src/utils/figurinhasSemana.js). A coleção comprada não some quando
+ * a semana vira — só a oferta rotaciona.
+ * @param {Date} [data]
+ * @returns {Array<Object>}
+ */
+export function figurinhasDaSemana(data = new Date()) {
+  return figurinhasDaSemanaIds(data)
+    .map((id) => buscarItemPorId(id))
+    .filter(Boolean)
 }
 
 // --- Limpeza defensiva da coleção (auto-cura) ---
@@ -647,6 +748,11 @@ export async function comprarItem(uid, item) {
   const itemCatalogo = buscarItemPorId(item?.id)
   if (!itemCatalogo) {
     return { sucesso: false, erro: 'Item inválido.' }
+  }
+  // Figurinha só vende na semana dela (rotação semanal); as regras
+  // espelham a trava — aqui é para a mensagem ser clara.
+  if (itemCatalogo.tipo === 'emote' && !ehFigurinhaDaSemana(itemCatalogo.id)) {
+    return { sucesso: false, erro: 'Esta figurinha não está na loja nesta semana. As figurinhas renovam toda segunda!' }
   }
   const preco = itemCatalogo.preco
   const itemId = itemCatalogo.id
@@ -745,11 +851,12 @@ export async function comprarEscudo(uid) {
 
 // --- Oferta do dia / Item do dia (FUNC-6) ---
 // Todo dia um item é escolhido de forma determinística pela data (o
-// mesmo para todo mundo), com 20% de desconto. Pool: os 31 ids
-// originais do catálogo, NA MESMA ORDEM de idsCatalogo() nas regras
-// (antes dos itens femininos) — a mesma ordem de poolItemDoDia() em
-// firestore.rules. Seed = ano*372 + mês*31 + dia (partes da data
-// LOCAL) e índice = seed % 31. A seed NÃO é perfeitamente consecutiva
+// mesmo para todo mundo), com 20% de desconto. Pool: 25 ids do
+// catálogo (sem figurinhas desde 17 dez 2026 — figurinha tem a
+// rotação semanal própria e não entra na oferta, para não furar a
+// renovação), NA MESMA ORDEM de poolItemDoDia() em firestore.rules.
+// Seed = ano*372 + mês*31 + dia (partes da data LOCAL) e índice =
+// seed % 25. A seed NÃO é perfeitamente consecutiva
 // em viradas de mês curto (ex.: 28/fev → 1/mar salta 4) — isso não
 // importa: o que vale é que a mesma data dá sempre o mesmo item, no
 // cliente e nas regras. Todos os preços são múltiplos de 25, então
@@ -763,8 +870,6 @@ export const POOL_ITEM_DO_DIA = [
   'banner-stickman-terra', 'banner-stickwoman-agachamento',
   'banner-stickwoman-barra', 'banner-stickwoman-desenvolvimento',
   'cor-nick-dourado', 'cor-nick-vermelho', 'cor-nick-azul', 'cor-nick-roxo',
-  'emote-forca', 'emote-fogo', 'emote-raio', 'emote-bravo', 'emote-trofeu',
-  'emote-coroa',
 ]
 
 /**
@@ -857,7 +962,8 @@ export async function comprarItemComDesconto(uid, itemId) {
 // só entre itens de até PRECO_MAX_CAIXA moedas (17 dez 2026): banners
 // stickman (1.000) e o item premium (7.500) ficam fora, para o prêmio
 // máximo ficar proporcional aos 300 da caixa (hoje o maior sorteável
-// é 600). As regras espelham a exclusão no ramo da caixa em
+// é 600). Figurinhas também ficam fora: têm a rotação semanal
+// própria e a caixa não pode furar a renovação. As regras espelham a exclusão no ramo da caixa em
 // compraValida(). Não é item de ITENS_LOJA nem pode ser presenteada.
 // O sorteio é no cliente (a proteção real exigiria Cloud Function —
 // ver o ramo da caixa em compraValida() nas regras).
@@ -892,7 +998,7 @@ export async function abrirCaixaMisteriosa(uid) {
       }
 
       const comprados = Array.isArray(dados.itensComprados) ? dados.itensComprados : []
-      const elegiveis = ITENS_LOJA.filter((item) => item.preco <= PRECO_MAX_CAIXA && !comprados.includes(item.id))
+      const elegiveis = ITENS_LOJA.filter((item) => item.tipo !== 'emote' && item.preco <= PRECO_MAX_CAIXA && !comprados.includes(item.id))
       if (elegiveis.length === 0) {
         return { sucesso: false, erro: 'Você já tem todos os itens da caixa!' }
       }
@@ -1345,6 +1451,11 @@ export async function presentearItem(uidPresenteador, uidDestinatario, item) {
   // sábado (as regras de presente também só aceitam o catálogo fixo).
   if (itemCatalogo.exclusivoSabado) {
     return { sucesso: false, erro: 'Item exclusivo de sábado não pode ser presenteado.' }
+  }
+  // Figurinha fora da semana também não presenteia (a rotação vale
+  // para qualquer caminho de compra; regras espelham).
+  if (itemCatalogo.tipo === 'emote' && !ehFigurinhaDaSemana(itemCatalogo.id)) {
+    return { sucesso: false, erro: 'Esta figurinha não está na loja nesta semana. As figurinhas renovam toda segunda!' }
   }
   const preco = itemCatalogo.preco
   const itemId = itemCatalogo.id
