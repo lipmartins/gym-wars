@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { confirmPasswordReset, getRedirectResult, signOut } from 'firebase/auth'
 import { auth } from '../firebase'
-import { Eye, EyeOff, ShieldHalf } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 
 function traduzirErroAuth(e) {
   const code = e?.code || ''
@@ -281,10 +281,8 @@ export default function AuthScreen({ onResetFinalizado } = {}) {
   return (
     <section className="space-y-4 fade-in">
       <div className="text-center pt-6 pb-2">
-        <ShieldHalf className="icone text-brand text-5xl mb-2" aria-hidden="true" />
-        <h1 className="font-black text-3xl italic tracking-wider">
-          GYM<span className="text-brand">RPG</span>
-        </h1>
+        <img src="/logo-gym-wars.png" alt="Gym Wars" width="200" height="200" className="mx-auto max-w-[55vw] h-auto" />
+        <h1 className="sr-only">Gym Wars</h1>
         <p className="text-xs text-gray-400 mt-1">Transforme seus treinos em uma aventura RPG</p>
       </div>
 
