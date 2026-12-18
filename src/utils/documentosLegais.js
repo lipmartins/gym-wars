@@ -49,7 +49,7 @@ export const POLITICA_PRIVACIDADE = {
     {
       titulo: '4. O que outros usuários veem',
       paragrafos: [
-        'Alguns dados do seu perfil são visíveis para outros usuários do aplicativo: apelido, foto de perfil, nível, XP, posição nos rankings, itens equipados, conquistas e as fotos de check-in publicadas no feed semanal.',
+        'Alguns dados do seu perfil são visíveis para outros usuários do aplicativo: apelido, foto de perfil, nível, XP, posição nos rankings, itens equipados e conquistas. As fotos de check-in publicadas no feed semanal — e as curtidas e comentários nelas — são visíveis apenas para você e para os seus amigos confirmados no aplicativo.',
         'Seu e-mail, peso, objetivo de treino e fotos de evolução não são exibidos para outros usuários. As mensagens dos chats são visíveis apenas para os participantes da conversa (e, no chat de clã, para os membros do clã).',
       ],
     },

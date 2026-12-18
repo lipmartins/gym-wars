@@ -73,6 +73,21 @@ service cloud.firestore {
       return isAuth() && request.auth.uid == 'ewnhjQg1kvb4Qa9FMczCwjayxsA2';
     }
 
+    // Foto/postagem do feed só para amigos (decisão de Filipe em
+    // 17 dez 2026): leitura de feed_posts/feed_acoes só pelo autor
+    // da postagem ou por amigo confirmado dele. A conferência usa a
+    // lista `amigos` do PRÓPRIO LEITOR (amizade é bidirecional:
+    // aceitar/remover atualiza os dois perfis), então é sempre o
+    // mesmo documento users/{leitor} — 1 get reaproveitado em toda
+    // a listagem do feed (até 50 postagens), sem estourar o
+    // orçamento de expressões nem o limite de acessos a documentos.
+    function ehAutorOuAmigo(autorUid) {
+      let caminho = /databases/$(database)/documents/users/$(request.auth.uid);
+      return autorUid == request.auth.uid
+        || (exists(caminho)
+            && get(caminho).data.get('amigos', []).toSet().hasAny([autorUid]));
+    }
+
     // Consultas de listagem que o app já usa e que qualquer usuário
     // logado pode fazer (limitadas e ordenadas — nunca uma varredura):
     // - ranking geral: orderBy xp desc, no máximo 50 docs;
@@ -2121,7 +2136,9 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
     // =========================================================================
     // feed_acoes/{acaoId} — curtidas e comentários no check-in de um amigo
     // =========================================================================
-    // LEITURA: qualquer autenticado (get) e listagem com limite <= 50.
+    // LEITURA: só o dono do check-in (alvoUid) ou amigo confirmado
+    // dele (ehAutorOuAmigo) — comentário/curtida acompanha a
+    // visibilidade da postagem; listagem com limite <= 50.
     // CRIAÇÃO: só o próprio usuário (deUid == uid), num check-in de um
     // AMIGO (o alvo tem o autor na lista `amigos` dele — 1 get). Curtida
     // tem id determinístico alvoUid_data_deUid (uma por usuário por
@@ -2129,10 +2146,11 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
     // EXCLUSÃO: só o dono (descurtir = apagar a própria curtida).
     // Sem update: curtida/comentário não se edita.
     match /feed_acoes/{acaoId} {
-      allow get: if isAuth();
+      allow get: if isAuth() && ehAutorOuAmigo(resource.data.alvoUid);
       allow list: if isAuth()
         && request.query.limit != null
-        && request.query.limit <= 50;
+        && request.query.limit <= 50
+        && ehAutorOuAmigo(resource.data.alvoUid);
       allow create: if isAuth()
         && request.resource.data.deUid == request.auth.uid
         && request.resource.data.alvoUid is string
@@ -2169,9 +2187,10 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
     // check-in já é 1/dia) e a mesma chave de feed_acoes, então
     // curtidas/comentários não migram. O feed lê só a semana corrente
     // (filtro semanaId no cliente); postagens antigas ficam no banco.
-    // LEITURA: qualquer autenticado, listagem com limite <= 50 — mesmo
-    // modelo de visibilidade de users/{uid} (get) e feed_acoes, de onde
-    // a foto já era visível; nada de exposição nova.
+    // LEITURA: só o autor ou amigo confirmado dele
+    // (ehAutorOuAmigo), listagem com limite <= 50 — foto de
+    // check-in é só para amigos também no servidor (17 dez 2026),
+    // não só na tela do feed.
     // CRIAÇÃO: só o próprio autor, data dentro da última semana (a
     // janela cobre a semeadura retroativa do check-in da semana
     // corrente e o fuso; semana passada não entra no feed de qualquer
@@ -2181,10 +2200,11 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
     // edita (republicar o mesmo dia é create com o mesmo id — negado
     // se já existir, pois vira update). EXCLUSÃO: só o autor.
     match /feed_posts/{postId} {
-      allow get: if isAuth();
+      allow get: if isAuth() && ehAutorOuAmigo(resource.data.autorUid);
       allow list: if isAuth()
         && request.query.limit != null
-        && request.query.limit <= 50;
+        && request.query.limit <= 50
+        && ehAutorOuAmigo(resource.data.autorUid);
       allow create: if isAuth()
         && request.resource.data.autorUid == request.auth.uid
         && dataISOValida(request.resource.data.data)
