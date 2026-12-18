@@ -161,7 +161,7 @@ export async function validarIdToken(req, { retornarPayload = false } = {}) {
   const header = req.headers?.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
   if (!token) {
-    const err = new Error('Você precisa estar logado para comprar moedas.')
+    const err = new Error('Você precisa estar logado para continuar.')
     err.status = 401
     throw err
   }
