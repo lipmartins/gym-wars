@@ -57,7 +57,7 @@ export const POLITICA_PRIVACIDADE = {
       titulo: '5. Com quem compartilhamos',
       paragrafos: [
         'Firebase / Google: autenticação (login com e-mail/senha e com Google), banco de dados, notificações push e verificação de segurança do aplicativo (App Check).',
-        'Google (Gemini): o assistente "Mestre da IA" envia o texto da sua conversa e dados básicos do seu progresso (como nível, XP, sequência de check-ins, treinos da semana e peso mais recente) para o serviço de inteligência artificial do Google gerar a resposta. Não envie dados sensíveis nas conversas com a IA.',
+        'Google (Gemini): o assistente "Mestre da IA" envia o texto da sua conversa e dados básicos do seu progresso (como objetivo principal, nível, XP, sequência de check-ins, treinos da semana e peso mais recente) para o serviço de inteligência artificial do Google gerar a resposta. Não envie dados sensíveis nas conversas com a IA.',
         'Vercel: hospedagem do aplicativo.',
         'Mercado Pago: processamento dos pagamentos de moedas.',
         'Autoridades: somente quando exigido por lei ou ordem judicial.',

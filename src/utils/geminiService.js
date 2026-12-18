@@ -41,6 +41,26 @@ const MAX_TAMANHO_PLANO_BYTES = 100 * 1024
 
 const CHAVE_LIMITE_DIARIO = 'gymwars_ia_limite_diario'
 
+// Orientação por objetivo principal (17 dez 2026, pedido de Filipe): a
+// montagem de treino e o plano alimentar da IA devem se basear no
+// objetivo atual do atleta — o mesmo campo que ele troca no Perfil
+// (documento privado, via usuarioDados). O prompt é montado a cada
+// chamada com o usuarioDados mais recente, então trocar o objetivo já
+// vale na próxima montagem, sem cache do objetivo antigo.
+// Valores = os mesmos do cadastro/Perfil (AuthScreen/PerfilScreen).
+const ORIENTACAO_POR_OBJETIVO = {
+  'Emagrecer': 'TREINO: priorize gasto calórico — circuitos, séries com pouco descanso, cardio ao fim ou em dias alternados, preserve massa muscular com exercícios compostos. ALIMENTAÇÃO: déficit calórico moderado, proteína alta para preservar músculo, volume de vegetais e fibras, corte açúcar e ultraprocessados. Sem dietas extremas nem promessa de perda em prazo.',
+  'Ganhar massa': 'TREINO: hipertrofia — progressão de carga semana a semana, volume alto por grupo muscular, séries perto da falha com técnica, descanso suficiente entre séries e dias de recuperação. ALIMENTAÇÃO: superávit calórico moderado, proteína alta distribuída no dia, carboidrato suficiente para treinar pesado, refeição pós-treino reforçada.',
+  'Definição': 'TREINO: manter carga e massa muscular enquanto reduz gordura — compostos pesados, volume moderado-alto, cardio moderado sem exagero. ALIMENTAÇÃO: déficit leve, proteína bem alta, carboidrato concentrado ao redor do treino, controle de beliscos e álcool.',
+  'Força': 'TREINO: força máxima — exercícios compostos (agachamento, terra, supino, desenvolvimento, barra), cargas altas com poucas repetições, descanso longo entre séries, progressão planejada e técnica acima de tudo. ALIMENTAÇÃO: calorias suficientes para sustentar treino pesado, proteína alta, carboidrato antes do treino.',
+  'Saúde': 'TREINO: condicionamento geral e constância — corpo todo, mobilidade, cardio moderado, intensidade sustentável sem dor. ALIMENTAÇÃO: equilíbrio, comida de verdade, variedade, hidratação e sono; nada de restrição extrema.',
+}
+
+function orientacaoDoObjetivo(objetivo) {
+  return ORIENTACAO_POR_OBJETIVO[objetivo] || ORIENTACAO_POR_OBJETIVO['Saúde']
+}
+
+
 // Última chamada feita (throttle é por aba/navegador, compartilhado
 // pelas duas telas que usam este serviço).
 let ultimaChamadaEm = 0
@@ -251,7 +271,9 @@ export async function enviarMensagemChatIA(historicoMensagens = [], usuarioDados
 
   const promptSistema = `
 Você é o Mestre da IA, personal trainer e nutricionista de alta performance.
-Atleta: ${nomeExibicao(usuarioDados)} | Objetivo: ${usuarioDados?.objetivo || 'Hipertrofia'}
+Atleta: ${nomeExibicao(usuarioDados)} | Objetivo principal: ${usuarioDados?.objetivo || 'Saúde'}
+ORIENTAÇÃO PELO OBJETIVO (vale para treino, plano alimentar, ajustes e missão — baseie as recomendações nisto, sem prometer resultado e sem substituir profissional de saúde/educação física):
+${orientacaoDoObjetivo(usuarioDados?.objetivo)}
 ${contextoProgresso(usuarioDados)}
 RESPONDA SEMPRE COM JSON PURO, SEM TEXTO FORA DO JSON, NESTE FORMATO:
 {

@@ -1626,7 +1626,7 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
               || (novo.evolucaoCorporal is list && novo.evolucaoCorporal.size() <= 100))
           && (!('objetivo' in chaves)
               || !('objetivo' in novo)
-              || (novo.objetivo is string && novo.objetivo.size() <= 50))
+              || novo.objetivo in ['Emagrecer', 'Ganhar massa', 'Definição', 'Força', 'Saúde'])
           && (!('pesoSemanaRegistro' in chaves)
               || !('pesoSemanaRegistro' in novo)
               || (novo.pesoSemanaRegistro is string && novo.pesoSemanaRegistro.size() <= 10))

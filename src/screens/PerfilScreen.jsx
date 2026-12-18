@@ -60,6 +60,10 @@ export default function PerfilScreen({ onNavigate }) {
   const [editandoObjetivo, setEditandoObjetivo] = useState(false)
   const [novoObjetivo, setNovoObjetivo] = useState('')
   const [salvandoObjetivo, setSalvandoObjetivo] = useState(false)
+  // Valor otimista: a tela mostra o objetivo novo na hora do toque e
+  // reverte se a gravação falhar (nunca "salvo" falso). Quando o
+  // onSnapshot confirma o mesmo valor, o otimista é dispensado.
+  const [objetivoOtimista, setObjetivoOtimista] = useState(null)
 
   // Tutorial "Como funciona": reabre o onboarding mesmo para quem já viu
   const [mostrarTutorial, setMostrarTutorial] = useState(false)
@@ -357,7 +361,8 @@ export default function PerfilScreen({ onNavigate }) {
   // rótulo exibido. Se o valor guardado não for uma das 5 opções (dado
   // antigo), o select abre no padrão 'Emagrecer' e o texto mostra o valor
   // guardado (ou 'Não definido' se não houver nenhum).
-  const objetivoAtual = usuarioDados?.objetivo || ''
+  const objetivoGravado = usuarioDados?.objetivo || ''
+  const objetivoAtual = objetivoOtimista ?? objetivoGravado
   const objetivoValido = OPCOES_OBJETIVO.some((op) => op.valor === objetivoAtual) ? objetivoAtual : 'Emagrecer'
   const rotuloObjetivoAtual = OPCOES_OBJETIVO.find((op) => op.valor === objetivoAtual)?.rotulo || objetivoAtual || 'Não definido'
 
@@ -370,15 +375,17 @@ export default function PerfilScreen({ onNavigate }) {
       return
     }
     setSalvandoObjetivo(true)
+    setObjetivoOtimista(novoObjetivo)
+    setEditandoObjetivo(false)
     try {
       const resultado = await atualizarDadosPrivados(user.uid, { objetivo: novoObjetivo })
       if (!resultado?.sucesso) {
         throw new Error(resultado?.erro || 'Não foi possível salvar o objetivo.')
       }
       toast.showToast('Objetivo atualizado!', 'success')
-      setEditandoObjetivo(false)
     } catch (err) {
       console.error('Erro ao trocar objetivo:', err)
+      setObjetivoOtimista(null)
       toast.showToast('Não foi possível salvar o objetivo. Tente novamente.', 'error')
     } finally {
       setSalvandoObjetivo(false)
@@ -559,7 +566,7 @@ export default function PerfilScreen({ onNavigate }) {
       {/* Troca de objetivo */}
       <div className="bg-cardBg p-4 rounded-xl border border-gray-800 space-y-3 text-sm">
         <h3 className="font-bold text-brand text-sm flex items-center gap-2">
-          <Target className="icone" aria-hidden="true" /> Objetivo
+          <Target className="icone" aria-hidden="true" /> Objetivo principal
         </h3>
         {!editandoObjetivo ? (
           <div className="flex items-center justify-between gap-3">
@@ -637,7 +644,7 @@ export default function PerfilScreen({ onNavigate }) {
             <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
               <Target className="icone text-brand" aria-hidden="true" /> Objetivo
             </p>
-            <p className="text-base font-bold text-white truncate">{usuarioDados?.objetivo || 'Não definido'}</p>
+            <p className="text-base font-bold text-white truncate">{objetivoAtual || 'Não definido'}</p>
           </div>
         </div>
         {usuarioDados?.criadoEm && (
