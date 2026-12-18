@@ -9,6 +9,7 @@ import {
   curtirCheckin,
   descurtirCheckin,
   idPostCheckin,
+  ouvirAcoesCheckin,
   publicarPostCheckin,
   semanaAtualId,
   semanaIdDeData,
@@ -78,30 +79,34 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
 
   const postsVisiveis = (posts || []).slice(0, visiveis)
 
-  // Carrega curtidas/comentários das postagens visíveis (1 consulta
-  // por postagem, limit 50 — teto das regras de feed_acoes).
+  // Curtidas/comentários em tempo real (17 dez 2026): escuta cada
+  // postagem visível — comentário novo aparece na hora para quem
+  // comentou e para os outros com o feed aberto, sem sair e voltar.
+  // Comentários otimistas ainda enviando (id temp-) são preservados
+  // na fusão até o servidor confirmar.
+  const postsVisiveisKey = JSON.stringify(postsVisiveis.map((p) => p.id))
   useEffect(() => {
-    let cancelado = false
-    async function carregar() {
-      const faltando = postsVisiveis.filter((p) => !(p.id in acoesPorPost))
-      if (faltando.length === 0) return
-      const resultados = await Promise.all(
-        faltando.map(async (p) => ({
-          chave: p.id,
-          acoes: await buscarAcoesCheckin(p.autorUid, p.data),
-        }))
-      )
-      if (cancelado) return
-      setAcoesPorPost((atuais) => {
-        const copia = { ...atuais }
-        resultados.forEach(({ chave, acoes }) => { copia[chave] = acoes })
-        return copia
+    const cancelamentos = postsVisiveis.map((post) =>
+      ouvirAcoesCheckin(post.autorUid, post.data, (acoes) => {
+        setAcoesPorPost((atuais) => {
+          const anteriores = atuais[post.id]?.comentarios || []
+          const pendentes = anteriores.filter(
+            (c) => String(c.id).startsWith('temp-')
+              && !acoes.comentarios.some((r) => r.deUid === c.deUid && r.texto === c.texto)
+          )
+          return {
+            ...atuais,
+            [post.id]: {
+              curtidas: acoes.curtidas,
+              comentarios: [...acoes.comentarios, ...pendentes],
+            },
+          }
+        })
       })
-    }
-    carregar()
-    return () => { cancelado = true }
+    )
+    return () => cancelamentos.forEach((cancelar) => cancelar())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(postsVisiveis.map((p) => p.id))])
+  }, [postsVisiveisKey])
 
   const recarregarAcoes = async (post) => {
     const acoes = await buscarAcoesCheckin(post.autorUid, post.data)
@@ -134,16 +139,60 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
   const handleComentar = async (post) => {
     if (!meuUid || post.autorUid === meuUid) return
     const texto = (textoComentario[post.id] || '').trim()
-    if (!texto) return
+    if (!texto || enviandoComentario[post.id]) return
+    // Otimista: o comentário aparece na hora, marcado como enviando;
+    // a gravação vai em segundo plano. Se falhar, ele some, o texto
+    // volta para o campo e um aviso aparece — nunca "enviado" falso.
+    const idTemp = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     setEnviandoComentario((prev) => ({ ...prev, [post.id]: true }))
+    setTextoComentario((prev) => ({ ...prev, [post.id]: '' }))
+    setAcoesPorPost((prev) => {
+      const atuais = prev[post.id] || { curtidas: [], comentarios: [] }
+      return {
+        ...prev,
+        [post.id]: {
+          curtidas: atuais.curtidas,
+          comentarios: [...atuais.comentarios, {
+            id: idTemp, deUid: meuUid, tipo: 'comentario', texto,
+            criadoEm: new Date().toISOString(), pendente: true,
+          }],
+        },
+      }
+    })
     const res = await comentarCheckin({ alvoUid: post.autorUid, data: post.data, deUid: meuUid, texto })
     setEnviandoComentario((prev) => ({ ...prev, [post.id]: false }))
     if (!res.sucesso) {
+      setAcoesPorPost((prev) => {
+        const atuais = prev[post.id] || { curtidas: [], comentarios: [] }
+        return {
+          ...prev,
+          [post.id]: {
+            curtidas: atuais.curtidas,
+            comentarios: atuais.comentarios.filter((c) => c.id !== idTemp),
+          },
+        }
+      })
+      setTextoComentario((prev) => ({ ...prev, [post.id]: texto }))
       toast.showToast(res.erro || 'Não foi possível comentar.', 'error')
       return
     }
-    setTextoComentario((prev) => ({ ...prev, [post.id]: '' }))
-    recarregarAcoes(post)
+    // Confirma o otimista com o id real (a escuta em tempo real
+    // também traz o documento; a fusão evita duplicar).
+    setAcoesPorPost((prev) => {
+      const atuais = prev[post.id] || { curtidas: [], comentarios: [] }
+      const jaChegou = atuais.comentarios.some((c) => c.id === res.id)
+      return {
+        ...prev,
+        [post.id]: {
+          curtidas: atuais.curtidas,
+          comentarios: jaChegou
+            ? atuais.comentarios.filter((c) => c.id !== idTemp)
+            : atuais.comentarios.map((c) => (c.id === idTemp
+              ? { ...c, id: res.id, criadoEm: res.criadoEm || c.criadoEm, pendente: false }
+              : c)),
+        },
+      }
+    })
   }
 
   if (posts === null) {
@@ -259,9 +308,10 @@ export default function FeedAmigos({ amigos = [], meuUid, meuNickname, meuDados,
                 {acoes.comentarios.length > 0 && (
                   <div className="space-y-1">
                     {acoes.comentarios.map((c) => (
-                      <p key={c.id} className="text-xs text-gray-300 leading-snug">
+                      <p key={c.id} className={`text-xs text-gray-300 leading-snug ${c.pendente ? 'opacity-60' : ''}`}>
                         <span className="font-bold text-white">@{apelidoPorUid[c.deUid] || 'atleta'}</span>{' '}
                         {c.texto}
+                        {c.pendente ? <span className="text-gray-500"> · enviando...</span> : null}
                       </p>
                     ))}
                   </div>

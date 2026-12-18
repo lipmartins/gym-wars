@@ -7,6 +7,7 @@ import {
   doc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   setDoc,
   where,
@@ -66,6 +67,35 @@ export async function buscarAcoesCheckin(alvoUid, data) {
 }
 
 /**
+ * Escuta curtidas/comentários de um check-in em tempo real
+ * (comentário instantâneo, 17 dez 2026): quem está com o feed
+ * aberto vê comentário/curtida nova sem sair e voltar.
+ * Retorna a função para cancelar a escuta.
+ */
+export function ouvirAcoesCheckin(alvoUid, data, aoAtualizar) {
+  if (!alvoUid || !data) return () => {}
+  const q = query(
+    collection(db, 'feed_acoes'),
+    where('alvoUid', '==', alvoUid),
+    where('data', '==', data),
+    limit(50)
+  )
+  return onSnapshot(q, (snap) => {
+    const curtidas = []
+    const comentarios = []
+    snap.forEach((d) => {
+      const acao = { id: d.id, ...d.data() }
+      if (acao.tipo === 'curtida') curtidas.push(acao)
+      else if (acao.tipo === 'comentario') comentarios.push(acao)
+    })
+    comentarios.sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')))
+    aoAtualizar({ curtidas, comentarios })
+  }, (err) => {
+    console.error('Erro ao escutar ações do feed:', err)
+  })
+}
+
+/**
  * Curte um check-in (cria o doc de curtida com id determinístico).
  * @returns {Promise<{ sucesso: boolean, erro?: string }>}
  */
@@ -114,15 +144,16 @@ export async function comentarCheckin({ alvoUid, data, deUid, texto }) {
     return { sucesso: false, erro: 'O comentário precisa ter de 1 a 200 caracteres.' }
   }
   try {
-    await addDoc(collection(db, 'feed_acoes'), {
+    const criadoEm = new Date().toISOString()
+    const ref = await addDoc(collection(db, 'feed_acoes'), {
       alvoUid,
       data,
       deUid,
       tipo: 'comentario',
       texto: textoLimpo,
-      criadoEm: new Date().toISOString(),
+      criadoEm,
     })
-    return { sucesso: true }
+    return { sucesso: true, id: ref.id, criadoEm }
   } catch (err) {
     console.error('Erro ao comentar check-in:', err)
     return { sucesso: false, erro: 'Não foi possível comentar. Tente novamente.' }
