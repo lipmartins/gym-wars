@@ -23,6 +23,7 @@ import {
   removerTokenPush,
 } from '../utils/pushNotificacoes'
 import Icone from '../components/Icone'
+import { excluirMinhaConta, metodoLoginAtual } from '../utils/excluirConta'
 
 // Opções de objetivo — AS MESMAS do cadastro (AuthScreen.jsx): os valores
 // curtos são os gravados no documento privado; os rótulos são os exibidos
@@ -44,6 +45,15 @@ export default function PerfilScreen({ onNavigate }) {
   const toast = useToast()
   const [saindo, setSaindo] = useState(false)
   const [erroLogout, setErroLogout] = useState(null)
+
+  // Excluir conta: confirmação forte em duas etapas (aviso do que
+  // será apagado → digitar EXCLUIR + reautenticação). Etapa 0 =
+  // fechado, 1 = aviso, 2 = confirmação final.
+  const [etapaExclusao, setEtapaExclusao] = useState(0)
+  const [textoExclusao, setTextoExclusao] = useState('')
+  const [senhaExclusao, setSenhaExclusao] = useState('')
+  const [excluindoConta, setExcluindoConta] = useState(false)
+  const [erroExclusao, setErroExclusao] = useState(null)
   const [trocandoFoto, setTrocandoFoto] = useState(false)
   const fotoInputRef = useRef(null)
 
@@ -322,6 +332,30 @@ export default function PerfilScreen({ onNavigate }) {
   // e o nickname só como exibição (lida do doc users/{uid}), a troca não
   // quebra nenhum vínculo — e o onSnapshot do AuthContext propaga o novo
   // nickname para o Perfil, a Home e o Ranking sem recarregar a página.
+  const fecharExclusao = () => {
+    if (excluindoConta) return
+    setEtapaExclusao(0)
+    setTextoExclusao('')
+    setSenhaExclusao('')
+    setErroExclusao(null)
+  }
+
+  const handleExcluirConta = async () => {
+    if (excluindoConta) return
+    setErroExclusao(null)
+    setExcluindoConta(true)
+    const res = await excluirMinhaConta({ senha: senhaExclusao })
+    if (res.sucesso) {
+      // A conta de login já foi apagada: o onAuthStateChanged do
+      // App.jsx volta para a tela de entrada sozinho.
+      toast.showToast('Sua conta foi excluída. Sentiremos sua falta! 💪', 'success')
+      setEtapaExclusao(0)
+    } else {
+      setErroExclusao(res.erro || 'Não foi possível excluir a conta agora.')
+      setExcluindoConta(false)
+    }
+  }
+
   const handleSalvarNickname = async () => {
     const normalizado = normalizarNickname(novoNick)
     const validacao = validarNickname(normalizado)
@@ -723,7 +757,115 @@ export default function PerfilScreen({ onNavigate }) {
             <><LogOut className="icone" aria-hidden="true" /> Sair da conta</>
           )}
         </button>
+        <button
+          onClick={() => { setErroExclusao(null); setEtapaExclusao(1) }}
+          className="w-full text-red-400/80 font-bold p-2 rounded-xl text-xs flex items-center justify-center gap-2 hover:text-red-400 transition-colors"
+        >
+          Excluir minha conta
+        </button>
       </div>
+
+      {/* Excluir conta — confirmação forte em duas etapas */}
+      {etapaExclusao > 0 && (
+        <div
+          className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto overscroll-contain rolagem-toque bg-black/70"
+          onClick={fecharExclusao}
+        >
+          <div className="min-h-full flex items-center justify-center p-4">
+            <div
+              className="w-full max-w-sm bg-cardBg border border-red-500/40 rounded-2xl p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {etapaExclusao === 1 ? (
+                <>
+                  <h3 className="font-bold text-red-400 text-base">Excluir sua conta?</h3>
+                  <div className="text-sm text-gray-300 space-y-2">
+                    <p>Isso apaga <strong className="text-white">para sempre</strong>:</p>
+                    <ul className="list-disc pl-5 space-y-1 text-gray-400">
+                      <li>Seu perfil, XP, nível, moedas e itens da loja</li>
+                      <li>Check-ins, fotos, metas, peso e fotos de evolução</li>
+                      <li>Amizades, duelos e suas postagens no feed</li>
+                      <li>Conversas privadas e suas mensagens nos clãs</li>
+                      <li>Sua participação nos clãs (a liderança passa para outro membro)</li>
+                    </ul>
+                    <p>Não tem como desfazer nem recuperar depois. Registros de compras são mantidos de forma anonimizada, por obrigação legal.</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={fecharExclusao}
+                      className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold p-3 rounded-xl text-sm"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={() => setEtapaExclusao(2)}
+                      className="flex-1 bg-red-500/10 border border-red-500 text-red-400 font-bold p-3 rounded-xl text-sm"
+                    >
+                      Continuar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-bold text-red-400 text-base">Confirmação final</h3>
+                  <div className="space-y-3">
+                    <label className="block text-xs text-gray-400">
+                      Digite <strong className="text-white">EXCLUIR</strong> para confirmar
+                      <input
+                        value={textoExclusao}
+                        onChange={(e) => setTextoExclusao(e.target.value)}
+                        placeholder="EXCLUIR"
+                        autoCapitalize="characters"
+                        className="mt-1 w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-red-500"
+                      />
+                    </label>
+                    {metodoLoginAtual() === 'password' && (
+                      <label className="block text-xs text-gray-400">
+                        Sua senha
+                        <input
+                          type="password"
+                          value={senhaExclusao}
+                          onChange={(e) => setSenhaExclusao(e.target.value)}
+                          placeholder="••••••••"
+                          className="mt-1 w-full bg-gray-900 border border-gray-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-red-500"
+                        />
+                      </label>
+                    )}
+                    {metodoLoginAtual() === 'google.com' && (
+                      <p className="text-xs text-gray-400">Ao confirmar, o Google vai pedir para você entrar de novo e confirmar que é você.</p>
+                    )}
+                    {erroExclusao && <p className="text-red-400 text-xs">{erroExclusao}</p>}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={fecharExclusao}
+                      disabled={excluindoConta}
+                      className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 font-bold p-3 rounded-xl text-sm disabled:opacity-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={handleExcluirConta}
+                      disabled={
+                        excluindoConta
+                        || textoExclusao.trim().toUpperCase() !== 'EXCLUIR'
+                        || (metodoLoginAtual() === 'password' && !senhaExclusao)
+                      }
+                      className="flex-1 bg-red-500 text-white font-bold p-3 rounded-xl text-sm disabled:opacity-40 flex items-center justify-center gap-2"
+                    >
+                      {excluindoConta ? (
+                        <><LoaderCircle className="icone animate-spin" aria-hidden="true" /> Excluindo...</>
+                      ) : (
+                        'Excluir para sempre'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tutorial "Como funciona" (reabre o onboarding) */}
       {mostrarTutorial && <Tutorial aberto={mostrarTutorial} onFechar={() => setMostrarTutorial(false)} />}

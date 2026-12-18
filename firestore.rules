@@ -368,7 +368,13 @@ service cloud.firestore {
       // dono), não aqui.
       allow update: if isAuth() && !isOwner(uid) && presentePorTerceiro(uid);
 
-      allow delete: if false; // perfis nunca são apagados pelo app.
+      // Exclusão de conta (LGPD, 17 dez 2026): o dono pode apagar o
+      // próprio perfil. O fluxo completo roda no servidor
+      // (/api/excluir-conta, Admin SDK) porque alcança dados em
+      // documentos alheios; esta permissão é o menor escopo para o
+      // dono nunca ficar refém do próprio documento — ninguém apaga
+      // perfil alheio.
+      allow delete: if isOwner(uid);
 
       // Atualizacao pelo dono. O diff() e calculado UMA vez (chaves) e
       // reutilizado — a versao anterior chamava mudou()/diff() ~40x por
@@ -2017,7 +2023,9 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
         // inventado (e o spam em massa continua dependendo do app).
         && exists(/databases/$(database)/documents/users/$(outroParticipanteChat(request.resource.data.participantes)))
         && request.resource.data.keys().hasOnly(['participantes']);
-      allow delete: if false;
+      // Exclusão de conta: participante pode apagar a conversa da
+      // qual faz parte (o fluxo completo roda no servidor).
+      allow delete: if isAuth() && request.auth.uid in resource.data.participantes;
       // Apagar conversa só para si: um participante pode alterar SOMENTE
       // os campos ocultoPor e apagadoEm — e, dentro deles, SOMENTE a
       // própria entrada (item 26): ninguém limpa o ocultoPor do outro
@@ -2556,7 +2564,10 @@ return chaves.hasOnly(('nome,nickname,photoURL,photoCheckinURL,'
                 && request.resource.data.get(
                      request.auth.uid == resource.data.desafiadorUid
                        ? 'vistoPorDesafiador' : 'vistoPorDesafiado', false) == true));
-      allow delete: if false;
+      // Exclusão de conta: participante pode apagar o próprio duelo.
+      allow delete: if isAuth()
+        && (request.auth.uid == resource.data.desafiadorUid
+            || request.auth.uid == resource.data.desafiadoUid);
 
       // Vencedor conferido contra o placar semanal (desafios_semanais
       // da semana do duelo): mais XP semanal vence, empate é null.

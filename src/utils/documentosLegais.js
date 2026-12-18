@@ -12,7 +12,7 @@ export const EMAIL_CONTATO = 'gymwars.app@gmail.com'
 
 export const POLITICA_PRIVACIDADE = {
   titulo: 'Política de Privacidade',
-  versao: 'Versão 1.0 — vigente desde 17 de dezembro de 2026',
+  versao: 'Versão 1.1 — vigente desde 17 de dezembro de 2026',
   intro:
     'O Gym Wars é um aplicativo de treino em formato de jogo: você registra treinos, cumpre metas, ganha XP e moedas virtuais, compra itens na loja e interage com amigos em rankings, clãs, duelos e chats. Esta política explica quais dados coletamos, para que usamos, com quem compartilhamos e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).',
   secoes: [
@@ -75,14 +75,14 @@ export const POLITICA_PRIVACIDADE = {
     {
       titulo: '7. Por quanto tempo guardamos',
       paragrafos: [
-        'Guardamos os seus dados enquanto a sua conta estiver ativa. Se você pedir a exclusão da conta, apagaremos os dados pessoais em até 30 dias, exceto os que precisarmos manter por obrigação legal (por exemplo, registros de compras) ou para exercício de direitos.',
+        'Guardamos os seus dados enquanto a sua conta estiver ativa. Você pode excluir a sua conta a qualquer momento pelo botão "Excluir minha conta", na tela de Perfil do aplicativo, com confirmação da sua identidade. A exclusão apaga na hora o seu perfil, check-ins, fotos, metas, mensagens, amizades, duelos e a sua participação em clãs, e não pode ser desfeita. Registros de compras são mantidos de forma anonimizada, sem identificar você, por obrigação legal. Cópias de segurança já geradas são eliminadas no ciclo normal de renovação dos backups.',
       ],
     },
     {
       titulo: '8. Os seus direitos (LGPD, art. 18)',
       paragrafos: [
         'Você pode, a qualquer momento: confirmar se tratamos os seus dados e pedir acesso a eles; corrigir dados incompletos ou desatualizados; pedir a anonimização, o bloqueio ou a exclusão de dados desnecessários ou tratados em desconformidade com a LGPD; pedir a portabilidade dos dados; pedir a exclusão dos dados tratados com o seu consentimento; revogar o consentimento; e pedir informações sobre com quem compartilhamos os dados.',
-        'Para exercer qualquer direito, incluindo a exclusão da conta, escreva para gymwars.app@gmail.com a partir do e-mail da sua conta. Responderemos em até 15 dias. Podemos pedir uma confirmação de identidade antes de atender ao pedido, para proteger a sua conta.',
+        'Para excluir a conta, use o botão "Excluir minha conta" na tela de Perfil. Para exercer qualquer outro direito — ou se não conseguir acessar a conta —, escreva para gymwars.app@gmail.com a partir do e-mail da sua conta. Responderemos em até 15 dias. Podemos pedir uma confirmação de identidade antes de atender ao pedido, para proteger a sua conta.',
         'Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).',
       ],
     },
@@ -115,7 +115,7 @@ export const POLITICA_PRIVACIDADE = {
 
 export const TERMOS_DE_USO = {
   titulo: 'Termos de Uso',
-  versao: 'Versão 1.0 — vigente desde 17 de dezembro de 2026',
+  versao: 'Versão 1.1 — vigente desde 17 de dezembro de 2026',
   intro:
     'O Gym Wars é um aplicativo de treino em formato de jogo: você registra treinos, cumpre metas, ganha XP e moedas virtuais, compra itens na loja e participa de clãs, duelos e rankings com amigos. Ao criar uma conta ou usar o aplicativo, você concorda com estes termos e com a Política de Privacidade.',
   secoes: [
@@ -190,7 +190,7 @@ export const TERMOS_DE_USO = {
     {
       titulo: '10. Encerramento e exclusão da conta',
       paragrafos: [
-        'Você pode pedir a exclusão da sua conta a qualquer momento escrevendo para gymwars.app@gmail.com a partir do e-mail da conta. Ao excluir, você perde XP, moedas e itens, que não poderão ser recuperados, observados os prazos da Política de Privacidade.',
+        'Você pode excluir a sua conta a qualquer momento pelo botão "Excluir minha conta", na tela de Perfil, com confirmação da sua identidade — ou, se não conseguir acessar a conta, escrevendo para gymwars.app@gmail.com a partir do e-mail da conta. Ao excluir, você perde XP, moedas e itens, que não poderão ser recuperados, conforme a Política de Privacidade.',
         'Podemos suspender ou excluir contas que violem estes termos.',
       ],
     },

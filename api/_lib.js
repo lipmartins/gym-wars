@@ -157,7 +157,7 @@ const JWKS_FIREBASE = createRemoteJWKSet(
 )
 const PROJECT_ID = 'gym-wars-71b27'
 
-export async function validarIdToken(req) {
+export async function validarIdToken(req, { retornarPayload = false } = {}) {
   const header = req.headers?.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
   if (!token) {
@@ -193,7 +193,9 @@ export async function validarIdToken(req) {
       err.status = 403
       throw err
     }
-    return payload.sub
+    // Quem precisa conferir auth_time (ex.: exclusão de conta exige
+    // reautenticação recente) pede o payload inteiro.
+    return retornarPayload ? payload : payload.sub
   } catch (e) {
     // Erros de autorização (403, acima) sobem como estão — não viram
     // o 401 genérico de token inválido.
