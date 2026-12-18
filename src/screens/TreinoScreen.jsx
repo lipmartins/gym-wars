@@ -55,6 +55,14 @@ export default function TreinoScreen({ onNavigate, context }) {
   const [refeicaoEditando, setRefeicaoEditando] = useState(null) // { campo, rotulo }
   const [refeicaoTexto, setRefeicaoTexto] = useState('')
   const [salvandoRefeicao, setSalvandoRefeicao] = useState(false)
+  // Exclusão de refeição (18 dez 2026, pedido de Filipe: botão Excluir
+  // ao lado do Editar na aba Alimentação). refeicaoExcluindo guarda a
+  // refeição aguardando confirmação; refeicoesExcluidasLocais guarda
+  // { campo: valorAnterior } para a tela responder na hora enquanto
+  // grava — se a gravação falhar, a entrada sai e o item volta.
+  const [refeicaoExcluindo, setRefeicaoExcluindo] = useState(null) // { campo, rotulo }
+  const [excluindoRefeicao, setExcluindoRefeicao] = useState(false)
+  const [refeicoesExcluidasLocais, setRefeicoesExcluidasLocais] = useState({})
 
   // Recordes pessoais: exercício selecionado para registrar a carga
   const [exercicioRecorde, setExercicioRecorde] = useState(null)
@@ -77,6 +85,19 @@ export default function TreinoScreen({ onNavigate, context }) {
     const normalizado = normalizarPlanoAlimentar(usuarioDados?.planoAlimentar)
     return { ...planoAlimentarVazio(), ...(normalizado || {}) }
   }, [usuarioDados?.planoAlimentar])
+
+  // Plano como aparece na tela: refeição recém-excluída some na hora,
+  // antes de o servidor confirmar. A entrada local só esconde o campo
+  // enquanto o servidor ainda mostra o valor antigo — quando o
+  // snapshot chega com o campo vazio (exclusão confirmada) ou com um
+  // texto novo (plano refeito), a entrada deixa de valer sozinha.
+  const planoAlimentarExibido = useMemo(() => {
+    const exibido = { ...planoAlimentar }
+    for (const [campo, valorAnterior] of Object.entries(refeicoesExcluidasLocais)) {
+      if (planoAlimentar[campo] === valorAnterior) exibido[campo] = ''
+    }
+    return exibido
+  }, [planoAlimentar, refeicoesExcluidasLocais])
 
   // Salva o treino campo a campo (treinoMensal e treinoAtual em
   // escritas separadas, como o Assistente IA): as regras do Firestore
@@ -141,7 +162,7 @@ export default function TreinoScreen({ onNavigate, context }) {
     if (!refeicaoEditando || !atualizarUsuario || salvandoRefeicao) return
     setSalvandoRefeicao(true)
     const novaDieta = {
-      ...planoAlimentar,
+      ...planoAlimentarExibido,
       [refeicaoEditando.campo]: refeicaoTexto,
     }
     const resultado = await atualizarUsuario({ planoAlimentar: novaDieta })
@@ -151,6 +172,32 @@ export default function TreinoScreen({ onNavigate, context }) {
       setRefeicaoEditando(null)
     } else {
       notify('Não foi possível salvar a alimentação. Tente novamente.', 'error')
+    }
+  }
+
+  // Exclui o conteúdo de uma refeição: grava o plano inteiro com o
+  // campo vazio (mesmo caminho do Editar, que as regras já permitem
+  // para o dono). Some da tela na hora; se a gravação falhar, o item
+  // volta e aparece aviso — nunca exclusão falsa.
+  const confirmarExclusaoRefeicao = async () => {
+    if (!refeicaoExcluindo || !atualizarUsuario || excluindoRefeicao) return
+    const { campo, rotulo } = refeicaoExcluindo
+    const valorAnterior = planoAlimentarExibido[campo] || ''
+    setExcluindoRefeicao(true)
+    setRefeicoesExcluidasLocais((atual) => ({ ...atual, [campo]: valorAnterior }))
+    const novaDieta = { ...planoAlimentarExibido, [campo]: '' }
+    const resultado = await atualizarUsuario({ planoAlimentar: novaDieta })
+    setExcluindoRefeicao(false)
+    if (resultado?.sucesso) {
+      notify(`Conteúdo de ${rotulo} excluído`, 'info')
+      setRefeicaoExcluindo(null)
+    } else {
+      setRefeicoesExcluidasLocais((atual) => {
+        const copia = { ...atual }
+        delete copia[campo]
+        return copia
+      })
+      notify('Não foi possível excluir. Tente novamente.', 'error')
     }
   }
 
@@ -364,30 +411,68 @@ export default function TreinoScreen({ onNavigate, context }) {
             ].map(({ id, label, icon: IconeRefeicao }) => (
               <div
                 key={id}
-                onClick={() => editarRefeicao(id, planoAlimentar[id])}
+                onClick={() => editarRefeicao(id, planoAlimentarExibido[id])}
                 className="bg-gray-900/60 p-3 rounded-lg border border-gray-800 space-y-1 cursor-pointer hover:border-brand/40 transition-all"
               >
                 <div className="flex justify-between items-center">
                   <span className="text-xs font-bold text-brand block">
                     <IconeRefeicao className="icone mr-1" aria-hidden="true" /> {label}
                   </span>
-                  <Pencil className="icone text-[10px] text-gray-500" aria-hidden="true" />
+                  <span className="flex items-center shrink-0 -my-2 -mr-2">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); editarRefeicao(id, planoAlimentarExibido[id]) }}
+                      aria-label={`Editar ${label}`}
+                      className="text-gray-400 hover:text-white min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center"
+                    >
+                      <Pencil className="icone" aria-hidden="true" />
+                    </button>
+                    {planoAlimentarExibido[id] && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setRefeicaoExcluindo({ campo: id, rotulo: label }) }}
+                        aria-label={`Excluir ${label}`}
+                        className="text-red-400 hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center"
+                      >
+                        <Trash2 className="icone" aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
                 </div>
-                <p className="text-xs text-gray-200">{planoAlimentar[id] || 'Toque para adicionar...'}</p>
+                <p className="text-xs text-gray-200">{planoAlimentarExibido[id] || 'Toque para adicionar...'}</p>
               </div>
             ))}
 
             <div
-              onClick={() => editarRefeicao('dicaEspecial', planoAlimentar.dicaEspecial)}
+              onClick={() => editarRefeicao('dicaEspecial', planoAlimentarExibido.dicaEspecial)}
               className="bg-brand/10 p-3 rounded-lg border border-brand/30 space-y-1 cursor-pointer hover:border-brand transition-all"
             >
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-brand block">
                   <Lightbulb className="icone mr-1" aria-hidden="true" /> Dica do Mestre
                 </span>
-                <Pencil className="icone text-[10px] text-brand/60" aria-hidden="true" />
+                <span className="flex items-center shrink-0 -my-2 -mr-2">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); editarRefeicao('dicaEspecial', planoAlimentarExibido.dicaEspecial) }}
+                    aria-label="Editar Dica do Mestre"
+                    className="text-brand/60 hover:text-brand min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center"
+                  >
+                    <Pencil className="icone" aria-hidden="true" />
+                  </button>
+                  {planoAlimentarExibido.dicaEspecial && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setRefeicaoExcluindo({ campo: 'dicaEspecial', rotulo: 'Dica do Mestre' }) }}
+                      aria-label="Excluir Dica do Mestre"
+                      className="text-red-400 hover:text-red-300 min-h-[44px] min-w-[44px] cursor-pointer flex items-center justify-center"
+                    >
+                      <Trash2 className="icone" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
               </div>
-              <p className="text-xs text-gray-300 italic">"{planoAlimentar.dicaEspecial || 'Toque para adicionar...'}"</p>
+              <p className="text-xs text-gray-300 italic">"{planoAlimentarExibido.dicaEspecial || 'Toque para adicionar...'}"</p>
             </div>
           </div>
         </div>
@@ -592,6 +677,34 @@ export default function TreinoScreen({ onNavigate, context }) {
           >
             {salvandoRefeicao ? 'Salvando...' : 'Salvar'}
           </button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!refeicaoExcluindo}
+        onClose={() => !excluindoRefeicao && setRefeicaoExcluindo(null)}
+        title={refeicaoExcluindo ? `Excluir ${refeicaoExcluindo.rotulo}?` : 'Excluir refeição?'}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-gray-300">
+            O conteúdo de {refeicaoExcluindo?.rotulo} será apagado do seu plano alimentar. Você pode adicionar de novo quando quiser.
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setRefeicaoExcluindo(null)}
+              disabled={excluindoRefeicao}
+              className="flex-1 bg-gray-800 text-white font-bold p-3 rounded-xl text-sm hover:bg-gray-700 disabled:opacity-50 transition-all cursor-pointer min-h-[44px]"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={confirmarExclusaoRefeicao}
+              disabled={excluindoRefeicao}
+              className="flex-1 bg-red-500 text-white font-bold p-3 rounded-xl text-sm hover:bg-red-400 disabled:opacity-50 transition-all cursor-pointer min-h-[44px]"
+            >
+              {excluindoRefeicao ? 'Excluindo...' : 'Excluir'}
+            </button>
+          </div>
         </div>
       </Modal>
     </section>
